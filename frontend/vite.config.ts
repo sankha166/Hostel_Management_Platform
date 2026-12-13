@@ -74,7 +74,7 @@ export default defineConfig(async ({ mode }) => {
         // Stub mode: replace @clerk/react with a lightweight mock that lets all pages
         // render without a Clerk tenant or backend. Remove once you have a real key.
         ...(isStubMode
-          ? [{ find: /^@clerk\/react$/, replacement: path.resolve(__dirname, "./src/lib/clerk-stub.tsx") }]
+          ? [{ find: /^@clerk\/react(?:\/legacy)?$/, replacement: path.resolve(__dirname, "./src/lib/clerk-stub.tsx") }]
           : []),
       ],
     },

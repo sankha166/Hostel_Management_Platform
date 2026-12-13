@@ -62,6 +62,14 @@ export function useUser() {
   };
 }
 
+export function useSignIn() {
+  return { isLoaded: true, signIn: null };
+}
+
+export function useSignUp() {
+  return { isLoaded: true, signUp: null };
+}
+
 export function useClerk() {
   return {
     signOut: async () => {},
@@ -104,6 +112,10 @@ export function SignUp(_props: Record<string, unknown>) {
       </div>
     </div>
   );
+}
+
+export function AuthenticateWithRedirectCallback() {
+  return null;
 }
 
 export function UserButton(_props: Record<string, unknown>) {
