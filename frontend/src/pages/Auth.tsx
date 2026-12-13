@@ -1,7 +1,8 @@
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Show, useSignIn, useSignUp, useUser } from "@clerk/react";
+import { Show, useUser } from "@clerk/react";
+import { useSignIn, useSignUp } from "@clerk/react/legacy";
 import { toast } from "sonner";
 import {
   Building2, CheckCircle2, Eye, EyeOff, GraduationCap,
