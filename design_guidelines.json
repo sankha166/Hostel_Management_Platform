@@ -1,0 +1,272 @@
+{
+  "theme": "light",
+  "archetype": "Pastel & Soft with Modern Violet Student Platform Polish",
+  "design_system": {
+    "concept": "Residential Nexus - Smart Student & Hostel Housing Management Platform. Ultra-clean soft lavender background with crisp pure white rounded-2xl cards, vibrant primary violet/purple pill buttons and gradient accents, vivid status pills, and dark navy footer.",
+    "border_radius": {
+      "cards": "rounded-2xl (16px)",
+      "buttons": "rounded-full (pill-shaped)",
+      "badges": "rounded-full (pill-shaped)",
+      "inputs": "rounded-xl (12px)",
+      "modal": "rounded-3xl (24px)"
+    },
+    "shadows": {
+      "card_soft": "0 4px 20px -2px rgba(124, 58, 237, 0.06), 0 2px 6px -1px rgba(0, 0, 0, 0.04)",
+      "card_hover": "0 10px 30px -4px rgba(124, 58, 237, 0.12), 0 4px 12px -2px rgba(0, 0, 0, 0.06)",
+      "floating_bar": "0 12px 36px -4px rgba(124, 58, 237, 0.18)"
+    }
+  },
+  "typography": {
+    "font_family_heading": "Plus Jakarta Sans, sans-serif",
+    "font_family_body": "Plus Jakarta Sans, sans-serif",
+    "font_family_mono": "JetBrains Mono, monospace",
+    "font_imports": [
+      "@import \"@fontsource-variable/plus-jakarta-sans\";",
+      "@import \"@fontsource-variable/jetbrains-mono\";"
+    ],
+    "scale_px": {
+      "display": 56,
+      "h1": 44,
+      "h2": 32,
+      "h3": 22,
+      "body": 16,
+      "caption": 14
+    },
+    "tracking": {
+      "headings": "tracking-tight",
+      "labels": "tracking-wide uppercase text-xs font-semibold",
+      "body": "tracking-normal leading-relaxed"
+    }
+  },
+  "colors": {
+    "accent": "#7C3AED",
+    "on_accent": "#FFFFFF",
+    "accent_hover": "#6D28D9",
+    "accent_light": "#EDE9FE",
+    "accent_subtle": "#F5F3FF",
+    "surfaces": [
+      {
+        "name": "page",
+        "kind": "solid",
+        "bg": "#F4F0FA",
+        "on_bg": "#1E1235",
+        "on_bg_muted": "#6B5E82",
+        "roles": {
+          "link": "#7C3AED",
+          "error": "#DC2626",
+          "success": "#16A34A",
+          "warning": "#D97706"
+        }
+      },
+      {
+        "name": "panel",
+        "kind": "solid",
+        "bg": "#FFFFFF",
+        "on_bg": "#1E1235",
+        "on_bg_muted": "#6B5E82",
+        "roles": {
+          "border": "#E9E3F5",
+          "link": "#7C3AED",
+          "error": "#DC2626",
+          "success": "#16A34A"
+        }
+      },
+      {
+        "name": "sidebar",
+        "kind": "solid",
+        "bg": "#FFFFFF",
+        "on_bg": "#1E1235",
+        "on_bg_muted": "#7A6D94",
+        "roles": {
+          "active_item_bg": "#EDE9FE",
+          "active_item_text": "#7C3AED",
+          "badge_bg": "#7C3AED",
+          "badge_text": "#FFFFFF"
+        }
+      },
+      {
+        "name": "hero_banner",
+        "kind": "gradient",
+        "contrast_against": "#4C1D95",
+        "guarantee": "background: linear-gradient(135deg, #7C3AED 0%, #6D28D9 50%, #4C1D95 100%)",
+        "on_bg": "#FFFFFF",
+        "on_bg_muted": "#DDD6FE",
+        "roles": {
+          "tag_bg": "rgba(255, 255, 255, 0.2)",
+          "tag_text": "#FFFFFF",
+          "cta_bg": "#FFFFFF",
+          "cta_text": "#6D28D9"
+        }
+      },
+      {
+        "name": "stat_card_purple",
+        "kind": "solid",
+        "bg": "#F5F3FF",
+        "on_bg": "#4C1D95",
+        "on_bg_muted": "#6D28D9"
+      },
+      {
+        "name": "badge_success",
+        "kind": "solid",
+        "bg": "#DCFCE7",
+        "on_bg": "#15803D",
+        "on_bg_muted": "#166534"
+      },
+      {
+        "name": "badge_pending",
+        "kind": "solid",
+        "bg": "#FEF3C7",
+        "on_bg": "#B45309",
+        "on_bg_muted": "#92400E"
+      },
+      {
+        "name": "badge_alert",
+        "kind": "solid",
+        "bg": "#FEE2E2",
+        "on_bg": "#B91C1C",
+        "on_bg_muted": "#991B1B"
+      },
+      {
+        "name": "footer",
+        "kind": "solid",
+        "bg": "#180E2B",
+        "on_bg": "#F3EFFB",
+        "on_bg_muted": "#A294BA",
+        "roles": {
+          "link": "#DDD6FE",
+          "border": "#2D1B4D"
+        }
+      }
+    ]
+  },
+  "entry_surfaces": {
+    "/": "split hero with search bar — brand value proposition + floating stats left, modern student room preview right with city pill quick filters",
+    "/login": "centered branded card on soft lavender backdrop with purple gradient header crest and role switcher",
+    "/signup": "centered branded card on soft lavender backdrop with student vs owner registration flow tabs",
+    "/student": "student dashboard layout with left fixed navigation, summary purple gradient hero banner, quick rent pay card, and stay overview widgets",
+    "/owner": "owner multi-property dashboard with top analytics metric cards, occupancy donut, revenue line chart, and real-time room status grid",
+    "/admin": "admin control center with system health metrics, tenant/property table overview, and complaint triage pipeline"
+  },
+  "currency_and_locale": {
+    "symbol": "₹",
+    "code": "INR",
+    "format_example": "₹8,500/month",
+    "date_format": "DD MMM YYYY (e.g. 15 Jan 2026)",
+    "cities": [
+      "Bengaluru",
+      "Pune",
+      "Delhi NCR",
+      "Hyderabad",
+      "Mumbai",
+      "Chennai",
+      "Kota",
+      "Jaipur"
+    ]
+  },
+  "image_urls": {
+    "hero_room_featured": {
+      "url": "https://images.unsplash.com/photo-1787784543094-38d1ad52db3a?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjV8MHwxfHNlYXJjaHwyfHxzdHVkZW50JTIwaG9zdGVsJTIwcm9vbSUyMG1vZGVybnxlbnwwfHx8fDE3OTcwNDc4NTl8MA&ixlib=rb-4.1.0&q=85",
+      "description": "Premium double-sharing student hostel room with study desk and ambient lighting",
+      "category": "hero_and_featured"
+    },
+    "property_sample_1": {
+      "url": "https://images.unsplash.com/photo-1759299615947-bc798076b479?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MTN8MHwxfHNlYXJjaHw0fHx1bml2ZXJzaXR5JTIwc3R1ZGVudCUyMGNhbXB1cyUyMGJ1aWxkaW5nfGVufDB8fHx8MTc5NzA0Nzg1OHww&ixlib=rb-4.1.0&q=85",
+      "description": "Modern brick campus residency building - Nexa Prime Towers",
+      "category": "property_card"
+    },
+    "property_sample_2": {
+      "url": "https://images.unsplash.com/photo-1549881567-c622c1080d78?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjV8MHwxfHNlYXJjaHw0fHxzdHVkZW50JTIwaG9zdGVsJTIwcm9vbSUyMG1vZGVybnxlbnwwfHx8fDE3OTcwNDc4NTl8MA&ixlib=rb-4.1.0&q=85",
+      "description": "Minimalist single studio hostel pod with built-in reading light",
+      "category": "property_card"
+    },
+    "property_sample_3": {
+      "url": "https://images.unsplash.com/photo-1702952058750-8733e9618629?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzOTB8MHwxfHNlYXJjaHwxfHxzdHVkZW50JTIwc3R1ZHlpbmclMjBkb3JtJTIwbG91bmdlfGVufDB8fHx8MTc5NzA0Nzg1OXww&ixlib=rb-4.1.0&q=85",
+      "description": "Spacious community study hall & co-working lounge for students",
+      "category": "amenities_and_lifestyle"
+    },
+    "campus_overview": {
+      "url": "https://images.unsplash.com/photo-1792897515899-a0662aa13c05?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MTN8MHwxfHNlYXJjaHwyfHx1bml2ZXJzaXR5JTIwc3R1ZGVudCUyMGNhbXB1cyUyMGJ1aWxkaW5nfGVufDB8fHx8MTc5NzA0Nzg1OHww&ixlib=rb-4.1.0&q=85",
+      "description": "Green University campus living hub",
+      "category": "locations"
+    }
+  },
+  "layout_and_navigation": {
+    "header": {
+      "style": "Sticky top with backdrop blur (bg-white/85 backdrop-blur-md border-b border-[#E9E3F5])",
+      "elements": [
+        "Residential Nexus Brand Logo (Purple Sparkle / Building icon + Bold text)",
+        "Search in City selector",
+        "Navigation links: Explore Hostels, Smart Match, Food Hub, For Owners, Help",
+        "Auth Pill: Login / Sign Up or Student/Owner Portal Profile avatar"
+      ]
+    },
+    "dashboard_sidebar": {
+      "width": "w-64",
+      "style": "Fixed left on desktop, clean white background, purple-accented active pills, bottom user profile badge + logout",
+      "student_routes": [
+        {"name": "My Stay Overview", "icon": "Home", "path": "/student"},
+        {"name": "Rent & Payments", "icon": "CreditCard", "path": "/student/rent"},
+        {"name": "Agreement & KYC", "icon": "FileText", "path": "/student/agreement"},
+        {"name": "Electricity & Bills", "icon": "Zap", "path": "/student/bills"},
+        {"name": "Issue Reports / Maintenance", "icon": "AlertTriangle", "path": "/student/issues"},
+        {"name": "Mess & Food Delivery", "icon": "Utensils", "path": "/student/food"},
+        {"name": "Smart Match AI", "icon": "Sparkles", "path": "/student/smart-match"},
+        {"name": "Community Chat", "icon": "MessageSquare", "path": "/student/chat"},
+        {"name": "My Wallet", "icon": "Wallet", "path": "/student/wallet"},
+        {"name": "Wishlist", "icon": "Heart", "path": "/student/wishlist"},
+        {"name": "Profile & Settings", "icon": "Settings", "path": "/student/settings"}
+      ],
+      "owner_routes": [
+        {"name": "Overview & Analytics", "icon": "LayoutDashboard", "path": "/owner"},
+        {"name": "My Properties", "icon": "Building2", "path": "/owner/properties"},
+        {"name": "Rooms & Beds Management", "icon": "BedDouble", "path": "/owner/rooms"},
+        {"name": "Tenant Directory", "icon": "Users", "path": "/owner/tenants"},
+        {"name": "Booking Inquiries", "icon": "Inbox", "path": "/owner/bookings"},
+        {"name": "Rent Collection", "icon": "Receipt", "path": "/owner/payments"},
+        {"name": "Utility Bills Allocation", "icon": "Zap", "path": "/owner/bills"},
+        {"name": "Maintenance Tickets", "icon": "Wrench", "path": "/owner/reports"},
+        {"name": "Owner Profile & Bank Info", "icon": "UserCheck", "path": "/owner/profile"}
+      ]
+    }
+  },
+  "component_guidelines": {
+    "buttons": {
+      "primary": "bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-medium rounded-full px-6 py-2.5 transition-all shadow-sm hover:shadow-md active:scale-[0.98]",
+      "secondary": "bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#7C3AED] font-medium rounded-full px-5 py-2.5 transition-all",
+      "outline": "border border-[#E9E3F5] hover:border-[#7C3AED] text-[#1E1235] hover:text-[#7C3AED] bg-white rounded-full px-5 py-2.5 transition-all",
+      "destructive": "bg-[#FEE2E2] hover:bg-[#FECACA] text-[#B91C1C] rounded-full px-4 py-2 text-sm font-medium"
+    },
+    "cards": {
+      "base": "bg-white rounded-2xl border border-[#E9E3F5] p-6 shadow-[0_4px_20px_-2px_rgba(124,58,237,0.06)] hover:shadow-[0_10px_30px_-4px_rgba(124,58,237,0.12)] transition-all",
+      "banner": "bg-gradient-to-r from-[#7C3AED] via-[#6D28D9] to-[#4C1D95] text-white rounded-2xl p-6 md:p-8 shadow-md"
+    },
+    "inputs": {
+      "base": "rounded-xl border border-[#E9E3F5] bg-white px-4 py-2.5 text-[#1E1235] placeholder:text-[#9D90B8] focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20 outline-none transition-all"
+    }
+  },
+  "motion": {
+    "page_transition": {
+      "initial": { "opacity": 0, "y": 8 },
+      "animate": { "opacity": 1, "y": 0 },
+      "transition": { "duration": 0.24, "ease": "easeOut" }
+    },
+    "card_stagger": {
+      "delay": 0.05
+    }
+  },
+  "accessibility": {
+    "data_testid_policy": "All interactive elements (buttons, inputs, links, tabs, modals, actions) MUST carry semantic data-testid attribute in kebab-case format.",
+    "focus_rings": "focus-visible:ring-2 focus-visible:ring-[#7C3AED] focus-visible:ring-offset-2 outline-none",
+    "contrast_check": "All text tokens meet APCA / WCAG AA 4.5:1 minimum on their declared surfaces."
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the violet/purple (#7C3AED) student housing design system matching the user-provided screenshot reference.",
+    "Background across all student/owner dashboard pages must be the warm soft lavender #F4F0FA with white rounded-2xl cards.",
+    "Buttons should be pill-shaped (rounded-full) in vibrant purple (#7C3AED).",
+    "Use Plus Jakarta Sans for headings and body for clean, modern legibility.",
+    "Display Indian Rupee (₹) pricing for hostel beds, mess food, and utility allocations with Indian college cities (Bengaluru, Pune, Kota, Delhi NCR, etc.).",
+    "Provide rich interactive functionality: Smart Room Matching with match percentage reasoning, Stripe/Card rent payments, room booking request status updates, food delivery ordering, complaint ticket submission with photo uploads, and owner occupancy / revenue charts.",
+    "Implement seed data with pre-filled realistic student (Aarav Sharma), owner (Rajesh Verma), and admin accounts for seamless testing.",
+    "Ensure all components use Sonner for toast notifications and have data-testid attributes on all critical actions."
+  ]
+}
