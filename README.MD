@@ -92,11 +92,11 @@ the configured database; it does not migrate the old MongoDB database.
 
 ### Frontend on Vercel
 
-Set the project root to `frontend` and use `yarn build`. Set the Vercel
-server-side environment variable `BACKEND_URL` to the Render service origin,
-for example `https://your-service.onrender.com` (no `/api` suffix). The Vercel
-function at `frontend/api/[...path].ts` forwards `/api/*` requests and session
-cookies to Render, keeping browser requests same-origin. Set backend
+Set the project root to `frontend`. `frontend/vercel.json` selects the `Other`
+framework preset, builds with `npm run build`, serves `dist`, proxies `/api/*`
+to Render, and falls back to `index.html` for client-side routes. Set the
+Vercel environment variable `BACKEND_URL` to the Render service origin, for
+example `https://your-service.onrender.com` (no `/api` suffix). Set backend
 `CORS_ORIGINS` to the exact Vercel origin (for example
 `https://your-project.vercel.app`); do not use `*` with credentialed cookies.
 
