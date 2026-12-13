@@ -1,5 +1,5 @@
 import path from "node:path";
-import { defineConfig, loadEnv, type UserConfig } from "vite";
+import { defineConfig, type UserConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
@@ -42,14 +42,7 @@ if (!hotReloadDisabled) {
 // ---------------------------------------------------------------------------
 // Config
 // ---------------------------------------------------------------------------
-export default defineConfig(async ({ mode }) => {
-  // Read .env / .env.local so we can inspect VITE_* vars at config time.
-  const env = loadEnv(mode, process.cwd(), "");
-  const clerkKey = env.VITE_CLERK_PUBLISHABLE_KEY ?? "";
-  // "stub mode": no key provided, or still the placeholder value → alias
-  // @clerk/react to our lightweight mock so the app renders without Clerk.
-  const isStubMode = !clerkKey || clerkKey === "pk_test_placeholder";
-
+export default defineConfig(async () => {
   const [emergentOverlay, visualEdits] = await Promise.all([
     loadEmergentOverlay(),
     loadVisualEdits(),
@@ -71,11 +64,6 @@ export default defineConfig(async ({ mode }) => {
         // recharts 3 broke Tooltip generics; src/lib/recharts.tsx adapts the types.
         { find: /^recharts$/, replacement: path.resolve(__dirname, "./src/lib/recharts.tsx") },
         { find: "recharts-upstream", replacement: path.resolve(__dirname, "./node_modules/recharts") },
-        // Stub mode: replace @clerk/react with a lightweight mock that lets all pages
-        // render without a Clerk tenant or backend. Remove once you have a real key.
-        ...(isStubMode
-          ? [{ find: /^@clerk\/react(?:\/legacy)?$/, replacement: path.resolve(__dirname, "./src/lib/clerk-stub.tsx") }]
-          : []),
       ],
     },
     // Pre-bundle every shipped dep so lazy discovery never triggers a mid-session reload.
@@ -118,7 +106,7 @@ export default defineConfig(async ({ mode }) => {
       watch: hotReloadDisabled ? null : { usePolling: true, interval: 300 },
       proxy: {
         "/api": {
-          target: "http://localhost:3000",
+          target: "http://localhost:8001",
           changeOrigin: true,
         },
       },

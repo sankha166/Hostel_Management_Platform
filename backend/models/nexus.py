@@ -44,7 +44,6 @@ class Profile(BaseModel):
 
 class BootstrapIn(BaseModel):
     full_name: str = ""
-    email: str = ""
     phone: str = ""
     avatar_url: str = ""
     role: Literal["student", "owner"] = "student"

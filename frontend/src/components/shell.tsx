@@ -1,6 +1,6 @@
 import { Link, NavLink, Navigate, Outlet, useNavigate } from "react-router-dom";
 import { useState, type ReactNode } from "react";
-import { Show, useClerk } from "@clerk/react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   BadgeCheck, Building2, CreditCard, Heart, Home, LayoutDashboard, LogOut, Menu, MessageSquare,
   PlusSquare, Search, Settings, ShieldCheck, Sparkles, User, Utensils, Wallet, Star, MapPin, ArrowRight,
@@ -11,8 +11,9 @@ import { cn } from "@/lib/utils";
 import { useMe, homeFor } from "@/lib/useMe";
 import { FALLBACK_IMG, initials, inr } from "@/lib/format";
 import type { PropertyCard, Role } from "@/lib/types";
-import { queryClient } from "@/lib/queryClient";
 import { NotificationBell } from "@/components/NotificationBell";
+import { ApiError, apiPost } from "@/lib/api";
+import { toast } from "sonner";
 
 export function Logo({ light = false, size = "md" }: { light?: boolean; size?: "sm" | "md" }) {
   return (
@@ -144,11 +145,11 @@ const NAV: Record<Role, NavItem[]> = {
 };
 
 function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void }) {
-  const { signOut } = useClerk();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const logout = async () => {
-    await signOut();
-    queryClient.clear();
+    await apiPost("/auth/logout");
+    queryClient.removeQueries({ queryKey: ["me"] });
     navigate("/");
   };
   return (
@@ -165,7 +166,7 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
         ))}
       </nav>
       <div className="border-t border-line p-3">
-        <button onClick={() => void logout()} data-testid="nav-logout-button"
+        <button onClick={() => void logout().catch(() => toast.error("Couldn't log out. Please try again."))} data-testid="nav-logout-button"
           className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-ink-2 transition-colors hover:bg-[#FEE2E2] hover:text-[#B91C1C]">
           <LogOut className="h-4 w-4" /> Logout
         </button>
@@ -176,12 +177,15 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
 
 /** Signed-in shell: role-gated, sidebar on desktop, sheet drawer on mobile. */
 export function DashboardLayout({ allow }: { allow?: Role[] }) {
-  return (
-    <>
-      <Show when="signed-out"><Navigate to="/sign-in" replace /></Show>
-      <Show when="signed-in"><DashboardInner allow={allow} /></Show>
-    </>
-  );
+  const { data, isLoading, error } = useMe();
+  if (isLoading) return <div className="flex min-h-screen items-center justify-center bg-lav"><div className="h-10 w-10 animate-spin rounded-full border-4 border-lav-2 border-t-violet-brand" /></div>;
+  if (error && (!(error instanceof ApiError) || error.status !== 401)) {
+    return <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't reach your account.</p><button className="btn-pill" onClick={() => window.location.reload()}>Try again</button></div>;
+  }
+  if (!data) return <Navigate to="/login" replace />;
+  if (!data.bootstrapped) return <Navigate to="/app" replace />;
+  if (allow && !allow.includes(data.profile.role)) return <Navigate to={homeFor(data.profile.role)} replace />;
+  return <DashboardInner allow={allow} />;
 }
 
 function DashboardInner({ allow }: { allow?: Role[] }) {

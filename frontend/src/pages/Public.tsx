@@ -2,7 +2,6 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { MapView, googleMapsUrl } from "@/components/MapPicker";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useAuth } from "@clerk/react";
 import { toast } from "sonner";
 import {
   ArrowRight, BadgeCheck, CalendarDays, ChevronLeft, ChevronRight, Cpu, GraduationCap, Headphones, Home as HomeIcon,
@@ -23,10 +22,9 @@ const CITY_ICONS: Record<string, React.ReactNode> = {
 };
 
 function useWishlist() {
-  const { isSignedIn } = useAuth();
   const { data: me } = useMe();
   const isStudent = me?.profile.role === "student";
-  const ids = useQuery({ queryKey: ["wishlist-ids"], queryFn: () => apiGet<string[]>("/wishlist/ids"), enabled: !!isSignedIn && isStudent });
+  const ids = useQuery({ queryKey: ["wishlist-ids"], queryFn: () => apiGet<string[]>("/wishlist/ids"), enabled: isStudent });
   const navigate = useNavigate();
   const toggle = useMutation({
     mutationFn: (id: string) => apiPost<{ wished: boolean }>(`/wishlist/${id}`),
@@ -34,7 +32,7 @@ function useWishlist() {
     onError: (e) => toast.error(errMsg(e)),
   });
   const onWish = (id: string) => {
-    if (!isSignedIn) { navigate("/sign-in"); return; }
+    if (!me) { navigate("/login"); return; }
     if (!isStudent) { toast.info("Wishlist is for student accounts"); return; }
     toggle.mutate(id);
   };
@@ -61,15 +59,24 @@ export function Landing() {
     <div className="min-h-screen bg-white">
       <PublicHeader />
       {/* HERO */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-[#F7F3FF] to-white">
+      <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#F6F1FF] via-[#FBF9FF] to-white lg:min-h-[420px]">
         <div className="pointer-events-none absolute -right-40 -top-40 h-[520px] w-[520px] rounded-full bg-[#EDE9FE] blur-3xl" />
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 pb-14 pt-10 sm:px-6 lg:grid-cols-2 lg:px-8 lg:pt-14">
+        <div className="absolute inset-y-0 right-0 hidden w-[59%] lg:block">
+          <img src={IMAGES.heroBuilding} alt="" className="h-full w-full object-cover object-center" style={{ clipPath: "polygon(24% 0, 100% 0, 100% 77%, 66% 91%, 36% 84%, 0 70%)" }} />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#F7F3FF]/50 via-transparent to-transparent" />
+          <div className="absolute right-8 top-12 flex animate-float items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-xl" data-testid="hero-match-badge">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-brand text-white"><GraduationCap className="h-5 w-5" /></span>
+            <div><p className="text-base font-extrabold text-ink">95% Match</p><p className="text-xs text-ink-2">for your preferences</p></div>
+          </div>
+        </div>
+        <div className="pointer-events-none absolute bottom-[-32px] left-[-5%] hidden h-16 w-[110%] rounded-[50%] bg-white lg:block" />
+        <div className="relative mx-auto grid max-w-7xl items-center gap-8 px-4 pb-10 pt-10 sm:px-6 lg:min-h-[420px] lg:grid-cols-[1.08fr_.92fr] lg:px-8 lg:pb-12 lg:pt-8">
           <div className="relative z-10 animate-fade-up">
-            <h1 className="text-4xl font-extrabold leading-[1.08] tracking-tight text-ink sm:text-5xl lg:text-[56px]" data-testid="hero-title">
-              Find Your Perfect Student Hostel —<br /><span className="text-grad">Smarter with AI</span>
+            <h1 className="max-w-[620px] text-4xl font-extrabold leading-[1.02] tracking-tight text-[#17104D] sm:text-5xl lg:text-[54px]" data-testid="hero-title">
+              Find Your Perfect<br />Student Hostel —<br /><span className="text-grad">Smarter with AI</span>
             </h1>
-            <p className="mt-5 max-w-md text-base text-ink-2">Discover student-friendly hostels with AI, direct owner connections. No brokers, no hidden fees.</p>
-            <form className="mt-7 flex flex-col gap-2 rounded-3xl bg-white p-2 shadow-[0_12px_36px_-4px_rgba(124,58,237,0.18)] sm:flex-row sm:items-center sm:rounded-full" data-testid="hero-search-form"
+            <p className="mt-4 max-w-md text-sm leading-5 text-[#3D3561]">Discover student-friendly hostels with AI,<br className="hidden sm:block" /> direct owner connections. No brokers, no hidden fees.</p>
+            <form className="mt-5 flex flex-col gap-2 rounded-3xl bg-white p-2 shadow-[0_12px_36px_-4px_rgba(124,58,237,0.18)] sm:flex-row sm:items-center sm:rounded-full lg:max-w-[650px]" data-testid="hero-search-form"
               onSubmit={(e) => { e.preventDefault(); navigate(`/explore?city=${encodeURIComponent(q.city)}&q=${encodeURIComponent(q.text)}`); }}>
               <label className="flex flex-1 items-center gap-2 px-3"><MapPin className="h-4 w-4 shrink-0 text-violet-brand" />
                 <input value={q.city} onChange={(e) => setQ({ ...q, city: e.target.value })} placeholder="Search by city (e.g. Kolkata, Delhi...)" className="w-full bg-transparent py-2 text-sm outline-none" data-testid="hero-city-input" /></label>
@@ -78,17 +85,17 @@ export function Landing() {
                 <input value={q.text} onChange={(e) => setQ({ ...q, text: e.target.value })} placeholder="Search hostels..." className="w-full bg-transparent py-2 text-sm outline-none" data-testid="hero-search-input" /></label>
               <button className="btn-pill" data-testid="hero-search-button">Search <ArrowRight className="h-4 w-4" /></button>
             </form>
-            <div className="mt-6 flex flex-wrap gap-x-7 gap-y-2 text-sm font-semibold text-ink">
+            <div className="mt-5 flex flex-wrap gap-x-7 gap-y-2 text-xs font-bold text-[#211A55]">
               <span className="flex items-center gap-2"><Users className="h-4 w-4 text-violet-brand" />10K+ Students</span>
               <span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-violet-brand" />Verified Hostels</span>
               <span className="flex items-center gap-2"><Zap className="h-4 w-4 text-violet-brand" />Instant Booking</span>
             </div>
           </div>
-          <div className="relative">
-            <div className="overflow-hidden rounded-[2.5rem] rounded-tl-[6rem] shadow-2xl">
+          <div className="relative lg:hidden">
+            <div className="overflow-hidden rounded-[2rem] shadow-xl">
               <img src={IMAGES.heroBuilding} alt="Modern student hostel building" className="h-[300px] w-full object-cover sm:h-[420px]" />
             </div>
-            <div className="absolute left-3 top-6 flex animate-float items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-xl sm:-left-6" data-testid="hero-match-badge">
+            <div className="absolute left-3 top-6 flex animate-float items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-xl sm:-left-6">
               <span className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-brand text-white"><GraduationCap className="h-5 w-5" /></span>
               <div><p className="text-base font-extrabold text-ink">95% Match</p><p className="text-xs text-ink-2">for your preferences</p></div>
             </div>
@@ -254,8 +261,7 @@ export function Explore() {
 export function PropertyPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
-  const { isSignedIn } = useAuth();
-  const { data: me } = useMe();
+  const { data: me, isLoading: meLoading } = useMe();
   const [img, setImg] = useState(0);
   const [roomId, setRoomId] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
@@ -317,10 +323,11 @@ export function PropertyPage() {
                 <p className="text-3xl font-extrabold text-violet-brand">{inr(p.price_from)}<span className="text-sm font-medium text-ink-2"> / month</span></p>
                 <p className="mt-3 text-sm text-ink-2">{roomId ? <>Selected: <b className="text-ink">Room {p.rooms.find((r) => r.id === roomId)?.room_number}</b></> : "Pick a room, or let the owner assign the best bed."}</p>
                 <textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} placeholder="Introduce yourself — college, move-in date…" className="mt-3 w-full rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-violet-brand" data-testid="booking-message-input" />
-                {!isSignedIn ? <Link to="/sign-in" className="btn-pill mt-3 w-full" data-testid="booking-login-button">Login to Book</Link>
-                  : me?.profile.role !== "student" ? <p className="mt-3 rounded-xl bg-lav-3 p-3 text-xs text-ink-2" data-testid="booking-role-note">Booking requests are made from a student account.</p>
+                {meLoading ? <div className="mt-3 h-11 animate-pulse rounded-full bg-lav-2" />
+                  : !me ? <Link to={`/login?redirect=${encodeURIComponent(`/property/${id}`)}`} className="btn-pill mt-3 w-full" data-testid="booking-login-button">Sign in to book</Link>
+                  : me.profile.role !== "student" ? <p className="mt-3 rounded-xl bg-lav-3 p-3 text-xs text-ink-2" data-testid="booking-role-note">Booking requests are made from a student account.</p>
                   : <button onClick={() => book.mutate()} disabled={book.isPending} className="btn-pill mt-3 w-full" data-testid="booking-submit-button">{book.isPending ? "Sending…" : "Request to Book"}</button>}
-                {isSignedIn && me?.profile.role === "student" && <Link to={`/student/smart-match?property=${p.id}`} className="btn-soft mt-2 w-full" data-testid="property-smart-match-button">See my best-match room</Link>}
+                {me?.profile.role === "student" && <Link to={`/student/smart-match?property=${p.id}`} className="btn-soft mt-2 w-full" data-testid="property-smart-match-button">See my best-match room</Link>}
               </div>
             </aside>
           </div>

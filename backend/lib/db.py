@@ -1,103 +1,529 @@
-"""Shared Mongo handle — import `client`/`db` from here (server.py, routers, seed.py)."""
+"""PostgreSQL JSONB persistence and the small document API used by the routers."""
 
-import logging
+import json
 import os
+from dataclasses import dataclass
+from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
-from motor.motor_asyncio import AsyncIOMotorClient
-from pymongo import ASCENDING, DESCENDING, IndexModel
+from psycopg.errors import UniqueViolation
+from psycopg.rows import tuple_row
+from psycopg.types.json import Jsonb
+from psycopg_pool import AsyncConnectionPool
 
 load_dotenv(Path(__file__).parent.parent / ".env")
 
-mongo_url = os.environ["MONGO_URL"]
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ["DB_NAME"]]
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+if not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL is required for PostgreSQL")
 
-logger = logging.getLogger(__name__)
 
-UID = IndexModel([("id", ASCENDING)], name="id_unique", unique=True)
+class DuplicateKeyError(Exception):
+    """Raised when a unique PostgreSQL constraint rejects a document."""
 
-# One entry per collection: every field a route filters, sorts, or dedupes on. Applied by ensure_indexes() at startup.
-INDEXES: dict[str, list[IndexModel]] = {
-    "status_checks": [IndexModel([("timestamp", DESCENDING)], name="timestamp_desc")],
-    "users": [
-        IndexModel([("user_id", ASCENDING)], name="user_id_unique", unique=True),
-        IndexModel([("role", ASCENDING)], name="role"),
-        IndexModel([("env", ASCENDING)], name="env"),
-    ],
-    "properties": [
-        UID,
-        IndexModel([("owner_id", ASCENDING)], name="owner"),
-        IndexModel([("city", ASCENDING), ("status", ASCENDING)], name="city_status"),
-        IndexModel([("status", ASCENDING), ("rating", DESCENDING)], name="status_rating"),
-    ],
-    "rooms": [
-        UID,
-        IndexModel([("property_id", ASCENDING)], name="property"),
-        IndexModel([("property_id", ASCENDING), ("room_type", ASCENDING), ("rent_amount", ASCENDING)], name="property_type_rent"),
-    ],
-    "bookings": [
-        UID,
-        IndexModel([("owner_id", ASCENDING), ("created_at", DESCENDING)], name="owner_created"),
-        IndexModel([("student_id", ASCENDING), ("created_at", DESCENDING)], name="student_created"),
-        IndexModel([("property_id", ASCENDING)], name="property"),
-    ],
-    "stays": [
-        UID,
-        IndexModel([("student_id", ASCENDING), ("status", ASCENDING)], name="student_status"),
-        IndexModel([("owner_id", ASCENDING), ("status", ASCENDING)], name="owner_status"),
-        IndexModel([("property_id", ASCENDING)], name="property"),
-    ],
-    "payments": [
-        UID,
-        IndexModel([("student_id", ASCENDING), ("due_date", ASCENDING)], name="student_due"),
-        IndexModel([("owner_id", ASCENDING), ("created_at", DESCENDING)], name="owner_created"),
-        IndexModel([("status", ASCENDING), ("due_date", ASCENDING)], name="status_due"),
-        IndexModel([("property_id", ASCENDING), ("status", ASCENDING)], name="property_status"),
-    ],
-    "complaints": [
-        UID,
-        IndexModel([("student_id", ASCENDING), ("created_at", DESCENDING)], name="student_created"),
-        IndexModel([("owner_id", ASCENDING), ("created_at", DESCENDING)], name="owner_created"),
-        IndexModel([("status", ASCENDING)], name="status"),
-    ],
-    "wallet_txns": [
-        UID,
-        IndexModel([("student_id", ASCENDING), ("created_at", DESCENDING)], name="student_created"),
-    ],
-    "conversations": [
-        UID,
-        IndexModel([("participants", ASCENDING), ("last_at", DESCENDING)], name="participants_last"),
-    ],
-    "messages": [
-        UID,
-        IndexModel([("conversation_id", ASCENDING), ("created_at", ASCENDING)], name="conversation_created"),
-    ],
-    "wishlist": [
-        UID,
-        IndexModel([("student_id", ASCENDING), ("property_id", ASCENDING)], name="student_property", unique=True),
-    ],
-    "food_cooks": [UID],
-    "food_dishes": [
-        UID,
-        IndexModel([("cook_id", ASCENDING)], name="cook"),
-        IndexModel([("category", ASCENDING)], name="category"),
-    ],
-    "food_orders": [
-        UID,
-        IndexModel([("student_id", ASCENDING), ("created_at", DESCENDING)], name="student_created"),
-    ],
-    "payment_transactions": [
-        IndexModel([("session_id", ASCENDING)], name="session_id_unique", unique=True),
-    ],
-}
+
+@dataclass
+class WriteResult:
+    matched_count: int = 0
+    modified_count: int = 0
+    deleted_count: int = 0
+    upserted_id: str | None = None
+
+
+class PostgresDatabase:
+    def __init__(self, dsn: str) -> None:
+        self._pool = AsyncConnectionPool(
+            dsn,
+            min_size=1,
+            max_size=int(os.environ.get("DB_POOL_MAX_SIZE", "8")),
+            open=False,
+            kwargs={"row_factory": tuple_row, "prepare_threshold": None},
+        )
+        self._opened = False
+
+    def __getattr__(self, collection: str) -> "PostgresCollection":
+        if collection.startswith("_"):
+            raise AttributeError(collection)
+        return PostgresCollection(self, collection)
+
+    def __getitem__(self, collection: str) -> "PostgresCollection":
+        return PostgresCollection(self, collection)
+
+    async def open(self) -> None:
+        if not self._opened:
+            await self._pool.open(wait=True)
+            self._opened = True
+        await self.ensure_schema()
+
+    async def close(self) -> None:
+        if self._opened:
+            await self._pool.close()
+            self._opened = False
+
+    async def ensure_schema(self) -> None:
+        if not self._opened:
+            raise RuntimeError("Open the PostgreSQL database before ensuring its schema")
+        statements = [
+            """
+            CREATE TABLE IF NOT EXISTS rn_documents (
+                collection TEXT NOT NULL,
+                record_key TEXT NOT NULL,
+                document JSONB NOT NULL,
+                PRIMARY KEY (collection, record_key)
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS rn_documents_payload_gin ON rn_documents USING GIN (document jsonb_path_ops)",
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS rn_users_email_unique
+            ON rn_documents (lower(document ->> 'email'))
+            WHERE collection = 'users' AND COALESCE(document ->> 'email', '') <> ''
+            """,
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS rn_wishlist_student_property_unique
+            ON rn_documents ((document ->> 'student_id'), (document ->> 'property_id'))
+            WHERE collection = 'wishlist'
+            """,
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS rn_payment_session_unique
+            ON rn_documents ((document ->> 'session_id'))
+            WHERE collection = 'payment_transactions'
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS rn_passwords (
+                user_id TEXT PRIMARY KEY,
+                password_hash TEXT NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS rn_sessions (
+                token_hash TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                expires_at TIMESTAMPTZ NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS rn_sessions_user_idx ON rn_sessions (user_id)",
+            """
+            CREATE TABLE IF NOT EXISTS rn_login_attempts (
+                attempt_key TEXT NOT NULL,
+                attempted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS rn_login_attempts_key_time_idx ON rn_login_attempts (attempt_key, attempted_at)",
+            "DELETE FROM rn_sessions WHERE expires_at <= NOW()",
+            "DELETE FROM rn_login_attempts WHERE attempted_at < NOW() - INTERVAL '1 day'",
+        ]
+        async with self._pool.connection() as conn:
+            async with conn.transaction():
+                for statement in statements:
+                    await conn.execute(statement)
+
+    async def create_auth_account(self, document: dict[str, Any], password_hash: str) -> None:
+        user_id = str(document["user_id"])
+        try:
+            async with self._pool.connection() as conn:
+                async with conn.transaction():
+                    await conn.execute(
+                        "INSERT INTO rn_documents (collection, record_key, document) VALUES ('users', %s, %s)",
+                        (user_id, _jsonb(document)),
+                    )
+                    await conn.execute(
+                        "INSERT INTO rn_passwords (user_id, password_hash) VALUES (%s, %s)",
+                        (user_id, password_hash),
+                    )
+        except UniqueViolation as exc:
+            raise DuplicateKeyError(str(exc)) from exc
+
+    async def password_hash(self, user_id: str) -> str | None:
+        async with self._pool.connection() as conn:
+            row = await (await conn.execute(
+                "SELECT password_hash FROM rn_passwords WHERE user_id = %s", (user_id,)
+            )).fetchone()
+        return row[0] if row else None
+
+    async def promote_admin(self, user_id: str, password_hash: str) -> None:
+        async with self._pool.connection() as conn:
+            async with conn.transaction():
+                result = await conn.execute(
+                    """
+                    UPDATE rn_documents
+                    SET document = jsonb_set(document, '{role}', to_jsonb(%s::text), true)
+                    WHERE collection = 'users' AND record_key = %s
+                    """,
+                    ("admin", user_id),
+                )
+                if result.rowcount != 1:
+                    raise LookupError("Administrator account was not found")
+                await conn.execute(
+                    """
+                    INSERT INTO rn_passwords (user_id, password_hash)
+                    VALUES (%s, %s)
+                    ON CONFLICT (user_id) DO UPDATE SET password_hash = EXCLUDED.password_hash
+                    """,
+                    (user_id, password_hash),
+                )
+                await conn.execute("DELETE FROM rn_sessions WHERE user_id = %s", (user_id,))
+
+    async def create_session(self, token_hash: str, user_id: str, expires_at: datetime) -> None:
+        async with self._pool.connection() as conn:
+            await conn.execute(
+                "INSERT INTO rn_sessions (token_hash, user_id, expires_at) VALUES (%s, %s, %s)",
+                (token_hash, user_id, expires_at),
+            )
+
+    async def session_user(self, token_hash: str) -> str | None:
+        async with self._pool.connection() as conn:
+            row = await (await conn.execute(
+                "SELECT user_id FROM rn_sessions WHERE token_hash = %s AND expires_at > NOW()",
+                (token_hash,),
+            )).fetchone()
+        return row[0] if row else None
+
+    async def delete_session(self, token_hash: str) -> None:
+        async with self._pool.connection() as conn:
+            await conn.execute("DELETE FROM rn_sessions WHERE token_hash = %s", (token_hash,))
+
+    async def login_allowed(self, attempt_key: str, limit: int = 10) -> bool:
+        async with self._pool.connection() as conn:
+            async with conn.transaction():
+                await conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (attempt_key,))
+                await conn.execute(
+                    "DELETE FROM rn_login_attempts WHERE attempted_at < NOW() - INTERVAL '15 minutes'"
+                )
+                row = await (await conn.execute(
+                    "SELECT COUNT(*) FROM rn_login_attempts WHERE attempt_key = %s",
+                    (attempt_key,),
+                )).fetchone()
+                if row[0] >= limit:
+                    return False
+                await conn.execute(
+                    "INSERT INTO rn_login_attempts (attempt_key) VALUES (%s)",
+                    (attempt_key,),
+                )
+        return True
+
+    async def clear_login_failures(self, attempt_key: str) -> None:
+        async with self._pool.connection() as conn:
+            await conn.execute(
+                "DELETE FROM rn_login_attempts WHERE attempt_key = %s",
+                (attempt_key,),
+            )
+
+
+class PostgresCollection:
+    def __init__(self, database: PostgresDatabase, name: str) -> None:
+        self._database = database
+        self.name = name
+
+    def find(self, query: dict | None = None, projection: dict | None = None) -> "DocumentCursor":
+        return DocumentCursor(self, query or {}, projection)
+
+    async def find_one(self, query: dict | None = None, projection: dict | None = None) -> dict | None:
+        rows = await self._fetch(query or {}, projection, limit=1)
+        return rows[0] if rows else None
+
+    async def insert_one(self, document: dict) -> WriteResult:
+        key = _record_key(self.name, document)
+        try:
+            async with self._database._pool.connection() as conn:
+                await conn.execute(
+                    "INSERT INTO rn_documents (collection, record_key, document) VALUES (%s, %s, %s)",
+                    (self.name, key, _jsonb(document)),
+                )
+        except UniqueViolation as exc:
+            raise DuplicateKeyError(str(exc)) from exc
+        return WriteResult(upserted_id=key)
+
+    async def insert_many(self, documents: list[dict]) -> WriteResult:
+        values = [(self.name, _record_key(self.name, doc), _jsonb(doc)) for doc in documents]
+        try:
+            async with self._database._pool.connection() as conn:
+                async with conn.transaction():
+                    async with conn.cursor() as cursor:
+                        await cursor.executemany(
+                            "INSERT INTO rn_documents (collection, record_key, document) VALUES (%s, %s, %s)",
+                            values,
+                        )
+        except UniqueViolation as exc:
+            raise DuplicateKeyError(str(exc)) from exc
+        return WriteResult(modified_count=len(values))
+
+    async def count_documents(self, query: dict | None = None) -> int:
+        where, params = _compile_filter(query or {})
+        async with self._database._pool.connection() as conn:
+            row = await (await conn.execute(
+                f"SELECT COUNT(*) FROM rn_documents WHERE collection = %s AND {where}",
+                (self.name, *params),
+            )).fetchone()
+        return int(row[0])
+
+    async def distinct(self, field: str, query: dict | None = None) -> list:
+        rows = await self._fetch(query or {}, {field: 1}, limit=None)
+        found = []
+        seen = set()
+        for doc in rows:
+            value = doc.get(field)
+            candidates = value if isinstance(value, list) else [value]
+            for candidate in candidates:
+                marker = json.dumps(candidate, sort_keys=True, default=str)
+                if candidate is not None and marker not in seen:
+                    seen.add(marker)
+                    found.append(candidate)
+        return found
+
+    async def update_one(self, query: dict, update: dict, upsert: bool = False) -> WriteResult:
+        return await self._update(query, update, upsert=upsert, many=False)
+
+    async def update_many(self, query: dict, update: dict, upsert: bool = False) -> WriteResult:
+        return await self._update(query, update, upsert=upsert, many=True)
+
+    async def delete_one(self, query: dict) -> WriteResult:
+        return await self._delete(query, many=False)
+
+    async def delete_many(self, query: dict) -> WriteResult:
+        return await self._delete(query, many=True)
+
+    async def _fetch(self, query: dict, projection: dict | None, limit: int | None,
+                     sort: list[tuple[str, int]] | None = None) -> list[dict]:
+        where, params = _compile_filter(query)
+        sql = f"SELECT record_key, document FROM rn_documents WHERE collection = %s AND {where}"
+        values: list[Any] = [self.name, *params]
+        if sort:
+            order_by = []
+            for field, direction in sort:
+                path = field.split(".")
+                if field in {"rating", "amount", "rent_amount", "price_from", "occupancy",
+                             "beds_total", "beds_occupied", "floor", "orders_count"}:
+                    expression = "NULLIF(document #>> %s::text[], '')::numeric"
+                else:
+                    expression = "document #>> %s::text[]"
+                order_by.append(f"{expression} {'DESC' if direction < 0 else 'ASC'} NULLS LAST")
+                values.append(path)
+            sql += " ORDER BY " + ", ".join(order_by)
+        if limit is not None:
+            sql += " LIMIT %s"
+            values.append(limit)
+        async with self._database._pool.connection() as conn:
+            rows = await (await conn.execute(sql, values)).fetchall()
+        return [_project(row[1], projection) for row in rows]
+
+    async def _update(self, query: dict, update: dict, *, upsert: bool, many: bool) -> WriteResult:
+        where, params = _compile_filter(query)
+        result = WriteResult()
+        async with self._database._pool.connection() as conn:
+            async with conn.transaction():
+                sql = f"SELECT record_key, document FROM rn_documents WHERE collection = %s AND {where} FOR UPDATE"
+                rows = await (await conn.execute(sql, (self.name, *params))).fetchall()
+                if not rows and upsert:
+                    document = _upsert_document(query, update)
+                    key = _record_key(self.name, document)
+                    try:
+                        await conn.execute(
+                            "INSERT INTO rn_documents (collection, record_key, document) VALUES (%s, %s, %s)",
+                            (self.name, key, _jsonb(document)),
+                        )
+                    except UniqueViolation as exc:
+                        raise DuplicateKeyError(str(exc)) from exc
+                    result.upserted_id = key
+                    return result
+                selected = rows if many else rows[:1]
+                result.matched_count = len(selected)
+                for key, original in selected:
+                    changed = _apply_update(dict(original), update)
+                    if changed != original:
+                        await conn.execute(
+                            "UPDATE rn_documents SET document = %s WHERE collection = %s AND record_key = %s",
+                            (_jsonb(changed), self.name, key),
+                        )
+                        result.modified_count += 1
+        return result
+
+    async def _delete(self, query: dict, *, many: bool) -> WriteResult:
+        where, params = _compile_filter(query)
+        sql = f"DELETE FROM rn_documents WHERE collection = %s AND {where}"
+        if not many:
+            sql += f" AND record_key = (SELECT record_key FROM rn_documents WHERE collection = %s AND {where} LIMIT 1)"
+            params = [*params, self.name, *params]
+        async with self._database._pool.connection() as conn:
+            cursor = await conn.execute(sql, (self.name, *params))
+        return WriteResult(deleted_count=max(0, cursor.rowcount))
+
+
+class DocumentCursor:
+    def __init__(self, collection: PostgresCollection, query: dict, projection: dict | None) -> None:
+        self._collection = collection
+        self._query = query
+        self._projection = projection
+        self._sort: list[tuple[str, int]] = []
+
+    def sort(self, key: str | list[tuple[str, int]], direction: int | None = None) -> "DocumentCursor":
+        self._sort = [(key, direction or 1)] if isinstance(key, str) else key
+        return self
+
+    async def to_list(self, length: int | None = None) -> list[dict]:
+        return await self._collection._fetch(self._query, self._projection, length, self._sort)
+
+    def __aiter__(self):
+        return self._iterate()
+
+    async def _iterate(self):
+        for document in await self.to_list():
+            yield document
+
+
+def _jsonb(value: Any) -> Jsonb:
+    return Jsonb(value, dumps=lambda item: json.dumps(item, default=_json_default))
+
+
+def _json_default(value: Any) -> str:
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    raise TypeError(f"{type(value).__name__} is not JSON serializable")
+
+
+def _record_key(collection: str, document: dict) -> str:
+    key_fields = {
+        "users": "user_id",
+        "email_log": "key",
+        "cron_runs": "run_id",
+        "payment_transactions": "session_id",
+        "roommate_profiles": "student_id",
+        "owner_kyc": "owner_id",
+    }
+    key = document.get(key_fields.get(collection, "id"))
+    if key is None:
+        raise ValueError(f"{collection} document is missing its primary key")
+    return str(key)
+
+
+def _compile_filter(query: dict) -> tuple[str, list[Any]]:
+    clauses: list[str] = []
+    params: list[Any] = []
+    for field, expected in query.items():
+        if field in ("$or", "$and"):
+            branches = [_compile_filter(item) for item in expected]
+            if not branches:
+                clauses.append("FALSE" if field == "$or" else "TRUE")
+                continue
+            clauses.append("(" + (" OR " if field == "$or" else " AND ").join(
+                f"({sql})" for sql, _ in branches
+            ) + ")")
+            for _, branch_params in branches:
+                params.extend(branch_params)
+            continue
+        path = field.split(".")
+        expression = "document #> %s::text[]"
+        if isinstance(expected, dict) and any(str(key).startswith("$") for key in expected):
+            for operator, value in expected.items():
+                if operator == "$in":
+                    alternatives = [_equality(expression, path, item, params) for item in value]
+                    clauses.append("(" + " OR ".join(alternatives) + ")" if alternatives else "FALSE")
+                elif operator == "$all":
+                    clauses.append(f"({expression} @> %s)")
+                    params.extend([path, _jsonb(value)])
+                elif operator == "$ne":
+                    clauses.append(f"({expression} IS DISTINCT FROM %s)")
+                    params.extend([path, _jsonb(value)])
+                elif operator == "$exists":
+                    clauses.append(f"({expression} IS {'NOT ' if value else ''}NULL)")
+                    params.append(path)
+                elif operator in ("$gt", "$gte", "$lt", "$lte"):
+                    symbol = {"$gt": ">", "$gte": ">=", "$lt": "<", "$lte": "<="}[operator]
+                    clauses.append(f"({expression} {symbol} %s)")
+                    params.extend([path, _jsonb(value)])
+                elif operator == "$regex":
+                    case_sensitive = expected.get("$options", "").find("i") == -1
+                    clauses.append(f"(document #>> %s::text[] {'~' if case_sensitive else '~*'} %s)")
+                    params.extend([path, value])
+                elif operator == "$options":
+                    continue
+                else:
+                    raise ValueError(f"Unsupported query operator: {operator}")
+        else:
+            clauses.append(_equality(expression, path, expected, params))
+    return (" AND ".join(clauses) if clauses else "TRUE"), params
+
+
+def _equality(expression: str, path: list[str], value: Any, params: list[Any]) -> str:
+    if isinstance(value, list):
+        params.extend([path, _jsonb(value)])
+        return f"({expression} = %s)"
+    params.extend([path, _jsonb(value), path, path, _jsonb([value])])
+    return (
+        f"({expression} IS NOT DISTINCT FROM %s OR "
+        f"(jsonb_typeof({expression}) = 'array' AND {expression} @> %s))"
+    )
+
+
+def _project(document: dict, projection: dict | None) -> dict:
+    result = dict(document)
+    if not projection:
+        return result
+    included = {key for key, value in projection.items() if value and key != "_id"}
+    excluded = {key for key, value in projection.items() if not value and key != "_id"}
+    if included:
+        if "id" in document and projection.get("id") != 0:
+            included.add("id")
+        return {key: result[key] for key in included if key in result}
+    for key in excluded:
+        result.pop(key, None)
+    return result
+
+
+def _set_path(document: dict, path: str, value: Any) -> None:
+    keys = path.split(".")
+    target = document
+    for key in keys[:-1]:
+        child = target.get(key)
+        if not isinstance(child, dict):
+            child = {}
+            target[key] = child
+        target = child
+    target[keys[-1]] = value
+
+
+def _get_path(document: dict, path: str) -> Any:
+    current: Any = document
+    for key in path.split("."):
+        if not isinstance(current, dict):
+            return None
+        current = current.get(key)
+    return current
+
+
+def _apply_update(document: dict, update: dict) -> dict:
+    for key, value in update.get("$set", {}).items():
+        _set_path(document, key, value)
+    for key, value in update.get("$inc", {}).items():
+        _set_path(document, key, (_get_path(document, key) or 0) + value)
+    for key in update.get("$unset", {}):
+        parts = key.split(".")
+        target = document
+        for part in parts[:-1]:
+            target = target.get(part, {})
+        if isinstance(target, dict):
+            target.pop(parts[-1], None)
+    return document
+
+
+def _upsert_document(query: dict, update: dict) -> dict:
+    document: dict[str, Any] = {}
+    for field, value in query.items():
+        if not field.startswith("$") and not (isinstance(value, dict) and any(
+            str(key).startswith("$") for key in value
+        )):
+            _set_path(document, field, value)
+    for field, value in update.get("$setOnInsert", {}).items():
+        _set_path(document, field, value)
+    return _apply_update(document, update)
+
+
+DATABASE = PostgresDatabase(DATABASE_URL)
+db = DATABASE
 
 
 async def ensure_indexes() -> None:
-    for collection, models in INDEXES.items():
-        for model in models:  # one at a time so a bad spec skips only itself
-            try:
-                await db[collection].create_indexes([model])
-            except Exception as exc:  # never block boot on an index; the log line names what to fix
-                logger.error("ensure_indexes(%s.%s): %s", collection, model.document["name"], exc)
+    await db.open()

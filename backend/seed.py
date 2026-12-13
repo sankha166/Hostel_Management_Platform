@@ -3,7 +3,7 @@
 Run: cd /app/backend && python seed.py
 Only touches seed-flagged docs ({seed: true}); real users' data is never touched.
 Seeded records carry owner_id/student_id sentinels (__seed_owner__ / __seed_student__)
-which the FIRST real owner/student adopts on signup (lib/seedclaim.py).
+and remain synthetic demo records, separate from registered accounts.
 """
 
 import asyncio
@@ -183,7 +183,7 @@ async def seed_stays_and_payments(rooms: list[dict]) -> list[dict]:
     # demo student's stay — Room 204
     r204 = gv_rooms["204"]
     stays.append({
-        "id": "stay-demo", "seed": True, "student_id": SEED_STUDENT, "student_name": "Sankhadip Santra",
+        "id": "stay-demo", "seed": True, "student_id": SEED_STUDENT, "student_name": "Aarav Sen",
         "owner_id": SEED_OWNER, "property_id": "prop-green-valley", "property_name": "Green Valley Hostel",
         "room_id": r204["id"], "room_number": "204", "room_type": "double", "floor": 2,
         "rent_amount": r204["rent_amount"], "deposit_amount": r204["rent_amount"],
@@ -239,7 +239,7 @@ async def seed_stays_and_payments(rooms: list[dict]) -> list[dict]:
     ]
     for btype, desc, amount, due, status in bills:
         payments.append({
-            "id": nid("pay"), "seed": True, "student_id": SEED_STUDENT, "student_name": "Sankhadip Santra",
+            "id": nid("pay"), "seed": True, "student_id": SEED_STUDENT, "student_name": "Aarav Sen",
             "owner_id": SEED_OWNER, "property_id": "prop-green-valley", "property_name": "Green Valley Hostel",
             "stay_id": "stay-demo", "type": btype, "description": desc, "amount": amount,
             "due_date": due, "paid_date": today_iso() if status == "paid" else None,
@@ -265,7 +265,7 @@ async def seed_complaints_and_wallet() -> None:
     import datetime as _dt
     complaints = [
         {"id": "cmp-demo-1", "seed": True, "property_id": "prop-green-valley", "property_name": "Green Valley Hostel",
-         "owner_id": SEED_OWNER, "student_id": SEED_STUDENT, "student_name": "Sankhadip Santra",
+         "owner_id": SEED_OWNER, "student_id": SEED_STUDENT, "student_name": "Aarav Sen",
          "category": "wifi", "title": "WiFi router not working in Room 204",
          "description": "The router in the 2nd floor corridor keeps dropping. Speed is under 1 Mbps after 8pm.",
          "priority": "medium", "status": "resolved", "sla_hours": 48,
@@ -273,7 +273,7 @@ async def seed_complaints_and_wallet() -> None:
          "resolution_notes": "Router replaced with a new dual-band unit; speed tested at 80 Mbps.",
          "created_at": now_iso(), "updated_at": now_iso()},
         {"id": "cmp-demo-2", "seed": True, "property_id": "prop-green-valley", "property_name": "Green Valley Hostel",
-         "owner_id": SEED_OWNER, "student_id": SEED_STUDENT, "student_name": "Sankhadip Santra",
+         "owner_id": SEED_OWNER, "student_id": SEED_STUDENT, "student_name": "Aarav Sen",
          "category": "plumbing", "title": "Geyser leaking in the bathroom",
          "description": "The geyser in Room 204's attached bathroom is leaking from the bottom valve.",
          "priority": "high", "status": "in_progress", "sla_hours": 24,
@@ -354,21 +354,21 @@ async def seed_food() -> None:
 async def seed_chats_and_wishlist_and_bookings() -> None:
     now = now_iso()
     conv_owner = {"id": nid("conv"), "seed": True, "participants": [SEED_STUDENT, SEED_OWNER],
-                  "participant_info": {SEED_STUDENT: {"name": "Sankhadip Santra", "role": "student"},
+                  "participant_info": {SEED_STUDENT: {"name": "Aarav Sen", "role": "student"},
                                        SEED_OWNER: {"name": "Rajesh Kumar", "role": "owner"}},
                   "property_id": "prop-green-valley", "property_name": "Green Valley Hostel",
                   "last_message": "Thank you! I'll reach by Friday 😊", "last_at": now, "created_at": now}
     conv_support = {"id": nid("conv"), "seed": True, "participants": [SEED_STUDENT, "__support__"],
-                    "participant_info": {SEED_STUDENT: {"name": "Sankhadip Santra", "role": "student"},
+                    "participant_info": {SEED_STUDENT: {"name": "Aarav Sen", "role": "student"},
                                          "__support__": {"name": "Support Team", "role": "support"}},
                     "property_id": None, "property_name": "",
                     "last_message": "You can raise maintenance tickets any time from My Stay → Report.", "last_at": now, "created_at": now}
     await db.conversations.insert_many([conv_owner, conv_support])
     msgs = [
         (conv_owner["id"], SEED_OWNER, "Rajesh Kumar", "Hi! Your room is confirmed. Let me know if you need anything before you move in.", 0),
-        (conv_owner["id"], SEED_STUDENT, "Sankhadip Santra", "Thank you! I'll reach by Friday 😊", 1),
+        (conv_owner["id"], SEED_STUDENT, "Aarav Sen", "Thank you! I'll reach by Friday 😊", 1),
         (conv_support["id"], "__support__", "Support Team", "Welcome to Residential Nexus! Your agreement, bills and rent are all in one place.", 0),
-        (conv_support["id"], SEED_STUDENT, "Sankhadip Santra", "Great, thanks!", 2),
+        (conv_support["id"], SEED_STUDENT, "Aarav Sen", "Great, thanks!", 2),
         (conv_support["id"], "__support__", "Support Team", "You can raise maintenance tickets any time from My Stay → Report.", 3),
     ]
     import datetime as _dt
@@ -441,5 +441,13 @@ async def main() -> None:
     print("seeded:", {k: v for k, v in counts.items() if v})
 
 
+async def run_seed() -> None:
+    await db.open()
+    try:
+        await main()
+    finally:
+        await db.close()
+
+
 if __name__ == "__main__":
-    asyncio.run(main())
+    asyncio.run(run_seed())

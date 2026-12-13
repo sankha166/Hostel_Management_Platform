@@ -1,19 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { useAuth } from "@clerk/react";
 import { apiGet } from "@/lib/api";
 import type { MeResponse } from "@/lib/types";
 
-/** The signed-in app profile (role + details). Disabled while signed out. */
+/** The current authenticated account profile. */
 export function useMe() {
-  const { isSignedIn, isLoaded } = useAuth();
   const q = useQuery({
     queryKey: ["me"],
     queryFn: () => apiGet<MeResponse>("/me"),
-    enabled: !!isSignedIn,
     staleTime: 30_000,
-    retry: 1,
+    retry: false,
   });
-  return { ...q, isSignedIn: !!isSignedIn, clerkLoaded: isLoaded };
+  return { ...q, isSignedIn: !!q.data };
 }
 
 export const homeFor = (role: string | undefined) =>

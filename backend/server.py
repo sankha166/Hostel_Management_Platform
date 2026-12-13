@@ -1,6 +1,6 @@
-import asyncio
-from contextlib import asynccontextmanager, suppress
-from fastapi import FastAPI, APIRouter
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, APIRouter, Request
+from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 import os
@@ -15,24 +15,22 @@ from datetime import datetime
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
-from lib.db import client, db, ensure_indexes
-
-try:  # launched as `backend.server` (the default)
-    from backend.clerk_auth import clerk_router
-except ModuleNotFoundError:  # launched from inside backend/ as `server`
-    from clerk_auth import clerk_router
+# PostgreSQL connection
+from lib.db import db
 
 
 # Startup runs before the yield, shutdown after it. Add your own setup/teardown here.
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
-    yield
-    app.state.index_task.cancel()  # stop a build still running before its client closes
-    with suppress(asyncio.CancelledError):
-        await app.state.index_task
-    client.close()
+    await db.open()
+    try:
+        if os.environ.get("SEED_DEMO_DATA", "false").lower() == "true" \
+                and await db.properties.count_documents({"seed": True}) == 0:
+            from seed import main as seed_demo_data
+            await seed_demo_data()
+        yield
+    finally:
+        await db.close()
 
 
 # Create the main app without a prefix
@@ -69,10 +67,11 @@ async def get_status_checks():
     return [StatusCheck(**status_check) for status_check in status_checks]
 
 # App routers — every route hangs off a router folded into api_router above the final include
-from routers import (admin, cron, kyc, notifications, roommates, bookings, complaints, dashboards, food, me,
+from routers import (admin, auth, cron, kyc, notifications, roommates, bookings, complaints, dashboards, food, me,
                      messages, payments, properties, rooms, smart_match,
                      stays, wallet, wishlist)
 
+api_router.include_router(auth.router)
 api_router.include_router(me.router)
 api_router.include_router(properties.router)
 api_router.include_router(rooms.router)
@@ -94,13 +93,28 @@ api_router.include_router(notifications.router)
 
 # Include the routers in the main app
 app.include_router(api_router)
-# Emergent-managed Clerk auth: /api/clerk/config + /api/__clerk relay
-app.include_router(clerk_router)
+
+allowed_origins = {
+    origin.strip()
+    for origin in os.environ.get("CORS_ORIGINS", "").split(",")
+    if origin.strip()
+}
+
+
+@app.middleware("http")
+async def validate_mutation_origin(request: Request, call_next):
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        origin = request.headers.get("origin")
+        fetch_site = request.headers.get("sec-fetch-site")
+        if (origin and origin not in allowed_origins) or (not origin and fetch_site == "cross-site"):
+            return JSONResponse(status_code=403, content={"detail": "Cross-origin request rejected"})
+    return await call_next(request)
+
 
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_origins=sorted(allowed_origins),
     allow_methods=["*"],
     allow_headers=["*"],
 )

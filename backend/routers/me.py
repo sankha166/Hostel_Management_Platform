@@ -5,7 +5,6 @@ from datetime import date
 
 from lib.authz import current_member, effective_role
 from lib.db import db
-from lib.seedclaim import claim_seed_data
 from lib.util import now_iso
 from models.nexus import BootstrapIn, MeResponse, Profile, ProfileUpdate
 
@@ -26,10 +25,10 @@ async def get_me(member: dict = Depends(current_member)):
 
 @router.post("/me/bootstrap", response_model=MeResponse)
 async def bootstrap_me(body: BootstrapIn, member: dict = Depends(current_member)):
-    """First sign-in: store profile details, self-select student/owner, adopt seed data."""
+    """Complete profile details without allowing a role or sign-in email change."""
     role = member["role"]
-    if body.role == "owner" and role == "student":  # self-select up from the default only; never touch admin
-        role = "owner"
+    if body.role != role:
+        raise HTTPException(status_code=403, detail="Account role cannot be changed here")
     update = {
         "role": role,
         "bootstrapped_at": now_iso(),
@@ -38,15 +37,11 @@ async def bootstrap_me(body: BootstrapIn, member: dict = Depends(current_member)
         update["full_name"] = body.full_name
     elif not member.get("full_name"):
         update["full_name"] = "New User"
-    if body.email:
-        update["email"] = body.email
     if body.phone:
         update["phone"] = body.phone
     if body.avatar_url:
         update["avatar_url"] = body.avatar_url
     await db.users.update_one({"user_id": member["user_id"]}, {"$set": update})
-    display_name = update.get("full_name") or member.get("full_name") or "New User"
-    claimed = await claim_seed_data(role, member["user_id"], display_name)
     doc = await db.users.find_one({"user_id": member["user_id"]}, {"_id": 0})
     return MeResponse(bootstrapped=True, profile=_profile({**doc, "role": effective_role(doc.get("role"))}))
 

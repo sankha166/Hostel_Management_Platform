@@ -1,10 +1,8 @@
 import { Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
-import { AuthenticateWithRedirectCallback } from "@clerk/react";
-import ClerkAuthProvider from "@/components/auth/ClerkAuthProvider";
 import { DashboardLayout } from "@/components/shell";
 import { About, Explore, Landing, PropertyPage } from "@/pages/Public";
-import { AppGate, PaymentCancel, PaymentSuccess, SignInPage, SignUpPage } from "@/pages/Auth";
+import { AppGate, LoginPage, PaymentCancel, PaymentSuccess, RegisterPage } from "@/pages/Auth";
 import { FoodPage, MyStay, SmartMatch, StudentHome, WalletPage, WishlistPage } from "@/pages/Student";
 import { OwnerPayments, OwnerProperties, OwnerPropertyDetail } from "@/pages/Owner";
 import { OwnerOverview, OwnerProfilePage, PropertyWizard } from "@/pages/OwnerPro";
@@ -14,18 +12,17 @@ import { AdminHome, Messages, ProfilePage, SettingsPage } from "@/pages/Shared";
 // One <Route> per page; BrowserRouter already wraps this in main.tsx.
 export default function App() {
   return (
-    <ClerkAuthProvider>
+    <>
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/explore" element={<Explore />} />
         <Route path="/property/:id" element={<PropertyPage />} />
         <Route path="/about" element={<About />} />
         <Route path="/food" element={<Navigate to="/student/food" replace />} />
-        <Route path="/sign-in/*" element={<SignInPage />} />
-        <Route path="/sign-up/*" element={<SignUpPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/demo" element={<Navigate to="/register" replace />} />
         <Route path="/app" element={<AppGate />} />
-        {/* OAuth / SSO redirect handler — Clerk bounces back here after Google login */}
-        <Route path="/sso-callback" element={<AuthenticateWithRedirectCallback />} />
         <Route path="/payment/success" element={<PaymentSuccess />} />
         <Route path="/payment/cancel" element={<PaymentCancel />} />
 
@@ -58,6 +55,6 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Toaster richColors />
-    </ClerkAuthProvider>
+    </>
   );
 }

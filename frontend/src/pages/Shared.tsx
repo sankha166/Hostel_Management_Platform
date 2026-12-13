@@ -3,7 +3,6 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Bell, Check, ChevronRight, Lock, MessageSquare, Palette, Send, User } from "lucide-react";
-import { useClerk } from "@clerk/react";
 import { apiGet, apiPatch, apiPost, errMsg } from "@/lib/api";
 import type { AdminProperty, AdminStats, AdminUser, Booking, Complaint, ConversationView, Message, Payment, Profile } from "@/lib/types";
 import { Empty, PageHeader, Pill, StatCard, statusTone } from "@/components/shell";
@@ -230,14 +229,13 @@ export function ProfilePage() {
 }
 
 export function SettingsPage() {
-  const { openUserProfile } = useClerk();
   const [notif, setNotif] = useState(() => localStorage.getItem("rn_notif") !== "off");
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
   const rows = [
-    { i: <User className="h-5 w-5" />, t: "Account", d: "Manage your email, password and connected Google account", a: () => openUserProfile(), id: "account" },
+    { i: <User className="h-5 w-5" />, t: "Account", d: "Sign in with your registered email and password", a: () => toast.info("Account details can be edited from your profile"), id: "account" },
     { i: <Bell className="h-5 w-5" />, t: "Notifications", d: notif ? "Rent reminders & updates are ON" : "Notifications are OFF", a: () => { const n = !notif; setNotif(n); localStorage.setItem("rn_notif", n ? "on" : "off"); toast.success(`Notifications ${n ? "enabled" : "disabled"}`); }, id: "notifications" },
     { i: <Palette className="h-5 w-5" />, t: "Appearance", d: dark ? "Dark theme" : "Light theme", a: () => { const d = !dark; setDark(d); document.documentElement.classList.toggle("dark", d); }, id: "appearance" },
-    { i: <Lock className="h-5 w-5" />, t: "Privacy & Security", d: "Sessions, 2-step verification and security settings", a: () => openUserProfile(), id: "privacy" },
+    { i: <Lock className="h-5 w-5" />, t: "Privacy & Security", d: "Password changes and resets are not available yet", a: () => toast.info("Password changes and resets are not available yet"), id: "privacy" },
   ];
   return (
     <div>

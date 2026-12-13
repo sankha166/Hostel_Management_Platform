@@ -1,6 +1,5 @@
 import { Link, NavLink } from "react-router-dom";
 import { useState } from "react";
-import { Show } from "@clerk/react";
 import { Menu, X, Send } from "lucide-react";
 import { SiFacebook, SiInstagram, SiYoutube } from "@icons-pack/react-simple-icons";
 import { Linkedin } from "lucide-react";
@@ -12,20 +11,19 @@ import { useMe, homeFor } from "@/lib/useMe";
 const LINKS = [
   { to: "/", label: "Home" },
   { to: "/explore", label: "Explore Hostels" },
-  { to: "/sign-up?as=owner", label: "For Owners" },
+  { to: "/register?role=owner", label: "For Owners" },
   { to: "/food", label: "Food Delivery" },
   { to: "/about", label: "About" },
 ];
 
 function PortalButton() {
   const { data } = useMe();
-  return (
-    <Link to={data ? homeFor(data.profile.role) : "/app"} className="btn-pill !py-2" data-testid="header-dashboard-button">Dashboard</Link>
-  );
+  return <Link to={data ? homeFor(data.profile.role) : "/login"} className="btn-pill !py-2" data-testid="header-dashboard-button">Dashboard</Link>;
 }
 
 export function PublicHeader() {
   const [open, setOpen] = useState(false);
+  const { data } = useMe();
   return (
     <header className="sticky top-0 z-40 border-b border-white/60 bg-white/85 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
@@ -39,11 +37,12 @@ export function PublicHeader() {
           ))}
         </nav>
         <div className="hidden items-center gap-2 md:flex">
-          <Show when="signed-out">
-            <Link to="/sign-in" className="rounded-full border border-ink/15 px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-violet-brand hover:text-violet-brand" data-testid="header-login-button">Login</Link>
-            <Link to="/sign-up" className="btn-pill !py-2" data-testid="header-register-button">Register</Link>
-          </Show>
-          <Show when="signed-in"><PortalButton /></Show>
+          {data
+            ? <PortalButton />
+            : <>
+                <Link to="/login" className="rounded-full border border-ink/15 px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-violet-brand hover:text-violet-brand" data-testid="header-login-button">Login</Link>
+                <Link to="/register" className="btn-pill !py-2" data-testid="header-register-button">Register</Link>
+              </>}
         </div>
         <button className="rounded-xl p-2 md:hidden" onClick={() => setOpen((o) => !o)} data-testid="public-mobile-menu-button" aria-label="Menu">{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
       </div>
@@ -51,11 +50,12 @@ export function PublicHeader() {
         <div className="border-t border-line bg-white px-4 pb-4 md:hidden" data-testid="public-mobile-menu">
           {LINKS.map((l) => <Link key={l.label} to={l.to} onClick={() => setOpen(false)} className="block py-3 text-sm font-medium text-ink">{l.label}</Link>)}
           <div className="mt-2 flex gap-2">
-            <Show when="signed-out">
-              <Link to="/sign-in" className="btn-outline flex-1" onClick={() => setOpen(false)}>Login</Link>
-              <Link to="/sign-up" className="btn-pill flex-1" onClick={() => setOpen(false)}>Register</Link>
-            </Show>
-            <Show when="signed-in"><PortalButton /></Show>
+            {data
+              ? <PortalButton />
+              : <>
+                  <Link to="/login" className="btn-outline flex-1" onClick={() => setOpen(false)}>Login</Link>
+                  <Link to="/register" className="btn-pill flex-1" onClick={() => setOpen(false)}>Register</Link>
+                </>}
           </div>
         </div>
       )}
