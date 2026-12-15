@@ -58,51 +58,58 @@ export function Landing() {
   return (
     <div className="min-h-screen bg-white">
       <PublicHeader />
-      {/* FULL-WIDTH HERO — matched to the supplied Residential Nexus reference */}
-      <section className="relative isolate h-auto min-h-[430px] overflow-hidden bg-[#EAF3FF] sm:min-h-[390px] lg:h-[246px] lg:min-h-0" data-testid="landing-hero">
-        <img
-          src={IMAGES.heroBuilding}
-          alt="Modern student accommodation apartments"
-          className="absolute inset-0 h-full w-full object-cover object-[58%_48%]"
-          fetchPriority="high"
-        />
-        <div className="absolute inset-0 bg-[linear-gradient(90deg,#EAF3FF_0%,rgba(234,243,255,.99)_25%,rgba(234,243,255,.92)_38%,rgba(234,243,255,.68)_49%,rgba(234,243,255,.18)_65%,rgba(234,243,255,0)_78%)]" />
-        <div className="absolute inset-0 bg-[linear-gradient(0deg,rgba(13,43,82,.08),transparent_30%)]" />
-        <div className="relative mx-auto flex h-full max-w-7xl items-center px-4 py-8 sm:px-6 lg:px-8 lg:py-0">
-          <div className="w-full max-w-[760px]">
-            <h1 className="max-w-[560px] text-[38px] font-bold leading-[1.02] tracking-[-0.045em] text-[#102F57] sm:text-[46px] lg:text-[42px]" data-testid="hero-title">
-              Find a place that<br />feels like <span className="text-[#E87924]">home.</span>
-            </h1>
-            <p className="mt-2 max-w-[470px] text-[13px] leading-[1.45] text-[#405A78] sm:text-sm">
-              Discover student-friendly hostels with AI,<br className="hidden sm:block" /> direct owner connections. <span className="font-semibold text-[#173B67]">No brokerage!</span>
-            </p>
-            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-              <form
-                className="flex w-full max-w-[590px] flex-col gap-1.5 rounded-xl border border-[#D7E3F1] bg-white/95 p-1.5 shadow-[0_5px_18px_rgba(21,58,101,.14)] backdrop-blur-sm sm:flex-row sm:items-center sm:rounded-xl"
-                data-testid="hero-search-form"
-                onSubmit={(e) => { e.preventDefault(); navigate(`/explore?city=${encodeURIComponent(q.city)}&q=${encodeURIComponent(q.text)}`); }}
-              >
-                <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 sm:border-r sm:border-[#E4EAF1]">
-                  <MapPin className="h-4 w-4 shrink-0 text-[#1765C0]" />
-                  <input value={q.city} onChange={(e) => setQ({ ...q, city: e.target.value })} placeholder="Kolkata, West Bengal" className="w-full min-w-0 bg-transparent py-2 text-xs text-[#203B5B] outline-none placeholder:text-[#8798AA]" data-testid="hero-city-input" />
-                </label>
-                <label className="flex min-w-0 flex-[1.35] items-center gap-2 rounded-lg px-2.5">
-                  <Search className="h-4 w-4 shrink-0 text-[#6C8098]" />
-                  <input value={q.text} onChange={(e) => setQ({ ...q, text: e.target.value })} placeholder="Search for hostels, e.g. near college..." className="w-full min-w-0 bg-transparent py-2 text-xs text-[#203B5B] outline-none placeholder:text-[#8798AA]" data-testid="hero-search-input" />
-                </label>
-                <button className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#F07818] px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#D96816] sm:rounded-lg" data-testid="hero-search-button">
-                  Search Hostels <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              </form>
-              <Link
-                to="/register?role=owner"
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-[#C9D7E8] bg-white/95 px-4 py-3 text-xs font-bold text-[#17375F] shadow-[0_4px_14px_rgba(21,58,101,.12)] transition-colors hover:border-[#1765C0] hover:text-[#1765C0] sm:rounded-xl"
-                data-testid="hero-list-property-button"
-              >
-                <HomeIcon className="h-4 w-4 text-[#1765C0]" /> List Your Property
-              </Link>
+      {/* HERO — exact apartment photo extracted from the user's supplied reference */}
+      <section className="relative bg-white" data-testid="landing-hero">
+        <div className="relative h-[270px] overflow-hidden sm:h-[220px] lg:h-[180px]">
+          <img
+            src="/images/hero-reference.jpg"
+            alt="Modern apartment buildings beneath a clear blue sky"
+            className="absolute inset-0 h-full w-full object-fill"
+            fetchPriority="high"
+          />
+          <div className="relative mx-auto flex h-full max-w-7xl items-start px-4 pt-6 sm:px-6 sm:pt-5 lg:px-8 lg:pt-5">
+            <div className="max-w-[480px]">
+              <h1 className="max-w-[450px] text-[34px] font-bold leading-[1.02] tracking-[-0.045em] text-[#102F57] sm:text-[40px] lg:text-[40px]" data-testid="hero-title">
+                Find a place that<br />feels like <span className="text-[#F07818]">home.</span>
+              </h1>
+              <p className="mt-2 max-w-[420px] text-[12px] leading-[1.4] text-[#294563] sm:text-[13px]">
+                Discover student-friendly hostels with AI,<br className="hidden sm:block" /> direct owner connections. <span className="font-semibold text-[#102F57]">No brokerage!</span>
+              </p>
             </div>
           </div>
+        </div>
+
+        {/* Search controls centred beneath the image, not tucked under the left headline */}
+        <div className="relative z-10 mx-auto flex max-w-7xl items-center justify-center gap-3 bg-white px-4 py-3 sm:px-6 lg:px-8">
+          <form
+            className="flex w-full max-w-[790px] flex-col gap-1.5 rounded-2xl border border-[#D8E3EF] bg-white p-1.5 shadow-[0_5px_18px_rgba(21,58,101,.12)] sm:flex-row sm:items-center sm:rounded-full"
+            data-testid="hero-search-form"
+            onSubmit={(e) => { e.preventDefault(); navigate(`/explore?city=${encodeURIComponent(q.city)}&q=${encodeURIComponent(q.text)}`); }}
+          >
+            <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full px-3 sm:border-r sm:border-[#E4EAF1]">
+              <MapPin className="h-4 w-4 shrink-0 text-[#1765C0]" />
+              <input value={q.city} onChange={(e) => setQ({ ...q, city: e.target.value })} placeholder="Kolkata, West Bengal" className="w-full min-w-0 bg-transparent py-2 text-xs text-[#203B5B] outline-none placeholder:text-[#8798AA]" data-testid="hero-city-input" />
+            </label>
+            <label className="flex min-w-0 flex-[1.4] items-center gap-2 rounded-full px-3">
+              <Search className="h-4 w-4 shrink-0 text-[#6C8098]" />
+              <input value={q.text} onChange={(e) => setQ({ ...q, text: e.target.value })} placeholder="Search hostels, e.g. near college..." className="w-full min-w-0 bg-transparent py-2 text-xs text-[#203B5B] outline-none placeholder:text-[#8798AA]" data-testid="hero-search-input" />
+            </label>
+            <button className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#F07818] px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#D96816]" data-testid="hero-search-button">
+              Search Hostels <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </form>
+          <Link
+            to="/register?role=owner"
+            className="hidden shrink-0 items-center justify-center gap-2 rounded-full border border-[#D6E1ED] bg-white px-4 py-3 text-xs font-bold text-[#17375F] shadow-sm transition-colors hover:border-[#1765C0] hover:text-[#1765C0] sm:inline-flex"
+            data-testid="hero-list-property-button"
+          >
+            <HomeIcon className="h-4 w-4 text-[#1765C0]" /> List Your Property
+          </Link>
+        </div>
+        <div className="px-4 pb-3 sm:hidden">
+          <Link to="/register?role=owner" className="flex items-center justify-center gap-2 rounded-full border border-[#D6E1ED] bg-white px-4 py-2.5 text-xs font-bold text-[#17375F]" data-testid="hero-list-property-button-mobile">
+            <HomeIcon className="h-4 w-4 text-[#1765C0]" /> List Your Property
+          </Link>
         </div>
       </section>
 
