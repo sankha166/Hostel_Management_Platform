@@ -100,7 +100,7 @@ export function PublicFooter() {
         ].map((c) => (
           <div key={c.h}>
             <h4 className="font-bold">{c.h}</h4>
-            <ul className="mt-3 space-y-2 text-sm text-[#A294BA]">{c.l.map(([t, to]) => <li key={t}><Link to={to} className="transition-colors hover:text-white">{t}</Link></li>)}</ul>
+            <ul className="mt-3 space-y-2 text-sm text-[#B9C9DC]">{c.l.map(([t, to]) => <li key={t}><Link to={to} className="transition-colors hover:text-white">{t}</Link></li>)}</ul>
           </div>
         ))}
         <div>
@@ -112,7 +112,7 @@ export function PublicFooter() {
           </div>
         </div>
       </div>
-      <div className="mx-auto flex max-w-7xl flex-col gap-2 border-t border-[#294665] px-4 py-5 text-xs text-[#A294BA] sm:flex-row sm:justify-between sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-7xl flex-col gap-2 border-t border-[#294665] px-4 py-5 text-xs text-[#B9C9DC] sm:flex-row sm:justify-between sm:px-6 lg:px-8">
         <span>© 2025 Residential Nexus. All rights reserved.</span>
         <span>Built for a Better Student Life ❤️</span>
       </div>
