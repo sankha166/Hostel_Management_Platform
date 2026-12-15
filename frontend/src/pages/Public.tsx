@@ -58,46 +58,51 @@ export function Landing() {
   return (
     <div className="min-h-screen bg-white">
       <PublicHeader />
-      {/* HERO */}
-      <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#F6F1FF] via-[#FBF9FF] to-white lg:min-h-[420px]">
-        <div className="pointer-events-none absolute -right-40 -top-40 h-[520px] w-[520px] rounded-full bg-[#EDE9FE] blur-3xl" />
-        <div className="absolute inset-y-0 right-0 hidden w-[59%] lg:block">
-          <img src={IMAGES.heroBuilding} alt="" className="h-full w-full object-cover object-center" style={{ clipPath: "polygon(24% 0, 100% 0, 100% 77%, 66% 91%, 36% 84%, 0 70%)" }} />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#F7F3FF]/50 via-transparent to-transparent" />
-          <div className="absolute right-8 top-12 flex animate-float items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-xl" data-testid="hero-match-badge">
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-brand text-white"><GraduationCap className="h-5 w-5" /></span>
-            <div><p className="text-base font-extrabold text-ink">95% Match</p><p className="text-xs text-ink-2">for your preferences</p></div>
-          </div>
+      {/* HERO — blue-to-white visual treatment inspired by the reference */}
+      <section className="relative isolate overflow-hidden bg-[#F4F8FE]">
+        <div className="absolute inset-y-0 right-0 hidden w-[64%] lg:block">
+          <img src={IMAGES.heroBuilding} alt="Modern student accommodation" className="h-full w-full object-cover object-center" />
         </div>
-        <div className="pointer-events-none absolute bottom-[-32px] left-[-5%] hidden h-16 w-[110%] rounded-[50%] bg-white lg:block" />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-8 px-4 pb-10 pt-10 sm:px-6 lg:min-h-[420px] lg:grid-cols-[1.08fr_.92fr] lg:px-8 lg:pb-12 lg:pt-8">
-          <div className="relative z-10 animate-fade-up">
-            <h1 className="max-w-[620px] text-4xl font-extrabold leading-[1.02] tracking-tight text-[#17104D] sm:text-5xl lg:text-[54px]" data-testid="hero-title">
-              Find Your Perfect<br />Student Hostel —<br /><span className="text-grad">Smarter with AI</span>
+        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,#EAF3FF_0%,#EAF3FF_34%,rgba(234,243,255,.94)_43%,rgba(234,243,255,.68)_53%,rgba(234,243,255,.12)_70%,transparent_82%)]" />
+        <div className="pointer-events-none absolute inset-y-0 left-0 w-[58%] bg-[radial-gradient(ellipse_at_12%_42%,rgba(34,112,205,.18),transparent_66%)]" />
+        <div className="relative mx-auto grid max-w-7xl items-center gap-5 px-4 pb-7 pt-9 sm:px-6 lg:min-h-[350px] lg:grid-cols-[1.08fr_.92fr] lg:px-8 lg:pb-9 lg:pt-8">
+          <div className="relative z-10 max-w-[620px] animate-fade-up">
+            <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#B9D5F5] bg-white/75 px-3 py-1 text-xs font-semibold text-[#174D91] shadow-sm">
+              <ShieldCheck className="h-3.5 w-3.5" /> Student living, made simpler
+            </p>
+            <h1 className="max-w-[560px] text-[38px] font-bold leading-[1.08] tracking-[-0.04em] text-[#102E55] sm:text-5xl lg:text-[54px]" data-testid="hero-title">
+              Find a place that<br />feels like <span className="text-[#E87924]">home.</span>
             </h1>
-            <p className="mt-4 max-w-md text-sm leading-5 text-[#3D3561]">Discover student-friendly hostels with AI,<br className="hidden sm:block" /> direct owner connections. No brokers, no hidden fees.</p>
-            <form className="mt-5 flex flex-col gap-2 rounded-3xl bg-white p-2 shadow-[0_12px_36px_-4px_rgba(124,58,237,0.18)] sm:flex-row sm:items-center sm:rounded-full lg:max-w-[650px]" data-testid="hero-search-form"
+            <p className="mt-3 max-w-md text-sm leading-6 text-[#425873] sm:text-[15px]">
+              Discover student-friendly hostels with AI,<br className="hidden sm:block" /> direct owner connections. <span className="font-semibold text-[#183B66]">No brokerage.</span>
+            </p>
+            <form className="mt-5 flex max-w-[650px] flex-col gap-2 rounded-2xl border border-[#DCE8F5] bg-white/95 p-2 shadow-[0_12px_34px_-12px_rgba(20,69,125,.22)] sm:flex-row sm:items-center sm:rounded-full"
+              data-testid="hero-search-form"
               onSubmit={(e) => { e.preventDefault(); navigate(`/explore?city=${encodeURIComponent(q.city)}&q=${encodeURIComponent(q.text)}`); }}>
-              <label className="flex flex-1 items-center gap-2 px-3"><MapPin className="h-4 w-4 shrink-0 text-violet-brand" />
-                <input value={q.city} onChange={(e) => setQ({ ...q, city: e.target.value })} placeholder="Search by city (e.g. Kolkata, Delhi...)" className="w-full bg-transparent py-2 text-sm outline-none" data-testid="hero-city-input" /></label>
-              <span className="hidden h-6 w-px bg-line sm:block" />
-              <label className="flex flex-1 items-center gap-2 px-3"><Search className="h-4 w-4 shrink-0 text-ink-2" />
-                <input value={q.text} onChange={(e) => setQ({ ...q, text: e.target.value })} placeholder="Search hostels..." className="w-full bg-transparent py-2 text-sm outline-none" data-testid="hero-search-input" /></label>
-              <button className="btn-pill" data-testid="hero-search-button">Search <ArrowRight className="h-4 w-4" /></button>
+              <label className="flex flex-1 items-center gap-2 px-3"><MapPin className="h-4 w-4 shrink-0 text-[#1760B5]" />
+                <input value={q.city} onChange={(e) => setQ({ ...q, city: e.target.value })} placeholder="City or location" className="w-full bg-transparent py-2 text-sm text-[#203B5B] outline-none placeholder:text-[#8798AA]" data-testid="hero-city-input" /></label>
+              <span className="hidden h-6 w-px bg-[#E3EAF2] sm:block" />
+              <label className="flex flex-1 items-center gap-2 px-3"><Search className="h-4 w-4 shrink-0 text-[#6C8098]" />
+                <input value={q.text} onChange={(e) => setQ({ ...q, text: e.target.value })} placeholder="Search hostels, colleges..." className="w-full bg-transparent py-2 text-sm text-[#203B5B] outline-none placeholder:text-[#8798AA]" data-testid="hero-search-input" /></label>
+              <button className="inline-flex items-center justify-center gap-2 rounded-full bg-[#E87924] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#D96816]" data-testid="hero-search-button">Search Hostels <ArrowRight className="h-4 w-4" /></button>
             </form>
-            <div className="mt-5 flex flex-wrap gap-x-7 gap-y-2 text-xs font-bold text-[#211A55]">
-              <span className="flex items-center gap-2"><Users className="h-4 w-4 text-violet-brand" />10K+ Students</span>
-              <span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-violet-brand" />Verified Hostels</span>
-              <span className="flex items-center gap-2"><Zap className="h-4 w-4 text-violet-brand" />Instant Booking</span>
+            <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-xs font-semibold text-[#23476F]">
+              <span className="flex items-center gap-2"><Users className="h-4 w-4 text-[#1760B5]" />10K+ Students</span>
+              <span className="flex items-center gap-2"><Building className="h-4 w-4 text-[#1760B5]" />500+ Verified Hostels</span>
+              <span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[#1760B5]" />Secure & Trusted</span>
+              <span className="flex items-center gap-2"><Zap className="h-4 w-4 text-[#1760B5]" />Instant Booking</span>
+            </div>
+          </div>
+          <div className="relative z-10 hidden min-h-[260px] lg:block">
+            <div className="absolute right-3 top-5 flex animate-float items-center gap-3 rounded-2xl border border-white/80 bg-white/95 px-4 py-3 shadow-[0_14px_35px_-12px_rgba(16,46,85,.3)]" data-testid="hero-match-badge">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#1760B5]"><GraduationCap className="h-5 w-5" /></span>
+              <div><p className="text-base font-bold text-[#12345D]">95% Match</p><p className="text-xs text-[#687D95]">for your preferences</p></div>
             </div>
           </div>
           <div className="relative lg:hidden">
-            <div className="overflow-hidden rounded-[2rem] shadow-xl">
-              <img src={IMAGES.heroBuilding} alt="Modern student hostel building" className="h-[300px] w-full object-cover sm:h-[420px]" />
-            </div>
-            <div className="absolute left-3 top-6 flex animate-float items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-xl sm:-left-6">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-brand text-white"><GraduationCap className="h-5 w-5" /></span>
-              <div><p className="text-base font-extrabold text-ink">95% Match</p><p className="text-xs text-ink-2">for your preferences</p></div>
+            <div className="overflow-hidden rounded-2xl shadow-lg"><img src={IMAGES.heroBuilding} alt="Modern student hostel building" className="h-[240px] w-full object-cover sm:h-[300px]" /></div>
+            <div className="absolute left-3 top-4 flex items-center gap-3 rounded-xl bg-white px-3 py-2 shadow-lg">
+              <GraduationCap className="h-5 w-5 text-[#1760B5]" /><div><p className="text-sm font-bold text-[#12345D]">95% Match</p><p className="text-xs text-[#687D95]">for your preferences</p></div>
             </div>
           </div>
         </div>
