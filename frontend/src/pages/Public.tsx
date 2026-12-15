@@ -58,53 +58,53 @@ export function Landing() {
   return (
     <div className="min-h-screen bg-white">
       <PublicHeader />
-      {/* HERO — blue-to-white visual treatment inspired by the reference */}
-      <section className="relative isolate overflow-hidden bg-[#F4F8FE]">
-        <div className="absolute inset-y-0 right-0 hidden w-[64%] lg:block">
-          <img src={IMAGES.heroBuilding} alt="Modern student accommodation" className="h-full w-full object-cover object-center" />
+      {/* Reference-inspired hero: blue gradient copy panel, full-height property image */}
+      <section className="relative isolate overflow-hidden bg-[#EAF3FF] lg:h-[292px]">
+        <div className="absolute inset-y-0 right-0 hidden w-[67%] lg:block">
+          <img src={IMAGES.heroBuilding} alt="Modern student accommodation building" className="h-full w-full object-cover object-center" />
         </div>
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,#EAF3FF_0%,#EAF3FF_34%,rgba(234,243,255,.94)_43%,rgba(234,243,255,.68)_53%,rgba(234,243,255,.12)_70%,transparent_82%)]" />
-        <div className="pointer-events-none absolute inset-y-0 left-0 w-[58%] bg-[radial-gradient(ellipse_at_12%_42%,rgba(34,112,205,.18),transparent_66%)]" />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-5 px-4 pb-7 pt-9 sm:px-6 lg:min-h-[350px] lg:grid-cols-[1.08fr_.92fr] lg:px-8 lg:pb-9 lg:pt-8">
-          <div className="relative z-10 max-w-[620px] animate-fade-up">
-            <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#B9D5F5] bg-white/75 px-3 py-1 text-xs font-semibold text-[#174D91] shadow-sm">
-              <ShieldCheck className="h-3.5 w-3.5" /> Student living, made simpler
-            </p>
-            <h1 className="max-w-[560px] text-[38px] font-bold leading-[1.08] tracking-[-0.04em] text-[#102E55] sm:text-5xl lg:text-[54px]" data-testid="hero-title">
+        <div className="pointer-events-none absolute inset-0 hidden bg-[linear-gradient(90deg,#EAF3FF_0%,#EAF3FF_34%,rgba(234,243,255,.97)_43%,rgba(234,243,255,.82)_52%,rgba(234,243,255,.28)_67%,rgba(234,243,255,0)_79%)] lg:block" />
+        <div className="pointer-events-none absolute inset-y-0 left-0 hidden w-[56%] bg-[radial-gradient(ellipse_at_8%_45%,rgba(49,130,206,.20),transparent_68%)] lg:block" />
+        <div className="relative mx-auto flex min-h-[310px] max-w-7xl items-center px-4 py-7 sm:px-6 lg:h-full lg:min-h-0 lg:px-8 lg:py-5">
+          <div className="relative z-10 w-full max-w-[570px]">
+            <h1 className="max-w-[540px] text-[38px] font-bold leading-[1.08] tracking-[-0.04em] text-[#102F57] sm:text-[46px] lg:text-[48px]" data-testid="hero-title">
               Find a place that<br />feels like <span className="text-[#E87924]">home.</span>
             </h1>
-            <p className="mt-3 max-w-md text-sm leading-6 text-[#425873] sm:text-[15px]">
-              Discover student-friendly hostels with AI,<br className="hidden sm:block" /> direct owner connections. <span className="font-semibold text-[#183B66]">No brokerage.</span>
+            <p className="mt-2.5 max-w-[440px] text-[13px] leading-[1.55] text-[#435B78] sm:text-sm">
+              Discover student-friendly hostels with AI,<br className="hidden sm:block" /> direct owner connections. <span className="font-semibold text-[#173B67]">No brokerage!</span>
             </p>
-            <form className="mt-5 flex max-w-[650px] flex-col gap-2 rounded-2xl border border-[#DCE8F5] bg-white/95 p-2 shadow-[0_12px_34px_-12px_rgba(20,69,125,.22)] sm:flex-row sm:items-center sm:rounded-full"
+            <form className="mt-4 flex max-w-[620px] flex-col gap-1.5 rounded-xl border border-[#D8E5F3] bg-white p-1.5 shadow-[0_7px_22px_rgba(25,68,116,.12)] sm:flex-row sm:items-center sm:rounded-full"
               data-testid="hero-search-form"
               onSubmit={(e) => { e.preventDefault(); navigate(`/explore?city=${encodeURIComponent(q.city)}&q=${encodeURIComponent(q.text)}`); }}>
-              <label className="flex flex-1 items-center gap-2 px-3"><MapPin className="h-4 w-4 shrink-0 text-[#1760B5]" />
-                <input value={q.city} onChange={(e) => setQ({ ...q, city: e.target.value })} placeholder="City or location" className="w-full bg-transparent py-2 text-sm text-[#203B5B] outline-none placeholder:text-[#8798AA]" data-testid="hero-city-input" /></label>
-              <span className="hidden h-6 w-px bg-[#E3EAF2] sm:block" />
-              <label className="flex flex-1 items-center gap-2 px-3"><Search className="h-4 w-4 shrink-0 text-[#6C8098]" />
-                <input value={q.text} onChange={(e) => setQ({ ...q, text: e.target.value })} placeholder="Search hostels, colleges..." className="w-full bg-transparent py-2 text-sm text-[#203B5B] outline-none placeholder:text-[#8798AA]" data-testid="hero-search-input" /></label>
-              <button className="inline-flex items-center justify-center gap-2 rounded-full bg-[#E87924] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#D96816]" data-testid="hero-search-button">Search Hostels <ArrowRight className="h-4 w-4" /></button>
+              <label className="flex min-w-0 flex-1 items-center gap-2 px-2.5"><MapPin className="h-4 w-4 shrink-0 text-[#1765C0]" />
+                <input value={q.city} onChange={(e) => setQ({ ...q, city: e.target.value })} placeholder="Kolkata, West Bengal" className="w-full min-w-0 bg-transparent py-2 text-xs text-[#203B5B] outline-none placeholder:text-[#8798AA]" data-testid="hero-city-input" /></label>
+              <span className="hidden h-6 w-px bg-[#E4EAF1] sm:block" />
+              <label className="flex min-w-0 flex-[1.2] items-center gap-2 px-2.5"><Search className="h-4 w-4 shrink-0 text-[#6C8098]" />
+                <input value={q.text} onChange={(e) => setQ({ ...q, text: e.target.value })} placeholder="Search for hostels, e.g. near college..." className="w-full min-w-0 bg-transparent py-2 text-xs text-[#203B5B] outline-none placeholder:text-[#8798AA]" data-testid="hero-search-input" /></label>
+              <button className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#E87924] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#D96816]" data-testid="hero-search-button">Search Hostels <ArrowRight className="h-3.5 w-3.5" /></button>
             </form>
-            <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-xs font-semibold text-[#23476F]">
-              <span className="flex items-center gap-2"><Users className="h-4 w-4 text-[#1760B5]" />10K+ Students</span>
-              <span className="flex items-center gap-2"><Building className="h-4 w-4 text-[#1760B5]" />500+ Verified Hostels</span>
-              <span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[#1760B5]" />Secure & Trusted</span>
-              <span className="flex items-center gap-2"><Zap className="h-4 w-4 text-[#1760B5]" />Instant Booking</span>
+            <div className="mt-3.5 flex flex-wrap items-center gap-x-5 gap-y-2">
+              <Link to="/register?role=owner" className="inline-flex items-center gap-2 rounded-full border border-[#B9CDE4] bg-white/90 px-3.5 py-2 text-xs font-semibold text-[#173B67] shadow-sm hover:border-[#1765C0]" data-testid="hero-list-property-button"><Building className="h-3.5 w-3.5 text-[#1765C0]" />List Your Property</Link>
+              <span className="hidden text-[11px] text-[#58708D] sm:inline">Direct owner connections · No brokerage</span>
             </div>
           </div>
-          <div className="relative z-10 hidden min-h-[260px] lg:block">
-            <div className="absolute right-3 top-5 flex animate-float items-center gap-3 rounded-2xl border border-white/80 bg-white/95 px-4 py-3 shadow-[0_14px_35px_-12px_rgba(16,46,85,.3)]" data-testid="hero-match-badge">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#1760B5]"><GraduationCap className="h-5 w-5" /></span>
-              <div><p className="text-base font-bold text-[#12345D]">95% Match</p><p className="text-xs text-[#687D95]">for your preferences</p></div>
-            </div>
+          <div className="absolute right-5 top-5 z-10 hidden rounded-2xl border border-white/90 bg-white/95 px-4 py-3 shadow-[0_10px_30px_rgba(16,46,85,.18)] lg:block" data-testid="hero-match-badge">
+            <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EAF3FF] text-[#1765C0]"><GraduationCap className="h-4 w-4" /></span><div><p className="text-sm font-bold text-[#12345D]">95% Match</p><p className="text-[11px] text-[#687D95]">₹5,000 / month</p></div></div>
+            <p className="mt-1.5 flex items-center gap-1 text-[10px] text-[#687D95]"><MapPin className="h-3 w-3" />Kolkata</p>
           </div>
-          <div className="relative lg:hidden">
-            <div className="overflow-hidden rounded-2xl shadow-lg"><img src={IMAGES.heroBuilding} alt="Modern student hostel building" className="h-[240px] w-full object-cover sm:h-[300px]" /></div>
-            <div className="absolute left-3 top-4 flex items-center gap-3 rounded-xl bg-white px-3 py-2 shadow-lg">
-              <GraduationCap className="h-5 w-5 text-[#1760B5]" /><div><p className="text-sm font-bold text-[#12345D]">95% Match</p><p className="text-xs text-[#687D95]">for your preferences</p></div>
-            </div>
-          </div>
+        </div>
+        <div className="relative mx-auto max-w-7xl px-4 pb-3 sm:px-6 lg:hidden">
+          <img src={IMAGES.heroBuilding} alt="Modern student accommodation building" className="h-[190px] w-full rounded-xl object-cover object-center shadow-md" />
+        </div>
+      </section>
+
+      {/* Trust strip directly below the hero, as in the supplied reference */}
+      <section className="border-b border-[#E5EDF6] bg-white">
+        <div className="mx-auto grid max-w-7xl grid-cols-2 divide-x divide-[#DCE5EF] px-4 py-3 sm:px-6 md:grid-cols-4 lg:px-8">
+          <div className="flex items-center justify-center gap-2 py-1 text-[11px] font-semibold text-[#27496F]"><Users className="h-4 w-4 text-[#1765C0]" />10K+ Students</div>
+          <div className="flex items-center justify-center gap-2 py-1 text-[11px] font-semibold text-[#27496F]"><Building className="h-4 w-4 text-[#1765C0]" />500+ Verified Hostels</div>
+          <div className="flex items-center justify-center gap-2 py-1 text-[11px] font-semibold text-[#27496F]"><ShieldCheck className="h-4 w-4 text-[#1765C0]" />Secure & Trusted</div>
+          <div className="flex items-center justify-center gap-2 py-1 text-[11px] font-semibold text-[#27496F]"><Zap className="h-4 w-4 text-[#1765C0]" />Instant Booking</div>
         </div>
       </section>
 
@@ -112,19 +112,19 @@ export function Landing() {
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="text-center"><span className="eyebrow">Explore Best Options</span></div>
         <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row sm:justify-center sm:relative">
-          <h2 className="text-center text-2xl font-extrabold text-ink sm:text-3xl">Available <span className="text-violet-brand">Accommodations</span></h2>
+          <h2 className="text-center text-2xl font-extrabold text-ink sm:text-3xl">Available <span className="text-[#1765C0]">Accommodations</span></h2>
           <Link to="/explore" className="btn-outline !py-2 !text-xs sm:absolute sm:right-0" data-testid="view-all-properties-button">View All Properties <ArrowRight className="h-3.5 w-3.5" /></Link>
         </div>
-        <div className="mt-6 flex gap-2 overflow-x-auto pb-2 sm:flex-wrap sm:justify-center" data-testid="city-filter-bar">
+        <div className="mt-4 flex gap-2 overflow-x-auto pb-2 sm:flex-wrap" data-testid="city-filter-bar">
           {["All Cities", ...(cities.data ?? ["Kolkata", "Delhi", "Mumbai", "Bangalore", "Pune", "Hyderabad"])].map((c) => (
             <button key={c} onClick={() => setCity(c)} data-testid={`city-filter-${c.toLowerCase().replace(/\s+/g, "-")}`}
               className={cn("flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-colors duration-150",
-                city === c ? "border-violet-brand bg-violet-brand text-white shadow-md" : "border-line bg-white text-ink-2 hover:border-violet-brand hover:text-violet-brand")}>
+                city === c ? "border-[#1765C0] bg-[#1765C0] text-white shadow-md" : "border-line bg-white text-ink-2 hover:border-[#1765C0] hover:text-[#1765C0]")}>
               {CITY_ICONS[c] ?? <MapPin className="h-4 w-4" />}{c}
             </button>
           ))}
         </div>
-        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3" data-testid="accommodations-grid">
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="accommodations-grid">
           {props.isLoading && [0, 1, 2].map((i) => <div key={i} className="card-soft h-80 animate-pulse" />)}
           {props.isError && <div className="sm:col-span-2 lg:col-span-3"><Empty title="Listings are unavailable right now" hint="Please refresh in a moment." /></div>}
           {props.data?.length === 0 && <div className="sm:col-span-2 lg:col-span-3"><Empty title={`No hostels in ${city} yet`} hint="Try another city." /></div>}
@@ -134,7 +134,7 @@ export function Landing() {
 
       {/* WHY */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid items-center gap-6 rounded-3xl bg-gradient-to-r from-[#F5F0FF] to-[#FBF9FF] p-6 sm:p-8 lg:grid-cols-[1fr_2fr]">
+        <div className="grid items-center gap-6 rounded-3xl bg-gradient-to-r from-[#EFF6FF] to-[#F8FBFF] p-6 sm:p-8 lg:grid-cols-[1fr_2fr]">
           <div>
             <span className="eyebrow">Why Choose Us?</span>
             <h2 className="mt-3 text-2xl font-extrabold leading-tight text-ink sm:text-3xl">Your Smart Choice for Student Living</h2>
@@ -170,7 +170,7 @@ export function Landing() {
           ].map((s) => (
             <div key={s.n} className="flex flex-col items-center">
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-brand text-sm font-bold text-white">{s.n}</span>
-              <span className="mt-3 flex h-14 w-14 items-center justify-center rounded-full bg-lav-2 text-violet-brand">{s.i}</span>
+              <span className="mt-3 flex h-14 w-14 items-center justify-center rounded-full bg-[#EAF3FF] text-[#1765C0]">{s.i}</span>
               <p className="mt-3 font-bold text-ink">{s.t}</p>
               <p className="mt-1 text-sm text-ink-2">{s.d}</p>
             </div>
@@ -221,7 +221,7 @@ export function Landing() {
           </div>
           <button onClick={() => setSlide((s) => (s + 1) % testimonials.length)} className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white shadow sm:flex" data-testid="testimonial-next-button" aria-label="Next"><ChevronRight className="h-4 w-4" /></button>
         </div>
-        <div className="mt-5 flex justify-center gap-1.5">{testimonials.map((_, i) => <button key={i} onClick={() => setSlide(i)} aria-label={`Slide ${i + 1}`} data-testid={`testimonial-dot-${i}`} className={cn("h-2 rounded-full transition-[width,background-color]", i === slide ? "w-6 bg-violet-brand" : "w-2 bg-lav-2")} />)}</div>
+        <div className="mt-5 flex justify-center gap-1.5">{testimonials.map((_, i) => <button key={i} onClick={() => setSlide(i)} aria-label={`Slide ${i + 1}`} data-testid={`testimonial-dot-${i}`} className={cn("h-2 rounded-full transition-[width,background-color]", i === slide ? "w-6 bg-violet-brand" : "w-2 bg-[#EAF3FF]")} />)}</div>
       </section>
 
       <Newsletter />
@@ -297,7 +297,7 @@ export function PropertyPage() {
                     <h1 className="text-2xl font-extrabold text-ink" data-testid="property-name">{p.name}</h1>
                     <p className="mt-1 flex items-center gap-1 text-sm text-ink-2"><MapPin className="h-4 w-4" />{p.address}, {p.city}</p>
                   </div>
-                  <div className="flex items-center gap-1 rounded-xl bg-lav-3 px-3 py-1.5 text-sm font-bold"><Star className="h-4 w-4 fill-[#F59E0B] text-[#F59E0B]" />{p.rating.toFixed(1)} <span className="font-medium text-ink-2">({p.reviews_count})</span></div>
+                  <div className="flex items-center gap-1 rounded-xl bg-[#F4F8FD] px-3 py-1.5 text-sm font-bold"><Star className="h-4 w-4 fill-[#F59E0B] text-[#F59E0B]" />{p.rating.toFixed(1)} <span className="font-medium text-ink-2">({p.reviews_count})</span></div>
                 </div>
                 <p className="mt-4 text-sm leading-relaxed text-ink-2">{p.description}</p>
                 <div className="mt-4 flex flex-wrap gap-2">{p.amenities.map((a) => <span key={a} className="chip !text-xs">{a}</span>)}</div>
