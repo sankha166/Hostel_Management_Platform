@@ -114,7 +114,7 @@
     --popover: #1C1233;
     --popover-foreground: #F3EFFB;
     --primary: #8B5CF6;
-    --primary-foreground: #FFFFFF;
+    --primary-foreground: #140a71;
     --secondary: #2D1B4D;
     --secondary-foreground: #DDD6FE;
     --muted: #2D1B4D;
@@ -160,19 +160,19 @@
     @apply transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_30px_-4px_rgba(124,58,237,0.14)];
   }
   .btn-pill {
-    @apply inline-flex items-center justify-center gap-2 rounded-full bg-violet-brand px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-[background-color,box-shadow,transform] duration-150 hover:bg-violet-deep hover:shadow-md active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none;
-  }
+  @apply inline-flex items-center justify-center gap-2 rounded-full bg-[#1765C0] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-[background-color,box-shadow,transform] duration-150 hover:bg-[#12529C] hover:shadow-md active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none;
+}
   .btn-soft {
-    @apply inline-flex items-center justify-center gap-2 rounded-full bg-lav-2 px-5 py-2.5 text-sm font-semibold text-violet-brand transition-[background-color,transform] duration-150 hover:bg-[#DDD6FE] active:scale-[0.98];
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-lav-2 px-5 py-2.5 text-sm font-semibold text-violet-brand transition-[background-color,transform] duration-150 hover:bg-[#1765C0] active:scale-[0.98];
   }
   .btn-outline {
-    @apply inline-flex items-center justify-center gap-2 rounded-full border border-violet-brand/40 bg-white px-5 py-2.5 text-sm font-semibold text-violet-brand transition-[background-color,border-color] duration-150 hover:border-violet-brand hover:bg-lav-3;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border bg-[#1765C0]/40 bg-white px-5 py-2.5 text-sm font-semibold text-violet-brand transition-[background-color,border-color] duration-150 hover:border-violet-brand hover:bg-lav-3;
   }
   .grad-violet {
     background: linear-gradient(135deg, #7C3AED 0%, #6D28D9 50%, #4C1D95 100%);
   }
   .text-grad {
-    background: linear-gradient(90deg, #C026D3 0%, #7C3AED 60%);
+    background: linear-gradient(90deg, #f07f06 0%, #e8880a 60%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;

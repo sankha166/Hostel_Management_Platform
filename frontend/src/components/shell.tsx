@@ -82,28 +82,71 @@ export function StatCard({ label, value, icon, testid, sub }: { label: string; v
 
 export function PropertyCardView({ p, wished, onWish, testid }: { p: PropertyCard; wished?: boolean; onWish?: (id: string) => void; testid?: string }) {
   return (
-    <div className="card-soft card-hover overflow-hidden" data-testid={testid ?? `property-card-${p.id}`}>
-      <div className="relative h-44 overflow-hidden">
-        <img src={p.images[0] || FALLBACK_IMG} alt={p.name} className="h-full w-full object-cover transition-transform duration-500 hover:scale-105" loading="lazy" />
-        {onWish && (
-          <button onClick={() => onWish(p.id)} data-testid={`wishlist-toggle-${p.id}`} aria-label="Save to wishlist"
-            className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-xl bg-white/95 shadow-sm transition-transform active:scale-90">
-            <Heart className={cn("h-4 w-4", wished ? "fill-[#EF4444] text-[#EF4444]" : "text-ink")} />
-          </button>
-        )}
-        <div className="absolute bottom-3 left-3 flex items-center gap-1 rounded-lg bg-white/95 px-2 py-1 text-xs font-bold text-ink shadow-sm">
-          <Star className="h-3.5 w-3.5 fill-[#F59E0B] text-[#F59E0B]" /> {p.rating.toFixed(1)}
-          <span className="font-medium text-ink-2">({p.reviews_count} reviews)</span>
-        </div>
+    <div
+      className="card-soft card-hover flex h-[270px] overflow-hidden rounded-xl border border-[#DCE5EF] bg-white sm:h-[300px]"
+      data-testid={testid ?? `property-card-${p.id}`}
+    >
+      {/* Left 40% Full-Height Image */}
+      <div className="relative h-full w-[40%] shrink-0 overflow-hidden">
+        <img
+          src={p.images[0] || FALLBACK_IMG}
+          alt={p.name}
+          className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
+          loading="lazy"
+        />
       </div>
-      <div className="p-4">
-        <h3 className="truncate font-bold text-ink">{p.name}</h3>
-        <p className="mt-1 flex items-center gap-1 text-xs text-ink-2"><MapPin className="h-3.5 w-3.5" />{p.city}</p>
-        <p className="mt-2 text-lg font-extrabold text-violet-brand">{inr(p.price_from)} <span className="text-xs font-medium text-ink-2">/ month</span></p>
-        <div className="mt-2 flex flex-wrap gap-1.5">{p.amenities.slice(0, 3).map((a) => <span key={a} className="chip">{a}</span>)}</div>
-        <div className="mt-4 flex items-center justify-between gap-2">
-          <span className="flex min-w-0 items-center gap-1.5 truncate text-xs text-ink-2"><User className="h-3.5 w-3.5 shrink-0" />{p.owner_name}</span>
-          <Link to={`/property/${p.id}`} className="btn-pill shrink-0 !px-3.5 !py-1.5 !text-xs" data-testid={`view-details-${p.id}`}>View Details <ArrowRight className="h-3.5 w-3.5" /></Link>
+
+      {/* Right 60% Details */}
+      <div className="flex min-w-0 flex-1 flex-col justify-between p-3.5 sm:p-4">
+        {/* Top: Title + Heart + Rating + City */}
+        <div>
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="line-clamp-2 text-[15px] font-bold leading-snug text-[#17375F]">
+              {p.name}
+            </h3>
+            {onWish && (
+              <button
+                onClick={() => onWish(p.id)}
+                data-testid={`wishlist-toggle-${p.id}`}
+                aria-label="Save to wishlist"
+                className="shrink-0 p-0.5 text-[#1765C0] transition-transform active:scale-90"
+              >
+                <Heart className={cn("h-4 w-4", wished ? "fill-[#EF4444] text-[#EF4444]" : "text-[#1765C0]")} />
+              </button>
+            )}
+          </div>
+
+          <div className="mt-1.5 flex items-center gap-1 text-xs font-bold text-[#17375F]">
+            <Star className="h-3.5 w-3.5 fill-[#F59E0B] text-[#F59E0B]" />
+            <span>{p.rating.toFixed(1)}</span>
+            <span className="font-normal text-[#667B93]">({p.reviews_count} reviews)</span>
+          </div>
+
+          <p className="mt-1 flex items-center gap-1 truncate text-xs text-[#667B93]">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#1765C0]" />
+            <span className="truncate">{p.city}</span>
+          </p>
+        </div>
+
+        {/* Bottom: Price + Amenities + View Details Button */}
+        <div>
+          <p className="text-base font-extrabold text-[#17375F]">
+            {inr(p.price_from)}{" "}
+            <span className="text-[11px] font-normal text-[#667B93]">/ month</span>
+          </p>
+
+          <div className="mt-2 flex items-end justify-between gap-2">
+            <p className="line-clamp-2 text-[11px] leading-tight text-[#667B93]">
+              {p.amenities.slice(0, 3).join(" · ")}
+            </p>
+            <Link
+              to={`/property/${p.id}`}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#1765C0] px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#12529C]"
+              data-testid={`view-details-${p.id}`}
+            >
+              View Details <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
         </div>
       </div>
     </div>

@@ -40,8 +40,8 @@ export function PublicHeader() {
           {data
             ? <PortalButton />
             : <>
-                <Link to="/login" className="rounded-full border border-ink/15 px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-violet-brand hover:text-violet-brand" data-testid="header-login-button">Login</Link>
-                <Link to="/register" className="btn-pill !py-2" data-testid="header-register-button">Register</Link>
+                <Link to="/login" className="rounded-lg border border-ink/15 px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-violet-brand hover:text-violet-brand" data-testid="header-login-button">Login</Link>
+                <Link to="/register" className="btn-pill rounded-lg !py-2" data-testid="header-register-button">Register</Link>
               </>}
         </div>
         <button className="rounded-xl p-2 md:hidden" onClick={() => setOpen((o) => !o)} data-testid="public-mobile-menu-button" aria-label="Menu">{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
@@ -75,10 +75,10 @@ export function Newsletter() {
             <p className="text-sm text-[#DDD6FE]">Get the latest hostels, offers and food deals!</p>
           </div>
         </div>
-        <form className="flex w-full max-w-md items-center gap-2 rounded-full bg-white p-1.5" data-testid="newsletter-form"
+        <form className="flex w-full max-w-md items-center gap-2 rounded-lg bg-white p-1.5" data-testid="newsletter-form"
           onSubmit={(e) => { e.preventDefault(); if (!/^\S+@\S+\.\S+$/.test(email)) { toast.error("Enter a valid email address"); return; } toast.success("Subscribed! Watch your inbox for deals."); setEmail(""); }}>
           <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Enter your email address" className="min-w-0 flex-1 bg-transparent px-4 text-sm text-ink outline-none placeholder:text-ink-2/70" data-testid="newsletter-email-input" />
-          <button className="rounded-full px-4 py-2 text-sm font-bold text-violet-deep transition-colors hover:bg-lav-3" data-testid="newsletter-subscribe-button">Subscribe →</button>
+          <button className="rounded-lg px-4 py-2 text-sm font-bold text-violet-deep transition-colors hover:bg-lav-3" data-testid="newsletter-subscribe-button">Subscribe →</button>
         </form>
       </div>
     </section>
@@ -107,7 +107,7 @@ export function PublicFooter() {
           <h4 className="font-bold">Follow Us</h4>
           <div className="mt-3 flex gap-3">
             {[<SiFacebook key="f" size={16} />, <SiInstagram key="i" size={16} />, <SiYoutube key="y" size={16} />, <Linkedin key="l" className="h-4 w-4" />].map((ic, i) => (
-              <span key={i} className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-navy transition-transform hover:-translate-y-0.5">{ic}</span>
+              <span key={i} className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-navy transition-transform hover:-translate-y-0.5">{ic}</span>
             ))}
           </div>
         </div>

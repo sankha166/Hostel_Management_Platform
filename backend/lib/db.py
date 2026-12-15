@@ -39,6 +39,7 @@ class PostgresDatabase:
             min_size=1,
             max_size=int(os.environ.get("DB_POOL_MAX_SIZE", "8")),
             open=False,
+            check=AsyncConnectionPool.check_connection,
             kwargs={"row_factory": tuple_row, "prepare_threshold": None},
         )
         self._opened = False
