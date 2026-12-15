@@ -139,18 +139,18 @@ export function Landing() {
           ))}
         </div>
         <div className="mt-5 grid w-full grid-cols-1 items-stretch gap-4 md:grid-cols-2 lg:grid-cols-3" data-testid="accommodations-grid">
-          {props.isLoading && [0, 1, 2].map((i) => <div key={i} className="card-soft h-48 animate-pulse" />)}
+          {props.isLoading && [0, 1, 2].map((i) => <div key={i} className="card-soft h-64 animate-pulse" />)}
           {props.isError && <div><Empty title="Listings are unavailable right now" hint="Please refresh in a moment." /></div>}
           {props.data?.length === 0 && <div><Empty title={`No hostels in ${city} yet`} hint="Try another city." /></div>}
           {!props.isError && props.data?.slice(0, 3).map((p) => (
-            <article key={p.id} className="group flex min-h-[176px] w-full self-stretch overflow-hidden rounded-2xl border border-[#E1E9F2] bg-white shadow-[0_5px_20px_-16px_rgba(16,46,85,.28)] transition-shadow hover:shadow-[0_12px_28px_-18px_rgba(16,46,85,.30)] sm:min-h-[196px]" data-testid={`property-card-${p.id}`}>
+            <article key={p.id} className="group flex min-h-[260px] w-full self-stretch overflow-hidden rounded-2xl border border-[#E1E9F2] bg-white shadow-[0_5px_20px_-16px_rgba(16,46,85,.28)] transition-shadow hover:shadow-[0_12px_28px_-18px_rgba(16,46,85,.30)] sm:min-h-[280px]" data-testid={`property-card-${p.id}`}>
               <div className="relative w-[40%] shrink-0 overflow-hidden bg-[#EAF3FF] sm:w-[40%]">
-                <img src={p.images[0] || FALLBACK_IMG} alt={p.name} className="h-full min-h-[176px] w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] sm:min-h-[196px]" loading="lazy" />
+                <img src={p.images[0] || FALLBACK_IMG} alt={p.name} className="h-full min-h-[260px] w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] sm:min-h-[280px]" loading="lazy" />
                 <div className="absolute bottom-2 left-2 flex items-center gap-1 rounded-md bg-white/95 px-2 py-1 text-[10px] font-semibold text-[#203B5B] shadow-sm sm:bottom-3 sm:left-3 sm:text-xs">
                   <Star className="h-3 w-3 fill-[#F59E0B] text-[#F59E0B] sm:h-3.5 sm:w-3.5" /> {p.rating.toFixed(1)} <span className="font-normal text-[#71839A]">({p.reviews_count} reviews)</span>
                 </div>
               </div>
-              <div className="flex min-w-0 flex-1 flex-col justify-between p-3 sm:p-5">
+              <div className="flex min-w-0 flex-1 flex-col justify-between p-4 sm:p-5">
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
