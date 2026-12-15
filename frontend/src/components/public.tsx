@@ -26,12 +26,12 @@ export function PublicHeader() {
   const { data } = useMe();
   return (
     <header className="sticky top-0 z-40 border-b border-[#E5EDF6] bg-white/95 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Logo />
         <nav className="hidden items-center gap-7 md:flex">
           {LINKS.map((l) => (
             <NavLink key={l.label} to={l.to} end data-testid={`public-nav-${l.label.toLowerCase().replace(/\s+/g, "-")}`}
-              className={({ isActive }) => cn("relative py-1 text-sm font-medium transition-colors", isActive && l.to === "/" ? "text-ink after:absolute after:-bottom-1 after:left-0 after:h-0.5 after:w-full after:rounded-full after:bg-[#1760B5]" : "text-[#526B86] hover:text-[#1760B5]")}>
+              className={({ isActive }) => cn("relative py-1 text-xs font-semibold transition-colors", isActive && l.to === "/" ? "text-ink after:absolute after:-bottom-1 after:left-0 after:h-0.5 after:w-full after:rounded-full after:bg-[#1760B5]" : "text-[#526B86] hover:text-[#1760B5]")}>
               {l.label}
             </NavLink>
           ))}
