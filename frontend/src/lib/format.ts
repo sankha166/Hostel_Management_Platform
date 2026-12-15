@@ -45,7 +45,7 @@ export const FALLBACK_IMG =
   "https://images.unsplash.com/photo-1580216643062-cf460548a66a?auto=format&fit=crop&w=1200&q=80";
 
 export const IMAGES = {
-  heroBuilding: "https://images.unsplash.com/photo-1580216643062-cf460548a66a?auto=format&fit=crop&w=1400&q=85",
+  heroBuilding: "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1600&q=85",
   authBuilding: "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1000&q=80",
   chef: "https://images.unsplash.com/photo-1625631980777-823fc2938950?auto=format&fit=crop&w=900&q=80",
   thali: "https://images.unsplash.com/photo-1589778655375-3e622a9fc91c?auto=format&fit=crop&w=900&q=80",
