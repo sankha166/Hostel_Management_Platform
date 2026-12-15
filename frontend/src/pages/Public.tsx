@@ -109,17 +109,16 @@ export function Landing() {
       </section>
 
       {/* ACCOMMODATIONS */}
-      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="text-center"><span className="eyebrow">Explore Best Options</span></div>
-        <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row sm:justify-center sm:relative">
-          <h2 className="text-center text-2xl font-extrabold text-ink sm:text-3xl">Available <span className="text-[#1765C0]">Accommodations</span></h2>
-          <Link to="/explore" className="btn-outline !py-2 !text-xs sm:absolute sm:right-0" data-testid="view-all-properties-button">View All Properties <ArrowRight className="h-3.5 w-3.5" /></Link>
+      <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <div className="flex items-end justify-between gap-3">
+          <div><h2 className="text-xl font-bold tracking-tight text-[#17375F] sm:text-2xl">Available Accommodations</h2><p className="mt-1 text-xs text-[#6B7F96]">Find the perfect hostel in your city</p></div>
+          <Link to="/explore" className="inline-flex items-center gap-1 text-xs font-semibold text-[#1765C0] hover:underline" data-testid="view-all-properties-button">View All <ArrowRight className="h-3.5 w-3.5" /></Link>
         </div>
         <div className="mt-4 flex gap-2 overflow-x-auto pb-2 sm:flex-wrap" data-testid="city-filter-bar">
           {["All Cities", ...(cities.data ?? ["Kolkata", "Delhi", "Mumbai", "Bangalore", "Pune", "Hyderabad"])].map((c) => (
             <button key={c} onClick={() => setCity(c)} data-testid={`city-filter-${c.toLowerCase().replace(/\s+/g, "-")}`}
               className={cn("flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-colors duration-150",
-                city === c ? "border-[#1765C0] bg-[#1765C0] text-white shadow-md" : "border-line bg-white text-ink-2 hover:border-[#1765C0] hover:text-[#1765C0]")}>
+                city === c ? "border-[#1765C0] bg-[#1765C0] text-white shadow-sm" : "border-line bg-white text-ink-2 hover:border-[#1765C0] hover:text-[#1765C0]")}>
               {CITY_ICONS[c] ?? <MapPin className="h-4 w-4" />}{c}
             </button>
           ))}
