@@ -5,7 +5,7 @@
  */
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
-export type AppTheme = "violet" | "blue";
+export type AppTheme = "blue" | "violet";
 
 type ThemeCtx = { theme: AppTheme; setTheme: (t: AppTheme) => void };
 const Ctx = createContext<ThemeCtx>({ theme: "violet", setTheme: () => {} });
@@ -13,28 +13,6 @@ const Ctx = createContext<ThemeCtx>({ theme: "violet", setTheme: () => {} });
 // ─── CSS tokens for each theme ───────────────────────────────────────────────
 const TOKENS: Record<AppTheme, Record<string, string>> = {
   violet: {
-    "--color-brand":        "#7C3AED",
-    "--color-brand-deep":   "#6D28D9",
-    "--color-brand-night":  "#4C1D95",
-    "--color-brand-bg":     "#F4F0FA",
-    "--color-brand-bg2":    "#EDE9FE",
-    "--color-brand-bg3":    "#F5F3FF",
-    "--color-brand-line":   "#E9E3F5",
-    "--color-brand-ink":    "#1E1235",
-    "--color-brand-ink2":   "#6B5E82",
-    "--color-brand-navy":   "#180E2B",
-    // gradient used by hero / sidebar
-    "--grad-start":         "#7C3AED",
-    "--grad-mid":           "#6D28D9",
-    "--grad-end":           "#4C1D95",
-    // auth left panel gradient
-    "--auth-grad-top":      "#EDE4FF",
-    "--auth-grad-bot":      "#D9C8FF",
-    // ring / border
-    "--ring": "#7C3AED",
-    "--border": "#E9E3F5",
-  },
-  blue: {
     "--color-brand":        "#1765E8",
     "--color-brand-deep":   "#1252C0",
     "--color-brand-night":  "#102B55",
@@ -52,7 +30,8 @@ const TOKENS: Record<AppTheme, Record<string, string>> = {
     "--auth-grad-bot":      "#BFDBFE",
     "--ring": "#1765E8",
     "--border": "#BFDBFE",
-  },
+  },,
+
 };
 
 function applyTheme(t: AppTheme) {
