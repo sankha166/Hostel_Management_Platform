@@ -28,6 +28,26 @@ const BLUE_TOKENS: Record<string, string> = {
   "--ring": "#1765C0",
   "--border": "#DFE8F2",
 };
+const BLUE_TOKENS: Record<string, string> = {
+  "--color-brand": "#1765C0",
+  "--color-brand-deep": "#1252A5",
+  "--color-brand-night": "#102B55",
+  "--color-brand-bg": "#F5F8FC",
+  "--color-brand-bg2": "#EAF3FF",
+  "--color-brand-bg3": "#F7FAFE",
+  "--color-brand-line": "#DFE8F2",
+  "--color-brand-ink": "#17375F",
+  "--color-brand-ink2": "#667B93",
+  "--color-brand-navy": "#102B55",
+  "--grad-start": "#1765C0",
+  "--grad-mid": "#1252A5",
+  "--grad-end": "#102B55",
+  "--auth-grad-top": "#EAF3FF",
+  "--auth-grad-bot": "#D6E8FC",
+  "--ring": "#1765C0",
+  "--border": "#DFE8F2",
+};
+
 const TOKENS: Record<AppTheme, Record<string, string>> = {
   blue: BLUE_TOKENS,
   violet: BLUE_TOKENS,
