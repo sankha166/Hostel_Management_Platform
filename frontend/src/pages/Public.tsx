@@ -138,7 +138,7 @@ export function Landing() {
             </button>
           ))}
         </div>
-        <div className="mt-5 flex w-full flex-col items-stretch gap-4" data-testid="accommodations-grid">
+        <div className="mt-5 grid w-full grid-cols-1 items-stretch gap-4 md:grid-cols-2 lg:grid-cols-3" data-testid="accommodations-grid">
           {props.isLoading && [0, 1, 2].map((i) => <div key={i} className="card-soft h-48 animate-pulse" />)}
           {props.isError && <div><Empty title="Listings are unavailable right now" hint="Please refresh in a moment." /></div>}
           {props.data?.length === 0 && <div><Empty title={`No hostels in ${city} yet`} hint="Try another city." /></div>}
