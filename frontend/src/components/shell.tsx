@@ -20,7 +20,7 @@ export function Logo({ light = false, size = "md" }: { light?: boolean; size?: "
     <Link to="/" className="flex items-center gap-2" data-testid="brand-logo-link">
       <svg viewBox="0 0 40 40" className={size === "sm" ? "h-8 w-8" : "h-9 w-9"} aria-hidden>
         <path d="M5 19 20 6l15 13" fill="none" stroke={light ? "#fff" : "#1765C0"} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M10 17v16h20V17" fill="none" stroke={light ? "#fff" : "#7C3AED"} strokeWidth="3.4" strokeLinejoin="round" />
+        <path d="M10 17v16h20V17" fill="none" stroke={light ? "#fff" : "#1765C0"} strokeWidth="3.4" strokeLinejoin="round" />
         <path d="M16 33v-9h8v9" fill="none" stroke={light ? "#DBEAFE" : "#E87924"} strokeWidth="3" strokeLinejoin="round" />
       </svg>
       <span className={cn("font-extrabold leading-[1.05] tracking-tight", size === "sm" ? "text-sm" : "text-[15px]", light ? "text-white" : "text-ink")}>
