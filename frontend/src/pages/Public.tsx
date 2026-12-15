@@ -177,6 +177,63 @@ export function Landing() {
         </div>
       </section>
 
+      {/* FOR PROPERTY OWNERS */}
+      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8" data-testid="for-owners-section">
+        <div className="grid overflow-hidden rounded-[28px] border border-[#DCE8F5] bg-white shadow-[0_18px_50px_-32px_rgba(16,46,85,.28)] lg:grid-cols-[1fr_1fr]">
+          <div className="relative min-h-[290px] overflow-hidden bg-[#EAF3FF] sm:min-h-[360px]">
+            <img
+              src="https://images.unsplash.com/photo-1564013799919-ab600027ffc6?auto=format&fit=crop&w=1400&q=85"
+              alt="Well-maintained residential property ready for guests"
+              className="absolute inset-0 h-full w-full object-cover"
+              loading="lazy"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#102B55]/55 via-transparent to-transparent" />
+            <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between gap-3 sm:bottom-7 sm:left-7 sm:right-7">
+              <div className="rounded-2xl border border-white/60 bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
+                <p className="text-[11px] font-medium text-[#647B96]">Your property, organised</p>
+                <p className="mt-0.5 text-sm font-bold text-[#17375F]">One dashboard. Less daily hassle.</p>
+              </div>
+              <span className="mb-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-[#1765C0] shadow-lg"><Building className="h-5 w-5" /></span>
+            </div>
+          </div>
+          <div className="flex flex-col justify-center bg-[linear-gradient(135deg,#F3F8FF_0%,#FFFFFF_72%)] p-6 sm:p-9 lg:p-10">
+            <span className="inline-flex w-fit items-center gap-2 rounded-full border border-[#C9DDF3] bg-white px-3 py-1.5 text-[11px] font-semibold tracking-wide text-[#1765C0]">
+              <Building className="h-3.5 w-3.5" /> FOR PROPERTY OWNERS
+            </span>
+            <h2 className="mt-4 max-w-xl text-2xl font-bold leading-tight tracking-tight text-[#17375F] sm:text-3xl">
+              Your property deserves a <span className="text-[#1765C0]">smarter way to manage.</span>
+            </h2>
+            <p className="mt-3 max-w-xl text-sm leading-6 text-[#61758D]">
+              Bring your hostel or PG online, connect with students looking for a place to stay, and keep everyday operations organised from one owner dashboard.
+            </p>
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              <div className="flex items-start gap-3 rounded-xl border border-[#E2EBF5] bg-white/85 p-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EAF3FF] text-[#1765C0]"><BedDouble className="h-4 w-4" /></span>
+                <div><p className="text-sm font-semibold text-[#203B5B]">List rooms & beds</p><p className="mt-0.5 text-xs leading-5 text-[#71839A]">Show room types, availability and rent.</p></div>
+              </div>
+              <div className="flex items-start gap-3 rounded-xl border border-[#E2EBF5] bg-white/85 p-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EAF3FF] text-[#1765C0]"><Users className="h-4 w-4" /></span>
+                <div><p className="text-sm font-semibold text-[#203B5B]">Manage tenants</p><p className="mt-0.5 text-xs leading-5 text-[#71839A]">Keep resident details and requests together.</p></div>
+              </div>
+              <div className="flex items-start gap-3 rounded-xl border border-[#E2EBF5] bg-white/85 p-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EAF3FF] text-[#1765C0]"><CalendarDays className="h-4 w-4" /></span>
+                <div><p className="text-sm font-semibold text-[#203B5B]">Handle enquiries</p><p className="mt-0.5 text-xs leading-5 text-[#71839A]">Review booking requests and chat with students.</p></div>
+              </div>
+              <div className="flex items-start gap-3 rounded-xl border border-[#E2EBF5] bg-white/85 p-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EAF3FF] text-[#1765C0]"><ShieldCheck className="h-4 w-4" /></span>
+                <div><p className="text-sm font-semibold text-[#203B5B]">Track operations</p><p className="mt-0.5 text-xs leading-5 text-[#71839A]">Stay on top of rent, bills and reports.</p></div>
+              </div>
+            </div>
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <Link to="/register?role=owner" className="inline-flex items-center justify-center gap-2 rounded-full bg-[#E87924] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#D96816]" data-testid="owners-list-property-button">
+                List Your Property <ArrowRight className="h-4 w-4" />
+              </Link>
+              <span className="text-xs text-[#71839A]">Get started with your owner account</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* FOOD */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid items-center gap-6 overflow-hidden rounded-3xl bg-gradient-to-r from-[#FFF7EF] to-[#FFF1E7] p-6 sm:p-8 lg:grid-cols-[1.2fr_1fr_0.9fr]">
