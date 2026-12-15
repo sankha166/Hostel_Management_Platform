@@ -149,7 +149,7 @@ export function Landing() {
               { i: <HomeIcon className="h-7 w-7" />, t: "Student Friendly", d: "Designed for students" },
             ].map((f) => (
               <div key={f.t} className="card-soft card-hover flex flex-col items-center p-4 text-center">
-                <span className="text-violet-brand">{f.i}</span>
+                <span className="text-[#1765C0]">{f.i}</span>
                 <p className="mt-3 text-sm font-bold text-ink">{f.t}</p>
                 <p className="mt-1 text-xs text-ink-2">{f.d}</p>
               </div>
@@ -161,7 +161,7 @@ export function Landing() {
       {/* HOW */}
       <section className="mx-auto max-w-5xl px-4 py-14 text-center sm:px-6">
         <span className="eyebrow">Simple Process</span>
-        <h2 className="mt-3 text-2xl font-extrabold text-ink sm:text-3xl">How It <span className="text-violet-brand">Works</span></h2>
+        <h2 className="mt-3 text-2xl font-extrabold text-ink sm:text-3xl">How It <span className="text-[#1765C0]">Works</span></h2>
         <div className="mt-10 grid gap-8 sm:grid-cols-3">
           {[
             { n: 1, i: <Search className="h-6 w-6" />, t: "Discover", d: "Search hostels in your preferred city." },
@@ -169,7 +169,7 @@ export function Landing() {
             { n: 3, i: <HomeIcon className="h-6 w-6" />, t: "Move In", d: "Start your new journey!" },
           ].map((s) => (
             <div key={s.n} className="flex flex-col items-center">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-brand text-sm font-bold text-white">{s.n}</span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1765C0] text-sm font-bold text-white">{s.n}</span>
               <span className="mt-3 flex h-14 w-14 items-center justify-center rounded-full bg-[#EAF3FF] text-[#1765C0]">{s.i}</span>
               <p className="mt-3 font-bold text-ink">{s.t}</p>
               <p className="mt-1 text-sm text-ink-2">{s.d}</p>
@@ -180,7 +180,7 @@ export function Landing() {
 
       {/* FOOD */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid items-center gap-6 overflow-hidden rounded-3xl bg-gradient-to-r from-[#FFF6EC] to-[#FFF1E6] p-6 sm:p-8 lg:grid-cols-[1.2fr_1fr_0.9fr]">
+        <div className="grid items-center gap-6 overflow-hidden rounded-3xl bg-gradient-to-r from-[#FFF7EF] to-[#FFF1E7] p-6 sm:p-8 lg:grid-cols-[1.2fr_1fr_0.9fr]">
           <div>
             <span className="inline-flex rounded-full bg-[#FFE4CC] px-3 py-1 text-xs font-semibold text-[#9A3412]">Home Food Delivery</span>
             <h2 className="mt-3 text-2xl font-extrabold leading-tight text-ink sm:text-3xl">Delicious Home-Cooked Meals, Right at Your Hostel!</h2>
@@ -195,7 +195,7 @@ export function Landing() {
             <img src={IMAGES.thali} alt="Thali" className="absolute -bottom-2 left-2 h-24 w-24 rounded-full object-cover shadow-lg ring-4 ring-white sm:left-6" />
           </div>
           <div className="card-soft p-5">
-            <p className="flex items-center gap-2 font-bold text-ink"><ChefHat className="h-5 w-5 text-violet-brand" />Become a Home Cook</p>
+            <p className="flex items-center gap-2 font-bold text-ink"><ChefHat className="h-5 w-5 text-[#1765C0]" />Become a Home Cook</p>
             <p className="mt-2 text-sm text-ink-2">Share your cooking talent and start earning!</p>
             <Link to="/about" className="btn-pill mt-4 w-full" data-testid="become-cook-button">Register Now <ArrowRight className="h-4 w-4" /></Link>
           </div>
@@ -205,7 +205,7 @@ export function Landing() {
       {/* TESTIMONIALS */}
       <section className="mx-auto max-w-7xl px-4 py-14 text-center sm:px-6 lg:px-8">
         <span className="eyebrow">Testimonials</span>
-        <h2 className="mt-3 text-2xl font-extrabold text-ink sm:text-3xl">What Our <span className="text-violet-brand">Users Say</span></h2>
+        <h2 className="mt-3 text-2xl font-extrabold text-ink sm:text-3xl">What Our <span className="text-[#1765C0]">Users Say</span></h2>
         <div className="relative mt-8 flex items-center gap-3">
           <button onClick={() => setSlide((s) => (s - 1 + testimonials.length) % testimonials.length)} className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white shadow sm:flex" data-testid="testimonial-prev-button" aria-label="Previous"><ChevronLeft className="h-4 w-4" /></button>
           <div className="grid flex-1 gap-4 md:grid-cols-3">
@@ -221,7 +221,7 @@ export function Landing() {
           </div>
           <button onClick={() => setSlide((s) => (s + 1) % testimonials.length)} className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white shadow sm:flex" data-testid="testimonial-next-button" aria-label="Next"><ChevronRight className="h-4 w-4" /></button>
         </div>
-        <div className="mt-5 flex justify-center gap-1.5">{testimonials.map((_, i) => <button key={i} onClick={() => setSlide(i)} aria-label={`Slide ${i + 1}`} data-testid={`testimonial-dot-${i}`} className={cn("h-2 rounded-full transition-[width,background-color]", i === slide ? "w-6 bg-violet-brand" : "w-2 bg-[#EAF3FF]")} />)}</div>
+        <div className="mt-5 flex justify-center gap-1.5">{testimonials.map((_, i) => <button key={i} onClick={() => setSlide(i)} aria-label={`Slide ${i + 1}`} data-testid={`testimonial-dot-${i}`} className={cn("h-2 rounded-full transition-[width,background-color]", i === slide ? "w-6 bg-[#1765C0]" : "w-2 bg-[#EAF3FF]")} />)}</div>
       </section>
 
       <Newsletter />
@@ -247,8 +247,8 @@ export function Explore() {
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <h1 className="text-2xl font-extrabold text-ink sm:text-3xl" data-testid="page-title">Explore Hostels</h1>
         <form className="mt-4 flex flex-col gap-2 sm:flex-row" data-testid="explore-search-form" onSubmit={(e) => { e.preventDefault(); setSp({ city: draft.city, q: draft.text }); }}>
-          <input value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })} placeholder="City" className="rounded-xl border border-line bg-white px-4 py-2.5 text-sm outline-none focus:border-violet-brand" data-testid="explore-city-input" />
-          <input value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} placeholder="Hostel name or area" className="flex-1 rounded-xl border border-line bg-white px-4 py-2.5 text-sm outline-none focus:border-violet-brand" data-testid="explore-text-input" />
+          <input value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })} placeholder="City" className="rounded-xl border border-line bg-white px-4 py-2.5 text-sm outline-none focus:border-[#1765C0]" data-testid="explore-city-input" />
+          <input value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} placeholder="Hostel name or area" className="flex-1 rounded-xl border border-line bg-white px-4 py-2.5 text-sm outline-none focus:border-[#1765C0]" data-testid="explore-text-input" />
           <button className="btn-pill" data-testid="explore-search-button"><Search className="h-4 w-4" />Search</button>
         </form>
         <p className="mt-4 text-sm text-ink-2" data-testid="explore-result-count">{props.isLoading ? "Loading…" : `${list.length} properties found`}</p>
@@ -281,7 +281,7 @@ export function PropertyPage() {
     <div className="min-h-screen bg-lav">
       <PublicHeader />
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-        <button onClick={() => navigate(-1)} className="mb-4 flex items-center gap-1 text-sm font-semibold text-violet-brand" data-testid="back-button"><ChevronLeft className="h-4 w-4" />Back</button>
+        <button onClick={() => navigate(-1)} className="mb-4 flex items-center gap-1 text-sm font-semibold text-[#1765C0]" data-testid="back-button"><ChevronLeft className="h-4 w-4" />Back</button>
         {q.isLoading && <div className="card-soft h-96 animate-pulse" />}
         {q.isError && <Empty title="Property not found" hint="It may have been removed." action={<Link to="/explore" className="btn-pill">Explore hostels</Link>} />}
         {p && (
@@ -303,8 +303,8 @@ export function PropertyPage() {
                 <div className="mt-4 flex flex-wrap gap-2">{p.amenities.map((a) => <span key={a} className="chip !text-xs">{a}</span>)}</div>
                 <div className="mt-4 flex flex-wrap gap-4 text-sm text-ink-2"><span className="capitalize">Type: <b className="text-ink">{p.type}</b></span><span>Occupancy: <b className="text-ink">{p.occupancy}%</b></span><span>Owner: <b className="text-ink">{p.owner_name}</b></span>{p.recommended_for && <span>For: <b className="text-ink">{p.recommended_for === "both" ? "Students & professionals" : p.recommended_for.replace("_", " ")}</b></span>}</div>
                 {(p.lat != null && p.lng != null) && <div className="mt-5"><MapView lat={p.lat} lng={p.lng} />
-                  <a href={p.maps_url || googleMapsUrl(p.lat, p.lng)} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-violet-brand hover:underline" data-testid="property-google-maps-link"><MapPin className="h-3.5 w-3.5" />Get directions on Google Maps</a></div>}
-                {p.contact_phone && <p className="mt-3 text-sm text-ink-2" data-testid="property-contact">Contact: <b className="text-ink">{p.contact_name || p.owner_name}</b> · <a href={`tel:${p.contact_phone.replace(/\s/g, "")}`} className="font-semibold text-violet-brand">{p.contact_phone}</a></p>}
+                  <a href={p.maps_url || googleMapsUrl(p.lat, p.lng)} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#1765C0] hover:underline" data-testid="property-google-maps-link"><MapPin className="h-3.5 w-3.5" />Get directions on Google Maps</a></div>}
+                {p.contact_phone && <p className="mt-3 text-sm text-ink-2" data-testid="property-contact">Contact: <b className="text-ink">{p.contact_name || p.owner_name}</b> · <a href={`tel:${p.contact_phone.replace(/\s/g, "")}`} className="font-semibold text-[#1765C0]">{p.contact_phone}</a></p>}
               </div>
               <div className="card-soft p-5 sm:p-6">
                 <h2 className="font-bold text-ink">Rooms</h2>
@@ -313,9 +313,9 @@ export function PropertyPage() {
                     const left = r.beds_left ?? 0;
                     return (
                       <button key={r.id} disabled={left === 0} onClick={() => setRoomId(r.id === roomId ? null : r.id)} data-testid={`room-option-${r.room_number}`}
-                        className={cn("flex items-center justify-between rounded-xl border p-3 text-left transition-colors", roomId === r.id ? "border-violet-brand bg-lav-3" : "border-line bg-white hover:border-violet-brand/50", left === 0 && "opacity-50")}>
-                        <div><p className="flex items-center gap-1.5 text-sm font-bold text-ink"><BedDouble className="h-4 w-4 text-violet-brand" />Room {r.room_number} · {roomTypeLabel(r.room_type)}</p><p className="text-xs text-ink-2">Floor {r.floor} · {left} bed{left !== 1 ? "s" : ""} left</p></div>
-                        <p className="text-sm font-extrabold text-violet-brand">{inr(r.rent_amount)}</p>
+                        className={cn("flex items-center justify-between rounded-xl border p-3 text-left transition-colors", roomId === r.id ? "border-[#1765C0] bg-[#F7FAFE]" : "border-line bg-white hover:border-[#1765C0]/50", left === 0 && "opacity-50")}>
+                        <div><p className="flex items-center gap-1.5 text-sm font-bold text-ink"><BedDouble className="h-4 w-4 text-[#1765C0]" />Room {r.room_number} · {roomTypeLabel(r.room_type)}</p><p className="text-xs text-ink-2">Floor {r.floor} · {left} bed{left !== 1 ? "s" : ""} left</p></div>
+                        <p className="text-sm font-extrabold text-[#1765C0]">{inr(r.rent_amount)}</p>
                       </button>
                     );
                   })}
@@ -325,12 +325,12 @@ export function PropertyPage() {
             <aside className="lg:sticky lg:top-24 lg:self-start">
               <div className="card-soft p-5 sm:p-6" data-testid="booking-panel">
                 <p className="text-sm text-ink-2">Starting from</p>
-                <p className="text-3xl font-extrabold text-violet-brand">{inr(p.price_from)}<span className="text-sm font-medium text-ink-2"> / month</span></p>
+                <p className="text-3xl font-extrabold text-[#1765C0]">{inr(p.price_from)}<span className="text-sm font-medium text-ink-2"> / month</span></p>
                 <p className="mt-3 text-sm text-ink-2">{roomId ? <>Selected: <b className="text-ink">Room {p.rooms.find((r) => r.id === roomId)?.room_number}</b></> : "Pick a room, or let the owner assign the best bed."}</p>
-                <textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} placeholder="Introduce yourself — college, move-in date…" className="mt-3 w-full rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-violet-brand" data-testid="booking-message-input" />
-                {meLoading ? <div className="mt-3 h-11 animate-pulse rounded-full bg-lav-2" />
+                <textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} placeholder="Introduce yourself — college, move-in date…" className="mt-3 w-full rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-[#1765C0]" data-testid="booking-message-input" />
+                {meLoading ? <div className="mt-3 h-11 animate-pulse rounded-full bg-[#EAF3FF]" />
                   : !me ? <Link to={`/login?redirect=${encodeURIComponent(`/property/${id}`)}`} className="btn-pill mt-3 w-full" data-testid="booking-login-button">Sign in to book</Link>
-                  : me.profile.role !== "student" ? <p className="mt-3 rounded-xl bg-lav-3 p-3 text-xs text-ink-2" data-testid="booking-role-note">Booking requests are made from a student account.</p>
+                  : me.profile.role !== "student" ? <p className="mt-3 rounded-xl bg-[#F7FAFE] p-3 text-xs text-ink-2" data-testid="booking-role-note">Booking requests are made from a student account.</p>
                   : <button onClick={() => book.mutate()} disabled={book.isPending} className="btn-pill mt-3 w-full" data-testid="booking-submit-button">{book.isPending ? "Sending…" : "Request to Book"}</button>}
                 {me?.profile.role === "student" && <Link to={`/student/smart-match?property=${p.id}`} className="btn-soft mt-2 w-full" data-testid="property-smart-match-button">See my best-match room</Link>}
               </div>
@@ -356,7 +356,7 @@ export function About() {
             <div key={t} className="card-soft p-5"><p className="font-bold text-ink">{t}</p><p className="mt-1 text-sm text-ink-2">{d}</p></div>
           ))}
         </div>
-        <div className="card-soft mt-8 p-5"><p className="flex items-center gap-2 font-bold text-ink"><Headphones className="h-5 w-5 text-violet-brand" />Help & Contact</p><p className="mt-1 text-sm text-ink-2">Questions or want to list as a home cook? Sign in and message the Support Team from Messages.</p></div>
+        <div className="card-soft mt-8 p-5"><p className="flex items-center gap-2 font-bold text-ink"><Headphones className="h-5 w-5 text-[#1765C0]" />Help & Contact</p><p className="mt-1 text-sm text-ink-2">Questions or want to list as a home cook? Sign in and message the Support Team from Messages.</p></div>
       </div>
       <PublicFooter />
     </div>
