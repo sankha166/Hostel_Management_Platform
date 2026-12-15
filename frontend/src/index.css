@@ -154,10 +154,10 @@
 
 @layer components {
   .card-soft {
-    @apply bg-card rounded-2xl border border-border shadow-[0_4px_20px_-2px_rgba(23,96,181,0.06),0_2px_6px_-1px_rgba(16,46,85,0.04)];
+    @apply bg-card rounded-2xl border border-border shadow-[0_4px_20px_-2px_rgba(23,101,192,0.06),0_2px_6px_-1px_rgba(16,46,85,0.04)];
   }
   .card-hover {
-    @apply transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_30px_-4px_rgba(23,96,181,0.14)];
+    @apply transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_30px_-4px_rgba(23,101,192,0.14)];
   }
   .btn-pill {
     @apply inline-flex items-center justify-center gap-2 rounded-full bg-violet-brand px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-[background-color,box-shadow,transform] duration-150 hover:bg-violet-deep hover:shadow-md active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none;
