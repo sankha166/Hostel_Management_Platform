@@ -72,13 +72,13 @@ export function Newsletter() {
           <div className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-white/50 sm:flex"><Send className="h-6 w-6" /></div>
           <div>
             <h3 className="text-lg font-bold sm:text-xl">Stay Updated with Residential Nexus</h3>
-            <p className="text-sm text-[#DDD6FE]">Get the latest hostels, offers and food deals!</p>
+            <p className="text-sm text-[#DBEAFE]">Get the latest hostels, offers and food deals!</p>
           </div>
         </div>
         <form className="flex w-full max-w-md items-center gap-2 rounded-full bg-white p-1.5" data-testid="newsletter-form"
           onSubmit={(e) => { e.preventDefault(); if (!/^\S+@\S+\.\S+$/.test(email)) { toast.error("Enter a valid email address"); return; } toast.success("Subscribed! Watch your inbox for deals."); setEmail(""); }}>
           <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Enter your email address" className="min-w-0 flex-1 bg-transparent px-4 text-sm text-ink outline-none placeholder:text-ink-2/70" data-testid="newsletter-email-input" />
-          <button className="rounded-full px-4 py-2 text-sm font-bold text-violet-deep transition-colors hover:bg-lav-3" data-testid="newsletter-subscribe-button">Subscribe →</button>
+          <button className="rounded-full px-4 py-2 text-sm font-bold text-[#174D91] transition-colors hover:bg-lav-3" data-testid="newsletter-subscribe-button">Subscribe →</button>
         </form>
       </div>
     </section>
@@ -87,11 +87,11 @@ export function Newsletter() {
 
 export function PublicFooter() {
   return (
-    <footer className="mt-16 bg-navy text-[#F3EFFB]">
+    <footer className="mt-16 bg-navy text-[#EFF6FF]">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-5 lg:px-8">
         <div className="lg:col-span-1">
           <Logo light />
-          <p className="mt-3 text-sm text-[#A294BA]">Find · Book · Live Better</p>
+          <p className="mt-3 text-sm text-[#B9C9DC]">Find · Book · Live Better</p>
         </div>
         {[
           { h: "Quick Links", l: [["Home", "/"], ["Explore Hostels", "/explore"], ["Food Delivery", "/food"], ["About", "/about"]] },
@@ -112,7 +112,7 @@ export function PublicFooter() {
           </div>
         </div>
       </div>
-      <div className="mx-auto flex max-w-7xl flex-col gap-2 border-t border-[#2D1B4D] px-4 py-5 text-xs text-[#A294BA] sm:flex-row sm:justify-between sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-7xl flex-col gap-2 border-t border-[#294665] px-4 py-5 text-xs text-[#A294BA] sm:flex-row sm:justify-between sm:px-6 lg:px-8">
         <span>© 2025 Residential Nexus. All rights reserved.</span>
         <span>Built for a Better Student Life ❤️</span>
       </div>
