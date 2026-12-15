@@ -72,72 +72,72 @@
 }
 
 :root {
-    --background: #F3F7FC;
-    --foreground: #172F4D;
+    --background: #F5F8FC;
+    --foreground: #17375F;
     --card: #FFFFFF;
-    --card-foreground: #172F4D;
+    --card-foreground: #17375F;
     --popover: #FFFFFF;
-    --popover-foreground: #172F4D;
-    --primary: #1760B5;
+    --popover-foreground: #17375F;
+    --primary: #1765C0;
     --primary-foreground: #FFFFFF;
-    --secondary: #E5EFFB;
-    --secondary-foreground: #174D91;
-    --muted: #F4F8FD;
+    --secondary: #EAF3FF;
+    --secondary-foreground: #1252A5;
+    --muted: #F7FAFE;
     --muted-foreground: #667B93;
-    --accent: #E5EFFB;
-    --accent-foreground: #174D91;
+    --accent: #EAF3FF;
+    --accent-foreground: #1252A5;
     --destructive: #DC2626;
     --border: #DFE8F2;
     --input: #DFE8F2;
-    --ring: #1760B5;
-    --chart-1: #1760B5;
-    --chart-2: #6B9BD3;
-    --chart-3: #9ABBE0;
-    --chart-4: #D5E5F7;
-    --chart-5: #12345D;
+    --ring: #1765C0;
+    --chart-1: #1765C0;
+    --chart-2: #6FA8E8;
+    --chart-3: #9AC2EF;
+    --chart-4: #DBEAFE;
+    --chart-5: #102B55;
     --radius: 0.75rem;
     --sidebar: #FFFFFF;
-    --sidebar-foreground: #172F4D;
-    --sidebar-primary: #1760B5;
+    --sidebar-foreground: #17375F;
+    --sidebar-primary: #1765C0;
     --sidebar-primary-foreground: #FFFFFF;
-    --sidebar-accent: #E5EFFB;
-    --sidebar-accent-foreground: #1760B5;
+    --sidebar-accent: #EAF3FF;
+    --sidebar-accent-foreground: #1765C0;
     --sidebar-border: #DFE8F2;
-    --sidebar-ring: #1760B5;
+    --sidebar-ring: #1765C0;
 }
 
 .dark {
-    --background: #120A22;
-    --foreground: #F3EFFB;
-    --card: #1C1233;
-    --card-foreground: #F3EFFB;
-    --popover: #1C1233;
-    --popover-foreground: #F3EFFB;
-    --primary: #8B5CF6;
+    --background: #0C1B30;
+    --foreground: #EFF6FF;
+    --card: #142943;
+    --card-foreground: #EFF6FF;
+    --popover: #142943;
+    --popover-foreground: #EFF6FF;
+    --primary: #4D91E8;
     --primary-foreground: #FFFFFF;
-    --secondary: #2D1B4D;
-    --secondary-foreground: #D5E5F7;
-    --muted: #2D1B4D;
-    --muted-foreground: #A294BA;
-    --accent: #2D1B4D;
-    --accent-foreground: #D5E5F7;
+    --secondary: #1B385C;
+    --secondary-foreground: #DBEAFE;
+    --muted: #1B385C;
+    --muted-foreground: #A8BED8;
+    --accent: #1B385C;
+    --accent-foreground: #DBEAFE;
     --destructive: #F87171;
-    --border: #2D1B4D;
-    --input: #2D1B4D;
-    --ring: #8B5CF6;
-    --chart-1: #8B5CF6;
-    --chart-2: #6B9BD3;
-    --chart-3: #9ABBE0;
-    --chart-4: #D5E5F7;
-    --chart-5: #12345D;
-    --sidebar: #1C1233;
-    --sidebar-foreground: #F3EFFB;
-    --sidebar-primary: #8B5CF6;
+    --border: #1B385C;
+    --input: #1B385C;
+    --ring: #4D91E8;
+    --chart-1: #4D91E8;
+    --chart-2: #6FA8E8;
+    --chart-3: #9AC2EF;
+    --chart-4: #DBEAFE;
+    --chart-5: #102B55;
+    --sidebar: #142943;
+    --sidebar-foreground: #EFF6FF;
+    --sidebar-primary: #4D91E8;
     --sidebar-primary-foreground: #FFFFFF;
-    --sidebar-accent: #2D1B4D;
-    --sidebar-accent-foreground: #D5E5F7;
-    --sidebar-border: #2D1B4D;
-    --sidebar-ring: #8B5CF6;
+    --sidebar-accent: #1B385C;
+    --sidebar-accent-foreground: #DBEAFE;
+    --sidebar-border: #1B385C;
+    --sidebar-ring: #4D91E8;
 }
 
 @layer base {
@@ -163,16 +163,16 @@
     @apply inline-flex items-center justify-center gap-2 rounded-full bg-violet-brand px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-[background-color,box-shadow,transform] duration-150 hover:bg-violet-deep hover:shadow-md active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none;
   }
   .btn-soft {
-    @apply inline-flex items-center justify-center gap-2 rounded-full bg-lav-2 px-5 py-2.5 text-sm font-semibold text-violet-brand transition-[background-color,transform] duration-150 hover:bg-[#D5E5F7] active:scale-[0.98];
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-lav-2 px-5 py-2.5 text-sm font-semibold text-violet-brand transition-[background-color,transform] duration-150 hover:bg-[#DBEAFE] active:scale-[0.98];
   }
   .btn-outline {
     @apply inline-flex items-center justify-center gap-2 rounded-full border border-violet-brand/40 bg-white px-5 py-2.5 text-sm font-semibold text-violet-brand transition-[background-color,border-color] duration-150 hover:border-violet-brand hover:bg-lav-3;
   }
   .grad-violet {
-    background: linear-gradient(135deg, #1760B5 0%, #174D91 50%, #12345D 100%);
+    background: linear-gradient(135deg, #1765C0 0%, #1252A5 50%, #102B55 100%);
   }
   .text-grad {
-    background: linear-gradient(90deg, #1760B5 0%, #12345D 100%);
+    background: linear-gradient(90deg, #1765C0 0%, #102B55 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
