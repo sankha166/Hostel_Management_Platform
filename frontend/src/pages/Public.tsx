@@ -58,53 +58,61 @@ export function Landing() {
   return (
     <div className="min-h-screen bg-white">
       <PublicHeader />
-      {/* Reference-inspired hero: blue gradient copy panel, full-height property image */}
-      <section className="relative isolate overflow-hidden bg-[#EAF3FF] lg:h-[292px]">
-        <div className="absolute inset-y-0 right-0 hidden w-[67%] lg:block">
-          <img src={IMAGES.heroBuilding} alt="Modern student accommodation building" className="h-full w-full object-cover object-center" />
-        </div>
-        <div className="pointer-events-none absolute inset-0 hidden bg-[linear-gradient(90deg,#EAF3FF_0%,#EAF3FF_34%,rgba(234,243,255,.97)_43%,rgba(234,243,255,.82)_52%,rgba(234,243,255,.28)_67%,rgba(234,243,255,0)_79%)] lg:block" />
-        <div className="pointer-events-none absolute inset-y-0 left-0 hidden w-[56%] bg-[radial-gradient(ellipse_at_8%_45%,rgba(49,130,206,.20),transparent_68%)] lg:block" />
-        <div className="relative mx-auto flex min-h-[310px] max-w-7xl items-center px-4 py-7 sm:px-6 lg:h-full lg:min-h-0 lg:px-8 lg:py-5">
-          <div className="relative z-10 w-full max-w-[570px]">
-            <h1 className="max-w-[540px] text-[38px] font-bold leading-[1.08] tracking-[-0.04em] text-[#102F57] sm:text-[46px] lg:text-[48px]" data-testid="hero-title">
+      {/* FULL-WIDTH HERO — matched to the supplied Residential Nexus reference */}
+      <section className="relative isolate h-auto min-h-[430px] overflow-hidden bg-[#EAF3FF] sm:min-h-[390px] lg:h-[246px] lg:min-h-0" data-testid="landing-hero">
+        <img
+          src={IMAGES.heroBuilding}
+          alt="Modern student accommodation apartments"
+          className="absolute inset-0 h-full w-full object-cover object-[58%_48%]"
+          fetchPriority="high"
+        />
+        <div className="absolute inset-0 bg-[linear-gradient(90deg,#EAF3FF_0%,rgba(234,243,255,.99)_25%,rgba(234,243,255,.92)_38%,rgba(234,243,255,.68)_49%,rgba(234,243,255,.18)_65%,rgba(234,243,255,0)_78%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(0deg,rgba(13,43,82,.08),transparent_30%)]" />
+        <div className="relative mx-auto flex h-full max-w-7xl items-center px-4 py-8 sm:px-6 lg:px-8 lg:py-0">
+          <div className="w-full max-w-[760px]">
+            <h1 className="max-w-[560px] text-[38px] font-bold leading-[1.02] tracking-[-0.045em] text-[#102F57] sm:text-[46px] lg:text-[42px]" data-testid="hero-title">
               Find a place that<br />feels like <span className="text-[#E87924]">home.</span>
             </h1>
-            <p className="mt-2.5 max-w-[440px] text-[13px] leading-[1.55] text-[#435B78] sm:text-sm">
+            <p className="mt-2 max-w-[470px] text-[13px] leading-[1.45] text-[#405A78] sm:text-sm">
               Discover student-friendly hostels with AI,<br className="hidden sm:block" /> direct owner connections. <span className="font-semibold text-[#173B67]">No brokerage!</span>
             </p>
-            <form className="mt-4 flex max-w-[620px] flex-col gap-1.5 rounded-xl border border-[#D8E5F3] bg-white p-1.5 shadow-[0_7px_22px_rgba(25,68,116,.12)] sm:flex-row sm:items-center sm:rounded-full"
-              data-testid="hero-search-form"
-              onSubmit={(e) => { e.preventDefault(); navigate(`/explore?city=${encodeURIComponent(q.city)}&q=${encodeURIComponent(q.text)}`); }}>
-              <label className="flex min-w-0 flex-1 items-center gap-2 px-2.5"><MapPin className="h-4 w-4 shrink-0 text-[#1765C0]" />
-                <input value={q.city} onChange={(e) => setQ({ ...q, city: e.target.value })} placeholder="Kolkata, West Bengal" className="w-full min-w-0 bg-transparent py-2 text-xs text-[#203B5B] outline-none placeholder:text-[#8798AA]" data-testid="hero-city-input" /></label>
-              <span className="hidden h-6 w-px bg-[#E4EAF1] sm:block" />
-              <label className="flex min-w-0 flex-[1.2] items-center gap-2 px-2.5"><Search className="h-4 w-4 shrink-0 text-[#6C8098]" />
-                <input value={q.text} onChange={(e) => setQ({ ...q, text: e.target.value })} placeholder="Search for hostels, e.g. near college..." className="w-full min-w-0 bg-transparent py-2 text-xs text-[#203B5B] outline-none placeholder:text-[#8798AA]" data-testid="hero-search-input" /></label>
-              <button className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#E87924] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#D96816]" data-testid="hero-search-button">Search Hostels <ArrowRight className="h-3.5 w-3.5" /></button>
-            </form>
-            <div className="mt-3.5 flex flex-wrap items-center gap-x-5 gap-y-2">
-              <Link to="/register?role=owner" className="inline-flex items-center gap-2 rounded-full border border-[#B9CDE4] bg-white/90 px-3.5 py-2 text-xs font-semibold text-[#173B67] shadow-sm hover:border-[#1765C0]" data-testid="hero-list-property-button"><Building className="h-3.5 w-3.5 text-[#1765C0]" />List Your Property</Link>
-              <span className="hidden text-[11px] text-[#58708D] sm:inline">Direct owner connections · No brokerage</span>
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+              <form
+                className="flex w-full max-w-[590px] flex-col gap-1.5 rounded-xl border border-[#D7E3F1] bg-white/95 p-1.5 shadow-[0_5px_18px_rgba(21,58,101,.14)] backdrop-blur-sm sm:flex-row sm:items-center sm:rounded-xl"
+                data-testid="hero-search-form"
+                onSubmit={(e) => { e.preventDefault(); navigate(`/explore?city=${encodeURIComponent(q.city)}&q=${encodeURIComponent(q.text)}`); }}
+              >
+                <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 sm:border-r sm:border-[#E4EAF1]">
+                  <MapPin className="h-4 w-4 shrink-0 text-[#1765C0]" />
+                  <input value={q.city} onChange={(e) => setQ({ ...q, city: e.target.value })} placeholder="Kolkata, West Bengal" className="w-full min-w-0 bg-transparent py-2 text-xs text-[#203B5B] outline-none placeholder:text-[#8798AA]" data-testid="hero-city-input" />
+                </label>
+                <label className="flex min-w-0 flex-[1.35] items-center gap-2 rounded-lg px-2.5">
+                  <Search className="h-4 w-4 shrink-0 text-[#6C8098]" />
+                  <input value={q.text} onChange={(e) => setQ({ ...q, text: e.target.value })} placeholder="Search for hostels, e.g. near college..." className="w-full min-w-0 bg-transparent py-2 text-xs text-[#203B5B] outline-none placeholder:text-[#8798AA]" data-testid="hero-search-input" />
+                </label>
+                <button className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#F07818] px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#D96816] sm:rounded-lg" data-testid="hero-search-button">
+                  Search Hostels <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </form>
+              <Link
+                to="/register?role=owner"
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-[#C9D7E8] bg-white/95 px-4 py-3 text-xs font-bold text-[#17375F] shadow-[0_4px_14px_rgba(21,58,101,.12)] transition-colors hover:border-[#1765C0] hover:text-[#1765C0] sm:rounded-xl"
+                data-testid="hero-list-property-button"
+              >
+                <HomeIcon className="h-4 w-4 text-[#1765C0]" /> List Your Property
+              </Link>
             </div>
           </div>
-          <div className="absolute right-5 top-5 z-10 hidden rounded-2xl border border-white/90 bg-white/95 px-4 py-3 shadow-[0_10px_30px_rgba(16,46,85,.18)] lg:block" data-testid="hero-match-badge">
-            <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EAF3FF] text-[#1765C0]"><GraduationCap className="h-4 w-4" /></span><div><p className="text-sm font-bold text-[#12345D]">95% Match</p><p className="text-[11px] text-[#687D95]">₹5,000 / month</p></div></div>
-            <p className="mt-1.5 flex items-center gap-1 text-[10px] text-[#687D95]"><MapPin className="h-3 w-3" />Kolkata</p>
-          </div>
-        </div>
-        <div className="relative mx-auto max-w-7xl px-4 pb-3 sm:px-6 lg:hidden">
-          <img src={IMAGES.heroBuilding} alt="Modern student accommodation building" className="h-[190px] w-full rounded-xl object-cover object-center shadow-md" />
         </div>
       </section>
 
-      {/* Trust strip directly below the hero, as in the supplied reference */}
-      <section className="border-b border-[#E5EDF6] bg-white">
-        <div className="mx-auto grid max-w-7xl grid-cols-2 divide-x divide-[#DCE5EF] px-4 py-3 sm:px-6 md:grid-cols-4 lg:px-8">
-          <div className="flex items-center justify-center gap-2 py-1 text-[11px] font-semibold text-[#27496F]"><Users className="h-4 w-4 text-[#1765C0]" />10K+ Students</div>
-          <div className="flex items-center justify-center gap-2 py-1 text-[11px] font-semibold text-[#27496F]"><Building className="h-4 w-4 text-[#1765C0]" />500+ Verified Hostels</div>
-          <div className="flex items-center justify-center gap-2 py-1 text-[11px] font-semibold text-[#27496F]"><ShieldCheck className="h-4 w-4 text-[#1765C0]" />Secure & Trusted</div>
-          <div className="flex items-center justify-center gap-2 py-1 text-[11px] font-semibold text-[#27496F]"><Zap className="h-4 w-4 text-[#1765C0]" />Instant Booking</div>
+      {/* Trust strip — directly attached to the hero */}
+      <section className="border-b border-[#E3EBF5] bg-[#F7FAFE]">
+        <div className="mx-auto grid max-w-7xl grid-cols-2 divide-x divide-[#CBD8E8] px-4 py-2 sm:px-6 md:grid-cols-4 lg:px-8">
+          <div className="flex items-center justify-center gap-2 py-1 text-[11px] font-bold text-[#27496F]"><Users className="h-4 w-4 text-[#1765C0]" />10K+ Students</div>
+          <div className="flex items-center justify-center gap-2 py-1 text-[11px] font-bold text-[#27496F]"><Building className="h-4 w-4 text-[#1765C0]" />500+ Verified Hostels</div>
+          <div className="flex items-center justify-center gap-2 py-1 text-[11px] font-bold text-[#27496F]"><ShieldCheck className="h-4 w-4 text-[#1765C0]" />Secure & Trusted</div>
+          <div className="flex items-center justify-center gap-2 py-1 text-[11px] font-bold text-[#27496F]"><Zap className="h-4 w-4 text-[#1765C0]" />Instant Booking</div>
         </div>
       </section>
 
