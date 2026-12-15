@@ -25,13 +25,13 @@ export function PublicHeader() {
   const [open, setOpen] = useState(false);
   const { data } = useMe();
   return (
-    <header className="sticky top-0 z-40 border-b border-white/60 bg-white/85 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-[#E5EDF6] bg-white/95 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Logo />
         <nav className="hidden items-center gap-7 md:flex">
           {LINKS.map((l) => (
             <NavLink key={l.label} to={l.to} end data-testid={`public-nav-${l.label.toLowerCase().replace(/\s+/g, "-")}`}
-              className={({ isActive }) => cn("relative py-1 text-sm font-medium transition-colors", isActive && l.to === "/" ? "text-ink after:absolute after:-bottom-1 after:left-0 after:h-0.5 after:w-full after:rounded-full after:bg-violet-brand" : "text-ink-2 hover:text-violet-brand")}>
+              className={({ isActive }) => cn("relative py-1 text-sm font-medium transition-colors", isActive && l.to === "/" ? "text-ink after:absolute after:-bottom-1 after:left-0 after:h-0.5 after:w-full after:rounded-full after:bg-[#1760B5]" : "text-[#526B86] hover:text-[#1760B5]")}>
               {l.label}
             </NavLink>
           ))}
@@ -40,14 +40,14 @@ export function PublicHeader() {
           {data
             ? <PortalButton />
             : <>
-                <Link to="/login" className="rounded-full border border-ink/15 px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-violet-brand hover:text-violet-brand" data-testid="header-login-button">Login</Link>
+                <Link to="/login" className="rounded-full border border-ink/15 px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-[#1760B5] hover:text-[#1760B5]" data-testid="header-login-button">Login</Link>
                 <Link to="/register" className="btn-pill !py-2" data-testid="header-register-button">Register</Link>
               </>}
         </div>
         <button className="rounded-xl p-2 md:hidden" onClick={() => setOpen((o) => !o)} data-testid="public-mobile-menu-button" aria-label="Menu">{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
       </div>
       {open && (
-        <div className="border-t border-line bg-white px-4 pb-4 md:hidden" data-testid="public-mobile-menu">
+        <div className="border-t border-[#E5EDF6] bg-white px-4 pb-4 md:hidden" data-testid="public-mobile-menu">
           {LINKS.map((l) => <Link key={l.label} to={l.to} onClick={() => setOpen(false)} className="block py-3 text-sm font-medium text-ink">{l.label}</Link>)}
           <div className="mt-2 flex gap-2">
             {data
