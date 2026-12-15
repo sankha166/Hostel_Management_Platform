@@ -10,16 +10,16 @@
     --font-sans: 'Plus Jakarta Sans Variable', sans-serif;
     --font-mono: 'JetBrains Mono Variable', monospace;
     /* Brand colours — overridden at runtime by ThemeProvider via CSS custom props */
-    --color-violet-brand: var(--color-brand, #7C3AED);
-    --color-violet-deep:  var(--color-brand-deep, #6D28D9);
-    --color-violet-night: var(--color-brand-night, #4C1D95);
-    --color-lav:          var(--color-brand-bg, #F4F0FA);
-    --color-lav-2:        var(--color-brand-bg2, #EDE9FE);
-    --color-lav-3:        var(--color-brand-bg3, #F5F3FF);
-    --color-line:         var(--color-brand-line, #E9E3F5);
-    --color-ink:          var(--color-brand-ink, #1E1235);
-    --color-ink-2:        var(--color-brand-ink2, #6B5E82);
-    --color-navy:         var(--color-brand-navy, #180E2B);
+    --color-violet-brand: var(--color-brand, #1760B5);
+    --color-violet-deep:  var(--color-brand-deep, #174D91);
+    --color-violet-night: var(--color-brand-night, #12345D);
+    --color-lav:          var(--color-brand-bg, #F3F7FC);
+    --color-lav-2:        var(--color-brand-bg2, #E5EFFB);
+    --color-lav-3:        var(--color-brand-bg3, #F4F8FD);
+    --color-line:         var(--color-brand-line, #DFE8F2);
+    --color-ink:          var(--color-brand-ink, #172F4D);
+    --color-ink-2:        var(--color-brand-ink2, #667B93);
+    --color-navy:         var(--color-brand-navy, #102744);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -72,38 +72,38 @@
 }
 
 :root {
-    --background: #F4F0FA;
-    --foreground: #1E1235;
+    --background: #F3F7FC;
+    --foreground: #172F4D;
     --card: #FFFFFF;
-    --card-foreground: #1E1235;
+    --card-foreground: #172F4D;
     --popover: #FFFFFF;
-    --popover-foreground: #1E1235;
-    --primary: #7C3AED;
+    --popover-foreground: #172F4D;
+    --primary: #1760B5;
     --primary-foreground: #FFFFFF;
-    --secondary: #EDE9FE;
-    --secondary-foreground: #6D28D9;
-    --muted: #F5F3FF;
-    --muted-foreground: #6B5E82;
-    --accent: #EDE9FE;
-    --accent-foreground: #6D28D9;
+    --secondary: #E5EFFB;
+    --secondary-foreground: #174D91;
+    --muted: #F4F8FD;
+    --muted-foreground: #667B93;
+    --accent: #E5EFFB;
+    --accent-foreground: #174D91;
     --destructive: #DC2626;
-    --border: #E9E3F5;
-    --input: #E9E3F5;
-    --ring: #7C3AED;
-    --chart-1: #7C3AED;
-    --chart-2: #A78BFA;
-    --chart-3: #C4B5FD;
-    --chart-4: #DDD6FE;
-    --chart-5: #4C1D95;
+    --border: #DFE8F2;
+    --input: #DFE8F2;
+    --ring: #1760B5;
+    --chart-1: #1760B5;
+    --chart-2: #6B9BD3;
+    --chart-3: #9ABBE0;
+    --chart-4: #D5E5F7;
+    --chart-5: #12345D;
     --radius: 0.75rem;
     --sidebar: #FFFFFF;
-    --sidebar-foreground: #1E1235;
-    --sidebar-primary: #7C3AED;
+    --sidebar-foreground: #172F4D;
+    --sidebar-primary: #1760B5;
     --sidebar-primary-foreground: #FFFFFF;
-    --sidebar-accent: #EDE9FE;
-    --sidebar-accent-foreground: #7C3AED;
-    --sidebar-border: #E9E3F5;
-    --sidebar-ring: #7C3AED;
+    --sidebar-accent: #E5EFFB;
+    --sidebar-accent-foreground: #1760B5;
+    --sidebar-border: #DFE8F2;
+    --sidebar-ring: #1760B5;
 }
 
 .dark {
@@ -116,26 +116,26 @@
     --primary: #8B5CF6;
     --primary-foreground: #FFFFFF;
     --secondary: #2D1B4D;
-    --secondary-foreground: #DDD6FE;
+    --secondary-foreground: #D5E5F7;
     --muted: #2D1B4D;
     --muted-foreground: #A294BA;
     --accent: #2D1B4D;
-    --accent-foreground: #DDD6FE;
+    --accent-foreground: #D5E5F7;
     --destructive: #F87171;
     --border: #2D1B4D;
     --input: #2D1B4D;
     --ring: #8B5CF6;
     --chart-1: #8B5CF6;
-    --chart-2: #A78BFA;
-    --chart-3: #C4B5FD;
-    --chart-4: #DDD6FE;
-    --chart-5: #4C1D95;
+    --chart-2: #6B9BD3;
+    --chart-3: #9ABBE0;
+    --chart-4: #D5E5F7;
+    --chart-5: #12345D;
     --sidebar: #1C1233;
     --sidebar-foreground: #F3EFFB;
     --sidebar-primary: #8B5CF6;
     --sidebar-primary-foreground: #FFFFFF;
     --sidebar-accent: #2D1B4D;
-    --sidebar-accent-foreground: #DDD6FE;
+    --sidebar-accent-foreground: #D5E5F7;
     --sidebar-border: #2D1B4D;
     --sidebar-ring: #8B5CF6;
 }
@@ -154,25 +154,25 @@
 
 @layer components {
   .card-soft {
-    @apply bg-card rounded-2xl border border-border shadow-[0_4px_20px_-2px_rgba(124,58,237,0.06),0_2px_6px_-1px_rgba(0,0,0,0.04)];
+    @apply bg-card rounded-2xl border border-border shadow-[0_4px_20px_-2px_rgba(23,96,181,0.06),0_2px_6px_-1px_rgba(16,46,85,0.04)];
   }
   .card-hover {
-    @apply transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_30px_-4px_rgba(124,58,237,0.14)];
+    @apply transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_30px_-4px_rgba(23,96,181,0.14)];
   }
   .btn-pill {
     @apply inline-flex items-center justify-center gap-2 rounded-full bg-violet-brand px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-[background-color,box-shadow,transform] duration-150 hover:bg-violet-deep hover:shadow-md active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none;
   }
   .btn-soft {
-    @apply inline-flex items-center justify-center gap-2 rounded-full bg-lav-2 px-5 py-2.5 text-sm font-semibold text-violet-brand transition-[background-color,transform] duration-150 hover:bg-[#DDD6FE] active:scale-[0.98];
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-lav-2 px-5 py-2.5 text-sm font-semibold text-violet-brand transition-[background-color,transform] duration-150 hover:bg-[#D5E5F7] active:scale-[0.98];
   }
   .btn-outline {
     @apply inline-flex items-center justify-center gap-2 rounded-full border border-violet-brand/40 bg-white px-5 py-2.5 text-sm font-semibold text-violet-brand transition-[background-color,border-color] duration-150 hover:border-violet-brand hover:bg-lav-3;
   }
   .grad-violet {
-    background: linear-gradient(135deg, #7C3AED 0%, #6D28D9 50%, #4C1D95 100%);
+    background: linear-gradient(135deg, #1760B5 0%, #174D91 50%, #12345D 100%);
   }
   .text-grad {
-    background: linear-gradient(90deg, #C026D3 0%, #7C3AED 60%);
+    background: linear-gradient(90deg, #1760B5 0%, #12345D 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
