@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   ArrowRight, BadgeCheck, CalendarDays, ChevronLeft, ChevronRight, Cpu, GraduationCap, Headphones, Home as HomeIcon,
-  MapPin, Search, ShieldCheck, Star, Users, Zap, ChefHat, BedDouble, Building, Landmark, Castle, Mountain, Waves,
+  MapPin, Search, ShieldCheck, Star, Users, Zap, ChefHat, BedDouble, Building, Landmark, Castle, Mountain, Waves, Heart, User,
 } from "lucide-react";
 import { apiGet, apiPost, errMsg } from "@/lib/api";
 import type { Booking, PropertyCard, PropertyDetail } from "@/lib/types";
@@ -138,11 +138,37 @@ export function Landing() {
             </button>
           ))}
         </div>
-        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="accommodations-grid">
-          {props.isLoading && [0, 1, 2].map((i) => <div key={i} className="card-soft h-80 animate-pulse" />)}
-          {props.isError && <div className="sm:col-span-2 lg:col-span-3"><Empty title="Listings are unavailable right now" hint="Please refresh in a moment." /></div>}
-          {props.data?.length === 0 && <div className="sm:col-span-2 lg:col-span-3"><Empty title={`No hostels in ${city} yet`} hint="Try another city." /></div>}
-          {!props.isError && props.data?.slice(0, 3).map((p) => <PropertyCardView key={p.id} p={p} wished={wished.has(p.id)} onWish={onWish} />)}
+        <div className="mt-5 grid grid-cols-1 gap-4" data-testid="accommodations-grid">
+          {props.isLoading && [0, 1, 2].map((i) => <div key={i} className="card-soft h-48 animate-pulse" />)}
+          {props.isError && <div><Empty title="Listings are unavailable right now" hint="Please refresh in a moment." /></div>}
+          {props.data?.length === 0 && <div><Empty title={`No hostels in ${city} yet`} hint="Try another city." /></div>}
+          {!props.isError && props.data?.slice(0, 3).map((p) => (
+            <article key={p.id} className="group flex min-h-[176px] overflow-hidden rounded-2xl border border-[#E1E9F2] bg-white shadow-[0_5px_20px_-16px_rgba(16,46,85,.28)] transition-shadow hover:shadow-[0_12px_28px_-18px_rgba(16,46,85,.30)] sm:min-h-[196px]" data-testid={`property-card-${p.id}`}>
+              <div className="relative w-[40%] shrink-0 overflow-hidden bg-[#EAF3FF] sm:w-[40%]">
+                <img src={p.images[0] || FALLBACK_IMG} alt={p.name} className="h-full min-h-[176px] w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] sm:min-h-[196px]" loading="lazy" />
+                <div className="absolute bottom-2 left-2 flex items-center gap-1 rounded-md bg-white/95 px-2 py-1 text-[10px] font-semibold text-[#203B5B] shadow-sm sm:bottom-3 sm:left-3 sm:text-xs">
+                  <Star className="h-3 w-3 fill-[#F59E0B] text-[#F59E0B] sm:h-3.5 sm:w-3.5" /> {p.rating.toFixed(1)} <span className="font-normal text-[#71839A]">({p.reviews_count} reviews)</span>
+                </div>
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col justify-between p-3 sm:p-5">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="line-clamp-1 text-sm font-bold text-[#17375F] sm:text-base">{p.name}</h3>
+                      <p className="mt-1 flex items-center gap-1 text-[11px] text-[#71839A] sm:text-xs"><MapPin className="h-3 w-3 shrink-0 text-[#1765C0]" />{p.city}</p>
+                    </div>
+                    {onWish && <button onClick={() => onWish(p.id)} data-testid={`wishlist-toggle-${p.id}`} aria-label="Save to wishlist" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E5ECF4] bg-white text-[#667B93] transition-colors hover:border-[#FECACA] hover:text-[#EF4444]"><Heart className={cn("h-4 w-4", wished.has(p.id) && "fill-[#EF4444] text-[#EF4444]")} /></button>}
+                  </div>
+                  <p className="mt-2 text-base font-bold text-[#1765C0] sm:mt-3 sm:text-lg">{inr(p.price_from)} <span className="text-[10px] font-medium text-[#71839A] sm:text-xs">/ month</span></p>
+                  <div className="mt-2 flex flex-wrap gap-1 sm:mt-2.5">{p.amenities.slice(0, 3).map((a) => <span key={a} className="rounded-md bg-[#F3F7FC] px-2 py-1 text-[9px] font-medium text-[#526A85] sm:text-[10px]">{a}</span>)}</div>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#EEF2F7] pt-2 sm:mt-3 sm:pt-3">
+                  <span className="flex min-w-0 items-center gap-1 text-[10px] text-[#71839A] sm:text-xs"><User className="h-3 w-3 shrink-0" /><span className="truncate">{p.owner_name}</span></span>
+                  <Link to={`/property/${p.id}`} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#1765C0] px-3 py-1.5 text-[10px] font-semibold text-white transition-colors hover:bg-[#1252A5] sm:px-4 sm:py-2 sm:text-xs" data-testid={`view-details-${p.id}`}>View Details <ArrowRight className="h-3 w-3" /></Link>
+                </div>
+              </div>
+            </article>
+          ))}
         </div>
       </section>
 
