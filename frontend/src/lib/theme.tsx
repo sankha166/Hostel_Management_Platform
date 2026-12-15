@@ -65,7 +65,7 @@ function applyTheme(t: AppTheme) {
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<AppTheme>(
-    () => (localStorage.getItem("rn_theme") as AppTheme | null) ?? "violet"
+    () => (localStorage.getItem("rn_theme") as AppTheme | null) ?? "blue"
   );
 
   useEffect(() => { applyTheme(theme); }, [theme]);
