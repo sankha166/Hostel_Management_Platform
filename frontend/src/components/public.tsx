@@ -31,7 +31,7 @@ export function PublicHeader() {
         <nav className="hidden items-center gap-7 md:flex">
           {LINKS.map((l) => (
             <NavLink key={l.label} to={l.to} end data-testid={`public-nav-${l.label.toLowerCase().replace(/\s+/g, "-")}`}
-              className={({ isActive }) => cn("relative py-1 text-sm font-medium transition-colors", isActive && l.to === "/" ? "text-ink after:absolute after:-bottom-1 after:left-0 after:h-0.5 after:w-full after:rounded-full after:bg-violet-brand" : "text-ink-2 hover:text-violet-brand")}>
+              className={({ isActive }) => cn("relative py-1 text-sm font-medium transition-colors", isActive && l.to === "/" ? "text-ink after:absolute after:-bottom-1 after:left-0 after:h-0.5 after:w-full after:rounded-lg after:bg-violet-brand" : "text-ink-2 hover:text-violet-brand")}>
               {l.label}
             </NavLink>
           ))}

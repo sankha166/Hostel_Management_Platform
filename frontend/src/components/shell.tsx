@@ -62,7 +62,13 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
 export function Empty({ icon, title, hint, action }: { icon?: ReactNode; title: string; hint?: string; action?: ReactNode }) {
   return (
     <div className="card-soft flex flex-col items-center justify-center gap-2 px-6 py-12 text-center" data-testid="empty-state">
-      <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-2xl bg-lav-2 text-violet-brand">{icon ?? <Sparkles className="h-5 w-5" />}</div>
+      {icon ? (
+        <div className="mb-2 flex items-center justify-center">{icon}</div>
+      ) : (
+        <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-2xl bg-lav-2 text-violet-brand">
+          <Sparkles className="h-5 w-5" />
+        </div>
+      )}
       <p className="font-bold text-ink">{title}</p>
       {hint && <p className="max-w-sm text-sm text-ink-2">{hint}</p>}
       {action && <div className="mt-2">{action}</div>}
@@ -221,7 +227,7 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
 /** Signed-in shell: role-gated, sidebar on desktop, sheet drawer on mobile. */
 export function DashboardLayout({ allow }: { allow?: Role[] }) {
   const { data, isLoading, error } = useMe();
-  if (isLoading) return <div className="flex min-h-screen items-center justify-center bg-lav"><div className="h-10 w-10 animate-spin rounded-full border-4 border-lav-2 border-t-violet-brand" /></div>;
+  if (isLoading) return <div className="flex min-h-screen items-center justify-center bg-lav"><div className="h-10 w-10 animate-spin rounded-lg border-4 border-lav-2 border-t-violet-brand" /></div>;
   if (error && (!(error instanceof ApiError) || error.status !== 401)) {
     return <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't reach your account.</p><button className="btn-pill" onClick={() => window.location.reload()}>Try again</button></div>;
   }
@@ -234,7 +240,7 @@ export function DashboardLayout({ allow }: { allow?: Role[] }) {
 function DashboardInner({ allow }: { allow?: Role[] }) {
   const { data, isLoading, isError } = useMe();
   const [open, setOpen] = useState(false);
-  if (isLoading) return <div className="flex min-h-screen items-center justify-center bg-lav"><div className="h-10 w-10 animate-spin rounded-full border-4 border-lav-2 border-t-violet-brand" /></div>;
+  if (isLoading) return <div className="flex min-h-screen items-center justify-center bg-lav"><div className="h-10 w-10 animate-spin rounded-lg border-4 border-lav-2 border-t-violet-brand" /></div>;
   if (isError || !data) return <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't load your account.</p><Link to="/" className="btn-pill">Back home</Link></div>;
   if (!data.bootstrapped) return <Navigate to="/app" replace />;
   const role = data.profile.role;
@@ -254,14 +260,14 @@ function DashboardInner({ allow }: { allow?: Role[] }) {
           <div className="flex items-center gap-3">
             <button className="rounded-xl p-2 text-ink hover:bg-lav-3 lg:hidden" onClick={() => setOpen(true)} data-testid="mobile-menu-button" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
             <div className="lg:hidden"><Logo size="sm" /></div>
-            <span className="hidden rounded-full bg-lav-2 px-3 py-1 text-xs font-semibold capitalize text-violet-deep lg:inline" data-testid="role-badge">{role} portal</span>
+            <span className="hidden rounded-lg bg-lav-2 px-3 py-1 text-xs font-semibold capitalize text-violet-deep lg:inline" data-testid="role-badge">{role} portal</span>
           </div>
           <div className="flex items-center gap-2">
             <NotificationBell />
             <Link to="/messages" className="hidden rounded-xl p-2 text-ink-2 hover:bg-lav-3 sm:block" data-testid="header-messages-link" aria-label="Messages"><MessageSquare className="h-5 w-5" /></Link>
-            <Link to={role === "owner" ? "/owner/profile" : "/profile"} className="flex items-center gap-2 rounded-full p-1 pr-3 hover:bg-lav-3" data-testid="header-profile-link">
-              {p.avatar_url ? <img src={p.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" /> :
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-brand text-xs font-bold text-white">{initials(p.full_name)}</span>}
+            <Link to={role === "owner" ? "/owner/profile" : "/profile"} className="flex items-center gap-2 rounded-lg p-1 pr-3 hover:bg-lav-3" data-testid="header-profile-link">
+              {p.avatar_url ? <img src={p.avatar_url} alt="" className="h-8 w-8 rounded-lg object-cover" /> :
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-brand text-xs font-bold text-white">{initials(p.full_name)}</span>}
               <span className="hidden flex-col leading-tight sm:flex"><span className="max-w-[140px] truncate text-sm font-semibold text-ink" data-testid="header-user-name">{p.full_name}</span>
                 {role === "owner" && <span className={cn("inline-flex items-center gap-1 text-[11px] font-semibold", p.kyc_status === "verified" ? "text-[#15803D]" : "text-[#B45309]")} data-testid="header-kyc-status">{p.kyc_status === "verified" ? <><BadgeCheck className="h-3 w-3" />Verified Host</> : p.kyc_status === "pending" ? "Verification pending" : "Not verified"}</span>}</span>
             </Link>

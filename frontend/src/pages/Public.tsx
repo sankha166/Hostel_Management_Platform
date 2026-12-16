@@ -112,7 +112,7 @@ export function Landing() {
       </section> 
 
       {/* ACCOMMODATIONS */}
-      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+      <section className="mx-auto max-w-7xl px-4 py-12 rounded-lg sm:px-6 lg:px-8">
         <div className="text-center"><span className="eyebrow">Explore Best Options</span></div>
         <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row sm:justify-center sm:relative">
           <h2 className="text-center text-2xl font-extrabold text-ink sm:text-3xl">Available <span className="text-violet-brand ">Accommodations</span></h2>
@@ -129,7 +129,23 @@ export function Landing() {
         </div>
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5" data-testid="accommodations-grid">
   {props.isLoading && [0, 1, 2].map((i) => <div key={i} className="card-soft h-[270px] rounded-xl animate-pulse sm:h-[300px]" />)}
-  {props.isError && <div className="sm:col-span-2 lg:col-span-3"><Empty title="Listings are unavailable right now" hint="Please refresh in a moment." /></div>}
+  {props.isError && (
+    <div className="sm:col-span-2 lg:col-span-3">
+      <Empty
+        icon={<img src="/unavailable.png" alt="Listings unavailable" className="h-60 w-60 object-contain" />}
+        title="Listings are unavailable right now"
+        hint="Please refresh in a moment."
+        action={
+          <button
+            onClick={() => props.refetch()}
+            className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-[#1765C0] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#12529C]"
+          >
+            Refresh
+          </button>
+        }
+      />
+    </div>
+  )}
   {props.data?.length === 0 && <div className="sm:col-span-2 lg:col-span-3"><Empty title={`No hostels in ${city} yet`} hint="Try another city." /></div>}
   {!props.isError && props.data?.slice(0, 3).map((p) => <PropertyCardView key={p.id} p={p} wished={wished.has(p.id)} onWish={onWish} />)}
 </div>
