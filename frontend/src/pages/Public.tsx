@@ -327,7 +327,7 @@ export function Explore() {
   const { wished, onWish } = useWishlist();
   const props = useQuery({
     queryKey: ["properties", "explore", city, text],
-    queryFn: () => apiGet<PropertyCard[]>(`/properties?limit=100${city ? `&search=${encodeURIComponent(city)}` : ""}${text ? `&search=${encodeURIComponent(text)}` : ""}`),
+    queryFn: () => apiGet<PropertyCard[]>(`/properties?limit=100${city ? `&city=${encodeURIComponent(city)}` : ""}${text ? `&search=${encodeURIComponent(text)}` : ""}`),
   });
   const availableAmenities = useMemo(() => Array.from(new Set((props.data ?? []).flatMap((p) => p.amenities))).sort(), [props.data]);
   const list = useMemo(() => {
