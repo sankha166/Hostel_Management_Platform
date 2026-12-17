@@ -352,6 +352,9 @@ export function Explore() {
   }, [props.data, city, text, minPrice, maxPrice, types, amenities, gender, meals, forWhom, minRating, sort]);
   const applySearch = (e: React.FormEvent) => {
     e.preventDefault();
+    applyFilters();
+  };
+  const applyFilters = () => {
     const params = new URLSearchParams();
     if (draft.city.trim()) params.set("city", draft.city.trim());
     if (draft.text.trim()) params.set("q", draft.text.trim());
@@ -400,7 +403,7 @@ export function Explore() {
               <div><label className="mb-2 block text-xs font-semibold text-[#405B78]">Gender preference</label><select value={gender} onChange={(e)=>setGender(e.target.value)} className="w-full rounded-lg border border-[#DCE5EF] bg-white px-3 py-2.5 text-sm"><option value="any">Any</option><option value="male">Male</option><option value="female">Female</option></select></div>
               <label className="flex items-center gap-2 text-sm text-[#526A85]"><input type="checkbox" checked={meals} onChange={(e)=>setMeals(e.target.checked)} className="h-4 w-4 accent-[#1765C0]"/>Meals available</label>
               <div><label className="mb-2 block text-xs font-semibold text-[#405B78]">Minimum rating</label><select value={minRating} onChange={(e)=>setMinRating(Number(e.target.value))} className="w-full rounded-lg border border-[#DCE5EF] bg-white px-3 py-2.5 text-sm"><option value="0">Any rating</option><option value="3">3.0+ stars</option><option value="3.5">3.5+ stars</option><option value="4">4.0+ stars</option><option value="4.5">4.5+ stars</option></select></div>
-              <button type="button" onClick={applySearch as unknown as () => void} className="btn-pill w-full justify-center" data-testid="apply-filters-button">Apply filters</button>
+              <button type="button" onClick={applyFilters} className="btn-pill w-full justify-center" data-testid="apply-filters-button">Apply filters</button>
             </div>
           </aside>
           <section className="min-w-0">
@@ -411,7 +414,7 @@ export function Explore() {
             {props.isLoading ? <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{[0,1,2].map(i=><div key={i} className="card-soft h-80 animate-pulse"/>)}</div> :
               !list.length ? <Empty title="No matching hostels" hint="Try increasing your rent range or removing one or two filters." action={<button onClick={clearFilters} className="btn-pill">Clear filters</button>}/> :
               view === "list" ? <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{list.map((p)=><PropertyCardView key={p.id} p={p} wished={wished.has(p.id)} onWish={onWish}/>)}</div> :
-              <div className="overflow-hidden rounded-2xl border border-[#DCE5EF] bg-white shadow-sm"><div className="h-[560px]"><MapContainer center={center} zoom={mapped.length===1?13:5} scrollWheelZoom className="h-full w-full"><TileLayer attribution='&copy; OpenStreetMap' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>{mapped.map((p)=><Marker key={p.id} position={[p.lat!,p.lng!]} icon={pin}><Popup><div className="min-w-[180px]"><p className="font-semibold text-[#17375F]">{p.name}</p><p className="text-xs text-slate-600">{p.city}</p><p className="mt-1 text-sm font-semibold">{inr(p.price_from)} / month</p><a className="mt-2 inline-block text-xs font-semibold text-blue-700" href={`/property/${p.id}`}>View details</a></div></Popup></Marker>)}</MapContainer></div><div className="border-t border-[#E7EDF4] px-4 py-3 text-xs text-[#71839A]">{mapped.length} properties with map locations shown{mapped.length<list.length? ` · ${list.length-mapped.length} listings do not have coordinates yet`:""}</div></div>}
+              <div className="overflow-hidden rounded-2xl border border-[#DCE5EF] bg-white shadow-sm"><div className="h-[560px]"><MapContainer center={center} zoom={mapped.length===1?13:5} scrollWheelZoom className="h-full w-full"><TileLayer attribution='&copy; OpenStreetMap' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>{mapped.map((p)=><Marker key={p.id} position={[p.lat!,p.lng!]} icon={pin}><Popup><div className="min-w-[180px]"><p className="font-semibold text-[#17375F]">{p.name}</p><p className="text-xs text-slate-600">{p.city}</p><p className="mt-1 text-sm font-semibold">{inr(p.price_from)} / month</p><Link className="mt-2 inline-block text-xs font-semibold text-blue-700" to={`/property/${p.id}`}>View details</Link></div></Popup></Marker>)}</MapContainer></div><div className="border-t border-[#E7EDF4] px-4 py-3 text-xs text-[#71839A]">{mapped.length} properties with map locations shown{mapped.length<list.length? ` · ${list.length-mapped.length} listings do not have coordinates yet`:""}</div></div>}
           </section>
         </div>
       </div>
