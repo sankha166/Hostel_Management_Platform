@@ -114,6 +114,8 @@ export interface PropertyCard {
   state: string;
   district: string;
   pincode: string;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export interface PropertyFull extends PropertyCard {
