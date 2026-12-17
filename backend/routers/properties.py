@@ -80,11 +80,7 @@ async def list_properties(
 ):
     q: dict = {"status": "active"}
     if city and city != "All Cities":
-        q["city"] = city
-    if min_price is not None or max_price is not None:
-        q["base_price"] = {}
-        if min_price is not None: q["base_price"]["$gte"] = min_price
-        if max_price is not None: q["base_price"]["$lte"] = max_price
+        q["city"] = {"$regex": re.escape(city), "$options": "i"}
     if property_type and property_type != "all": q["type"] = property_type
     if gender and gender != "any": q["gender_policy"] = gender
     if meals is not None: q["meals_available"] = meals
@@ -94,6 +90,8 @@ async def list_properties(
         q["$or"] = [{"name": rx}, {"city": rx}, {"address": rx}, {"description": rx}]
     docs = await db.properties.find(q, {"_id": 0}).sort("rating", -1).to_list(limit)
     docs = await attach_price_from(docs)
+    if min_price is not None: docs = [p for p in docs if float(p.get("price_from") or 0) >= min_price]
+    if max_price is not None: docs = [p for p in docs if float(p.get("price_from") or 0) <= max_price]
     return [card_view(p) for p in docs]
 
 
