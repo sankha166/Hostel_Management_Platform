@@ -391,7 +391,8 @@ export function Explore() {
           </form>
         </div>
         <div className="mt-6 grid items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
-          <aside className={cn("rounded-2xl border border-[#E1E9F2] bg-white p-4 shadow-[0_4px_20px_rgba(24,55,95,.05)]", !filtersOpen && "lg:block")}>
+          <div className="flex justify-end lg:hidden"><button type="button" onClick={() => setFiltersOpen((v) => !v)} className="inline-flex items-center gap-2 rounded-xl border border-[#DCE5EF] bg-white px-3 py-2 text-xs font-semibold text-[#405B78]"><SlidersHorizontal className="h-4 w-4 text-[#1765C0]"/>{filtersOpen ? "Hide filters" : "Show filters"}</button></div>
+          <aside className={cn("rounded-2xl border border-[#E1E9F2] bg-white p-4 shadow-[0_4px_20px_rgba(24,55,95,.05)]", !filtersOpen && "hidden lg:block")}>
             <div className="flex items-center justify-between border-b border-[#EDF1F6] pb-3"><h2 className="flex items-center gap-2 text-sm font-bold text-[#17375F]"><SlidersHorizontal className="h-4 w-4 text-[#1765C0]"/>Filters</h2><button type="button" onClick={clearFilters} className="text-xs font-semibold text-[#1765C0] hover:underline">Clear all</button></div>
             <div className="space-y-5 pt-4">
               <div><label className="mb-2 block text-xs font-semibold text-[#405B78]">Location</label><input value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })} placeholder="City, area or PIN code" className="w-full rounded-lg border border-[#DCE5EF] px-3 py-2.5 text-sm outline-none focus:border-[#1765C0]"/></div>
