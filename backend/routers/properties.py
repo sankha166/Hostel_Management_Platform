@@ -36,6 +36,8 @@ def card_view(p: dict) -> dict:
         "state": p.get("state", ""),
         "district": p.get("district", ""),
         "pincode": p.get("pincode", ""),
+        "lat": p.get("lat"),
+        "lng": p.get("lng"),
     }
 
 
@@ -69,10 +71,24 @@ async def list_properties(
     city: str | None = None,
     search: str | None = None,
     limit: int = Query(default=24, le=100),
+    min_price: float | None = Query(default=None, ge=0),
+    max_price: float | None = Query(default=None, ge=0),
+    property_type: str | None = None,
+    gender: str | None = None,
+    meals: bool | None = None,
+    amenities: list[str] | None = Query(default=None),
 ):
     q: dict = {"status": "active"}
     if city and city != "All Cities":
         q["city"] = city
+    if min_price is not None or max_price is not None:
+        q["base_price"] = {}
+        if min_price is not None: q["base_price"]["$gte"] = min_price
+        if max_price is not None: q["base_price"]["$lte"] = max_price
+    if property_type and property_type != "all": q["type"] = property_type
+    if gender and gender != "any": q["gender_policy"] = gender
+    if meals is not None: q["meals_available"] = meals
+    if amenities: q["amenities"] = {"$all": amenities}
     if search:
         rx = {"$regex": re.escape(search), "$options": "i"}
         q["$or"] = [{"name": rx}, {"city": rx}, {"address": rx}, {"description": rx}]
