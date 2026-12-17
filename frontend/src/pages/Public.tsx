@@ -1,6 +1,5 @@
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { MapView, googleMapsUrl } from "@/components/MapPicker";
-import { MapContainer, TileLayer, CircleMarker, Popup } from "react-leaflet";
 import { useMemo, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
