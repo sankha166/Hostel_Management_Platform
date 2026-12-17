@@ -1,5 +1,6 @@
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { MapView, googleMapsUrl } from "@/components/MapPicker";
+import { MapContainer, TileLayer, CircleMarker, Popup } from "react-leaflet";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -307,31 +308,59 @@ export function Landing() {
 
 export function Explore() {
   const [sp, setSp] = useSearchParams();
-  const city = sp.get("city") || "";
-  const text = sp.get("q") || "";
-  const [draft, setDraft] = useState({ city, text });
-  const { wished, onWish } = useWishlist();
-  const props = useQuery({
-    queryKey: ["properties", "explore", city, text],
-    queryFn: () => apiGet<PropertyCard[]>(`/properties?limit=60${city ? `&search=${encodeURIComponent(city)}` : ""}${text ? `&search=${encodeURIComponent(text)}` : ""}`),
+  const [view, setView] = useState<"list" | "map">("list");
+  const [draft, setDraft] = useState({
+    city: sp.get("city") || "", text: sp.get("q") || "",
+    type: sp.get("type") || "all", min: sp.get("min_price") || "0", max: sp.get("max_price") || "30000",
+    gender: sp.get("gender") || "any", meals: sp.get("meals") === "true",
+    amenities: sp.getAll("amenities"),
   });
-  const list = (props.data ?? []).filter((p) => (!city || p.city.toLowerCase().includes(city.toLowerCase()) || p.address.toLowerCase().includes(city.toLowerCase())));
+  const { wished, onWish } = useWishlist();
+  const query = new URLSearchParams();
+  query.set("limit","100");
+  if (draft.city.trim()) query.set("city",draft.city.trim());
+  if (draft.text.trim()) query.set("search",draft.text.trim());
+  if (draft.type !== "all") query.set("property_type",draft.type);
+  if (Number(draft.min)>0) query.set("min_price",draft.min);
+  if (Number(draft.max)<30000) query.set("max_price",draft.max);
+  if (draft.gender !== "any") query.set("gender",draft.gender);
+  if (draft.meals) query.set("meals","true");
+  draft.amenities.forEach(a=>query.append("amenities",a));
+  const props = useQuery({
+    queryKey: ["properties","explore",query.toString()],
+    queryFn: () => apiGet<PropertyCard[]>(`/properties?${query.toString()}`),
+  });
+  const list = props.data ?? [];
+  const toggleAmenity = (a:string) => setDraft(d=>({...d,amenities:d.amenities.includes(a)?d.amenities.filter(x=>x!==a):[...d.amenities,a]}));
+  const apply = (e:React.FormEvent) => {e.preventDefault();const next=new URLSearchParams();if(draft.city)next.set("city",draft.city);if(draft.text)next.set("q",draft.text);if(draft.type!=="all")next.set("type",draft.type);if(draft.min!=="0")next.set("min_price",draft.min);if(draft.max!=="30000")next.set("max_price",draft.max);if(draft.gender!=="any")next.set("gender",draft.gender);if(draft.meals)next.set("meals","true");draft.amenities.forEach(a=>next.append("amenities",a));setSp(next);};
+  const clear = () => {setDraft({city:"",text:"",type:"all",min:"0",max:"30000",gender:"any",meals:false,amenities:[]});setSp({});};
   return (
-    <div className="min-h-screen bg-lav">
+    <div className="min-h-screen bg-[#F6F8FB]">
       <PublicHeader />
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <h1 className="text-2xl font-extrabold text-ink sm:text-3xl" data-testid="page-title">Explore Hostels</h1>
-        <form className="mt-4 flex flex-col gap-2 sm:flex-row" data-testid="explore-search-form" onSubmit={(e) => { e.preventDefault(); setSp({ city: draft.city, q: draft.text }); }}>
-          <input value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })} placeholder="City" className="rounded-xl border border-line bg-white px-4 py-2.5 text-sm outline-none focus:border-[#1765C0]" data-testid="explore-city-input" />
-          <input value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} placeholder="Hostel name or area" className="flex-1 rounded-xl border border-line bg-white px-4 py-2.5 text-sm outline-none focus:border-[#1765C0]" data-testid="explore-text-input" />
-          <button className="btn-pill" data-testid="explore-search-button"><Search className="h-4 w-4" />Search</button>
+      <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[.12em] text-[#1765C0]">Find your next stay</p><h1 className="mt-1 text-2xl font-bold tracking-tight text-[#17375F] sm:text-3xl" data-testid="page-title">Search Results</h1><p className="mt-1 text-sm text-[#71839A]" data-testid="explore-result-count">{props.isLoading?"Finding matching stays…":`Showing ${list.length} of ${list.length} properties`}</p></div><div className="flex items-center gap-2"><button type="button" onClick={()=>setView("list")} className={cn("inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold",view==="list"?"border-[#1765C0] bg-[#EAF3FF] text-[#1252A5]":"border-[#DCE5EF] bg-white text-[#526A85]")}><ListIcon className="h-4 w-4"/>List</button><button type="button" onClick={()=>setView("map")} className={cn("inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold",view==="map"?"border-[#1765C0] bg-[#EAF3FF] text-[#1252A5]":"border-[#DCE5EF] bg-white text-[#526A85]")}><MapIcon className="h-4 w-4"/>Map</button></div></div>
+        <form onSubmit={apply} className="mt-5 grid items-start gap-5 lg:grid-cols-[250px_minmax(0,1fr)]" data-testid="explore-search-form">
+          <aside className="min-w-0 rounded-2xl border border-[#E1E8F0] bg-white p-4 shadow-sm sm:p-5">
+            <div className="flex items-center justify-between"><h2 className="font-bold text-[#17375F]">Filters</h2><button type="button" onClick={clear} className="text-xs font-semibold text-[#1765C0]">Clear all</button></div>
+            <div className="mt-5 space-y-5">
+              <label className="block"><span className="mb-2 block text-xs font-semibold text-[#405B78]">Location</span><input value={draft.city} onChange={e=>setDraft({...draft,city:e.target.value})} placeholder="City or area" className="w-full rounded-xl border border-[#DCE5EF] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#1765C0]" data-testid="explore-city-input"/></label>
+              <label className="block"><span className="mb-2 block text-xs font-semibold text-[#405B78]">Search by name / area</span><input value={draft.text} onChange={e=>setDraft({...draft,text:e.target.value})} placeholder="Hostel, college, landmark…" className="w-full rounded-xl border border-[#DCE5EF] px-3 py-2.5 text-sm outline-none focus:border-[#1765C0]" data-testid="explore-text-input"/></label>
+              <div><p className="mb-2 text-xs font-semibold text-[#405B78]">Monthly price range (₹)</p><div className="grid grid-cols-2 gap-2"><input type="number" min="0" value={draft.min} onChange={e=>setDraft({...draft,min:e.target.value})} placeholder="Min" className="min-w-0 w-full rounded-lg border border-[#DCE5EF] px-2.5 py-2 text-sm"/><input type="number" min="0" value={draft.max} onChange={e=>setDraft({...draft,max:e.target.value})} placeholder="Max" className="min-w-0 w-full rounded-lg border border-[#DCE5EF] px-2.5 py-2 text-sm"/></div></div>
+              <div><p className="mb-2 text-xs font-semibold text-[#405B78]">Property type</p><div className="space-y-2">{[["all","All types"],["hostel","Hostel"],["pg","PG"],["shared_flat","Shared flat"]].map(([v,l])=><label key={v} className="flex items-center gap-2 text-sm text-[#526A85]"><input type="radio" name="property-type" checked={draft.type===v} onChange={()=>setDraft({...draft,type:v})} className="accent-[#1765C0]"/>{l}</label>)}</div></div>
+              <div><p className="mb-2 text-xs font-semibold text-[#405B78]">Preferred accommodation</p><div className="space-y-2">{[["any","Any"],["male","Boys"],["female","Girls"]].map(([v,l])=><label key={v} className="flex items-center gap-2 text-sm text-[#526A85]"><input type="radio" name="gender-policy" checked={draft.gender===v} onChange={()=>setDraft({...draft,gender:v})} className="accent-[#1765C0]"/>{l}</label>)}</div></div>
+              <div><p className="mb-2 text-xs font-semibold text-[#405B78]">Amenities</p><div className="grid grid-cols-2 gap-2">{["WiFi","AC","Food","Gym","Laundry","Parking","CCTV","Power Backup"].map(a=><label key={a} className="flex items-center gap-1.5 text-xs text-[#526A85]"><input type="checkbox" checked={draft.amenities.includes(a)} onChange={()=>toggleAmenity(a)} className="h-3.5 w-3.5 accent-[#1765C0]"/>{a}</label>)}</div></div>
+              <label className="flex items-center justify-between gap-2 rounded-xl bg-[#F7FAFE] p-3 text-xs font-medium text-[#405B78]"><span>Meals available</span><input type="checkbox" checked={draft.meals} onChange={e=>setDraft({...draft,meals:e.target.checked})} className="h-4 w-4 accent-[#1765C0]"/></label>
+              <button className="w-full rounded-xl bg-[#1765C0] px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1252A5]" data-testid="explore-search-button">Apply Filters</button>
+            </div>
+          </aside>
+          <section className="min-w-0">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-[#71839A]">{props.isLoading?"Loading listings…":`${list.length} matching properties`}</p><button type="submit" className="rounded-lg border border-[#DCE5EF] bg-white px-3 py-2 text-xs font-semibold text-[#526A85] sm:hidden">Update results</button></div>
+            {props.isError&&<Empty title="Search is temporarily unavailable" hint="Please try again in a moment."/>}
+            {!props.isLoading&&!props.isError&&list.length===0&&<Empty title="No matching hostels" hint="Try widening your price range or clearing some filters."/>}
+            {view==="list"&&<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-2" data-testid="explore-results-grid">{props.isLoading&&[0,1,2,3].map(i=><div key={i} className="h-72 animate-pulse rounded-2xl bg-white"/>)}{list.map(p=><PropertyCardView key={p.id} p={p} wished={wished.has(p.id)} onWish={onWish}/>)}</div>}
+            {view==="map"&&<div className="overflow-hidden rounded-2xl border border-[#DCE5EF] bg-white shadow-sm" data-testid="explore-map-view"><div className="h-[620px]"><MapContainer center={[22.5726,88.3639]} zoom={5} scrollWheelZoom className="h-full w-full"><TileLayer attribution='&copy; OpenStreetMap' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>{list.filter(p=>p.lat!=null&&p.lng!=null).map(p=><CircleMarker key={p.id} center={[p.lat!,p.lng!]} radius={9} pathOptions={{color:"#1765C0",fillColor:"#F07818",fillOpacity:.95,weight:2}}><Popup><div className="w-48"><p className="font-semibold text-[#17375F]">{p.name}</p><p className="text-xs text-slate-500">{p.city}</p><p className="mt-1 text-sm font-bold text-[#1765C0]">{inr(p.price_from)} / month</p><a className="mt-2 inline-block text-xs font-semibold text-[#1765C0]" href={`/property/${p.id}`}>View details →</a></div></Popup></CircleMarker>)}</MapContainer></div><div className="border-t border-[#E8EEF5] px-4 py-3 text-xs text-[#71839A]">{list.filter(p=>p.lat!=null&&p.lng!=null).length} properties have map locations. {list.some(p=>p.lat==null||p.lng==null)?"Some listings do not yet have coordinates and are available in List view.":""}</div></div>}
+          </section>
         </form>
-        <p className="mt-4 text-sm text-ink-2" data-testid="explore-result-count">{props.isLoading ? "Loading…" : `${list.length} properties found`}</p>
-        <div className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {props.isLoading && [0, 1, 2].map((i) => <div key={i} className="card-soft h-80 animate-pulse" />)}
-          {!props.isLoading && list.length === 0 && <div className="sm:col-span-2 lg:col-span-3"><Empty title="No matching hostels" hint="Try a different city or name." /></div>}
-          {list.map((p) => <PropertyCardView key={p.id} p={p} wished={wished.has(p.id)} onWish={onWish} />)}
-        </div>
       </div>
       <PublicFooter />
     </div>
