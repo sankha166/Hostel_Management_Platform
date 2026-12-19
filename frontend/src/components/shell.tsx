@@ -1,4 +1,4 @@
-import { Link, NavLink, Navigate, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -20,12 +20,12 @@ export function Logo({ light = false, size = "md" }: { light?: boolean; size?: "
   return (
     <Link to="/" className="flex items-center gap-2" data-testid="brand-logo-link">
       <svg viewBox="0 0 40 40" className={size === "sm" ? "h-8 w-8" : "h-9 w-9"} aria-hidden>
-        <path d="M5 19 20 6l15 13" fill="none" stroke={light ? "#fff" : "#7C3AED"} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M10 17v16h20V17" fill="none" stroke={light ? "#fff" : "#7C3AED"} strokeWidth="3.4" strokeLinejoin="round" />
-        <path d="M16 33v-9h8v9" fill="none" stroke={light ? "#DDD6FE" : "#C026D3"} strokeWidth="3" strokeLinejoin="round" />
+        <path d="M5 19 20 6l15 13" fill="none" stroke={light ? "#fff" : "var(--color-brand)"} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M10 17v16h20V17" fill="none" stroke={light ? "#fff" : "var(--color-brand)"} strokeWidth="3.4" strokeLinejoin="round" />
+        <path d="M16 33v-9h8v9" fill="none" stroke={light ? "#DBEAFE" : "var(--color-brand-deep)"} strokeWidth="3" strokeLinejoin="round" />
       </svg>
       <span className={cn("font-extrabold leading-[1.05] tracking-tight", size === "sm" ? "text-sm" : "text-[15px]", light ? "text-white" : "text-ink")}>
-        Residential <span className={light ? "text-[#C4B5FD]" : "text-violet-brand"}>Nexus</span>
+        Residential <span className={light ? "text-[#DBEAFE]" : "text-violet-brand"}>Nexus</span>
       </span>
     </Link>
   );
@@ -182,7 +182,7 @@ const NAV: Record<Role, NavItem[]> = {
   student: [
     { to: "/student", label: "Dashboard", icon: <LayoutDashboard className="h-4 w-4" />, end: true },
     { to: "/explore", label: "Explore Hostels", icon: <Search className="h-4 w-4" /> },
-    { to: "/student/stay", label: "My Stay", icon: <Home className="h-4 w-4" /> },
+    { to: "/student/stay", label: "My Stay", icon: <Home className="h-2 w-10" /> },
     { to: "/student/smart-match", label: "Smart Match", icon: <Sparkles className="h-4 w-4" /> },
     { to: "/student/roommates", label: "Roommates", icon: <Users className="h-4 w-4" /> },
     { to: "/student/food", label: "Food Delivery", icon: <Utensils className="h-4 w-4" /> },
@@ -222,13 +222,25 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
   return (
     <div className="flex h-full flex-col">
       <div className="px-5 py-5"><Logo /></div>
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3">
+      <nav className="flex-1 space-y-1 overflow-y-auto px-2.5">
         {NAV[role].map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} onClick={onNavigate}
             data-testid={`nav-${n.label.toLowerCase().replace(/\s+/g, "-")}`}
-            className={({ isActive }) => cn("flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150",
-              isActive ? "bg-lav-2 font-semibold text-violet-brand" : "text-ink-2 hover:bg-lav-3 hover:text-ink")}>
-            {n.icon}{n.label}
+            className={({ isActive }) => cn("group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1 text-[13px] font-medium leading-5 transition-colors duration-150",
+              isActive
+                ? "bg-[#F2F5F9] font-semibold text-[#111827] before:absolute before:left-0 before:top-1/2 before:h-4 before:w-[3px] before:-translate-y-1/2 before:rounded-r-full before:bg-[#1765E8] dark:bg-[#101A28] dark:text-[#E8F0FC] dark:before:bg-[#60A5FA]"
+                : "text-[#4B5563] hover:bg-[#F8FAFC] hover:text-[#111827] dark:text-[#A8B6C8] dark:hover:bg-[#0B1420] dark:hover:text-[#E8F0FC]")}>
+            {({ isActive }) => (
+              <>
+                <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors",
+                  isActive
+                    ? "bg-white text-[#1765E8] shadow-sm dark:bg-[#16243A] dark:text-[#60A5FA]"
+                    : "text-[#6B7280] group-hover:text-[#1765E8] dark:text-[#A8B6C8] dark:group-hover:text-[#93C5FD]")}>
+                  {n.icon}
+                </span>
+                <span className="truncate">{n.label}</span>
+              </>
+            )}
           </NavLink>
         ))}
       </nav>
@@ -245,11 +257,15 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
 /** Signed-in shell: role-gated, sidebar on desktop, sheet drawer on mobile. */
 export function DashboardLayout({ allow }: { allow?: Role[] }) {
   const { data, isLoading, error } = useMe();
+  const location = useLocation();
   if (isLoading) return <div className="app-page-background flex min-h-screen items-center justify-center bg-lav"><div className="h-10 w-10 animate-spin rounded-lg border-4 border-lav-2 border-t-violet-brand" /></div>;
   if (error && (!(error instanceof ApiError) || error.status !== 401)) {
     return <div className="app-page-background flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't reach your account.</p><button className="btn-pill" onClick={() => window.location.reload()}>Try again</button></div>;
   }
-  if (!data) return <Navigate to="/login" replace />;
+  if (!data) {
+    const redirect = `${location.pathname}${location.search}`;
+    return <Navigate to={`/login?redirect=${encodeURIComponent(redirect)}`} state={{ backgroundLocation: { pathname: "/", search: "", hash: "" } }} replace />;
+  }
   if (!data.bootstrapped) return <Navigate to="/app" replace />;
   if (allow && !allow.includes(data.profile.role)) return <Navigate to={homeFor(data.profile.role)} replace />;
   return <DashboardInner allow={allow} />;

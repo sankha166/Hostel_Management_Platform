@@ -16,6 +16,9 @@ import { startCheckout } from "@/lib/pay";
 import { queryClient } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { PhotoPicker, PhotoStrip } from "@/components/photos";
+import { PublicFooter, PublicHeader } from "@/components/public";
+import { AuthModalLink } from "@/components/AuthModalLink";
+import { useMe } from "@/lib/useMe";
 
 const useDash = () => useQuery({ queryKey: ["student-dash"], queryFn: () => apiGet<StudentDashboard>("/student/dashboard") });
 
@@ -41,9 +44,9 @@ export function StudentHome() {
       {d.isLoading ? <div className="card-soft h-40 animate-pulse" /> : !s ? <NoStay /> : (
         <div className="space-y-5">
           <div className="grad-violet relative overflow-hidden rounded-2xl p-6 text-white sm:p-8" data-testid="student-hero-banner">
-            <p className="text-sm text-[#DDD6FE]">Your Stay Overview</p>
+            <p className="text-sm text-white/75">Your Stay Overview</p>
             <h2 className="mt-1 text-2xl font-extrabold">{s.property_name}</h2>
-            <p className="text-sm text-[#DDD6FE]">Room {s.room_number} · Floor {s.floor} · {roomTypeLabel(s.room_type)}</p>
+            <p className="text-sm text-white/75">Room {s.room_number} · Floor {s.floor} · {roomTypeLabel(s.room_type)}</p>
             <span className="mt-3 inline-flex rounded-full bg-[#DCFCE7] px-3 py-1 text-xs font-bold text-[#15803D]">Active</span>
             <img src={s.property?.images?.[0] || FALLBACK_IMG} alt="" className="absolute -right-6 top-1/2 hidden h-40 w-56 -translate-y-1/2 rotate-3 rounded-2xl object-cover shadow-2xl sm:block" />
           </div>
@@ -126,7 +129,7 @@ export function MyStay() {
           <TabsContent value="rent">
             {nextRent && (
               <div className="grad-violet mb-5 flex flex-col gap-4 rounded-2xl p-6 text-white sm:flex-row sm:items-center sm:justify-between" data-testid="next-rent-card">
-                <div><p className="text-sm text-[#DDD6FE]">Next Payment Due</p><p className="text-4xl font-extrabold">{inr(nextRent.amount)}</p><p className="text-sm text-[#DDD6FE]">Due on {fmtDate(nextRent.due_date)} {nextRent.status === "overdue" && "· OVERDUE"}</p></div>
+                <div><p className="text-sm text-white/75">Next Payment Due</p><p className="text-4xl font-extrabold">{inr(nextRent.amount)}</p><p className="text-sm text-white/75">Due on {fmtDate(nextRent.due_date)} {nextRent.status === "overdue" && "· OVERDUE"}</p></div>
                 <button onClick={() => pay.mutate(nextRent.id)} disabled={pay.isPending} className="rounded-full bg-white px-6 py-2.5 text-sm font-bold text-violet-deep transition-transform active:scale-95" data-testid="rent-pay-now-button">{pay.isPending ? "Opening…" : "Pay Now"}</button>
               </div>
             )}
@@ -261,16 +264,18 @@ export function SmartMatch() {
   );
 }
 
-export function FoodPage() {
+export function FoodPage({ browseOnly = false }: { browseOnly?: boolean }) {
   const [cat, setCat] = useState("all");
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<Record<string, number>>({});
   const [view, setView] = useState<"browse" | "orders">("browse");
+  const { data: currentUser } = useMe();
+  const canOrder = currentUser?.profile.role === "student";
   const cats = useQuery({ queryKey: ["food-cats"], queryFn: () => apiGet<FoodCategory[]>("/food/categories") });
   const cooks = useQuery({ queryKey: ["food-cooks"], queryFn: () => apiGet<FoodCook[]>("/food/cooks") });
   const menu = useQuery({ queryKey: ["food-menu", cat], queryFn: () => apiGet<FoodDish[]>(`/food/menu?category=${cat}`) });
-  const orders = useQuery({ queryKey: ["food-orders"], queryFn: () => apiGet<FoodOrder[]>("/food/orders") });
-  const wallet = useQuery({ queryKey: ["wallet"], queryFn: () => apiGet<WalletState>("/wallet") });
+  const orders = useQuery({ queryKey: ["food-orders"], queryFn: () => apiGet<FoodOrder[]>("/food/orders"), enabled: canOrder });
+  const wallet = useQuery({ queryKey: ["wallet"], queryFn: () => apiGet<WalletState>("/wallet"), enabled: canOrder });
   const dishes = (menu.data ?? []).filter((d) => !search || d.name.toLowerCase().includes(search.toLowerCase()));
   const all = menu.data ?? [];
   const cartItems = Object.entries(cart).map(([id, qty]) => ({ d: all.find((x) => x.id === id), qty })).filter((x) => x.d);
@@ -286,11 +291,15 @@ export function FoodPage() {
     onError: (e) => toast.error(errMsg(e)),
   });
   return (
-    <div>
+    <>
+      {browseOnly && <PublicHeader />}
+      <div className={browseOnly ? "app-page-background min-h-screen bg-lav" : ""}>
+      {browseOnly && <div className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8"><PageHeader title="Home Food Delivery" subtitle="Browse home-cooked meals from local cooks. Sign in as a student when you are ready to order." /></div>}
+      <div className={browseOnly ? "mx-auto max-w-7xl px-4 pb-10 sm:px-6 lg:px-8" : ""}>
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="flex rounded-full bg-white p-1 shadow-sm">{(["browse", "orders"] as const).map((v) => <button key={v} onClick={() => setView(v)} data-testid={`food-view-${v}`} className={cn("rounded-full px-4 py-1.5 text-sm font-semibold capitalize", view === v ? "bg-violet-brand text-white" : "text-ink-2")}>{v === "browse" ? "Browse" : "My Orders"}</button>)}</div>
+        {canOrder && <div className="flex rounded-full bg-white p-1 shadow-sm">{(["browse", "orders"] as const).map((v) => <button key={v} onClick={() => setView(v)} data-testid={`food-view-${v}`} className={cn("rounded-full px-4 py-1.5 text-sm font-semibold capitalize", view === v ? "bg-violet-brand text-white" : "text-ink-2")}>{v === "browse" ? "Browse" : "My Orders"}</button>)}</div>}
         <label className="flex flex-1 items-center gap-2 rounded-full border border-line bg-white px-4 py-2"><Search className="h-4 w-4 text-ink-2" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search cuisines, dishes..." className="w-full bg-transparent text-sm outline-none" data-testid="food-search-input" /></label>
-        <span className="text-sm font-semibold text-ink-2" data-testid="food-wallet-balance">Wallet: <b className="text-violet-brand">{inr(wallet.data?.balance, 2)}</b></span>
+        {canOrder && <span className="text-sm font-semibold text-ink-2" data-testid="food-wallet-balance">Wallet: <b className="text-violet-brand">{inr(wallet.data?.balance, 2)}</b></span>}
       </div>
       {view === "orders" ? (
         <div className="space-y-3" data-testid="food-orders-list">{(orders.data ?? []).length === 0 && <Empty title="No orders yet" />}{orders.data?.map((o) => (
@@ -299,7 +308,7 @@ export function FoodPage() {
       ) : (
         <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
           <div className="space-y-6">
-            <div className="grad-violet rounded-2xl p-6 text-white"><h2 className="text-2xl font-extrabold">Delicious Home-Cooked Meals, Delivered to You</h2><p className="mt-1 text-sm text-[#DDD6FE]">Order from trusted home cooks near your hostel. Pay instantly from your wallet.</p></div>
+            <div className="grad-violet rounded-2xl p-6 text-white"><h2 className="text-2xl font-extrabold">Delicious Home-Cooked Meals, Delivered to You</h2><p className="mt-1 text-sm text-white/75">Order from trusted home cooks near your hostel. Pay instantly from your wallet.</p></div>
             <div><p className="font-bold text-ink">Popular Categories</p>
               <div className="mt-3 flex gap-3 overflow-x-auto pb-1">{[{ id: "all", label: "All", emoji: "🍽️" }, ...(cats.data ?? [])].map((c) => (
                 <button key={c.id} onClick={() => setCat(c.id)} data-testid={`food-category-${c.id}`} className={cn("flex w-20 shrink-0 flex-col items-center rounded-2xl border p-3 text-xs font-semibold transition-colors", cat === c.id ? "border-violet-brand bg-lav-3 text-violet-brand" : "border-line bg-white text-ink-2")}><span className="text-2xl">{c.emoji}</span>{c.label}</button>
@@ -323,13 +332,18 @@ export function FoodPage() {
             {cartItems.length === 0 ? <p className="mt-2 text-sm text-ink-2">Add dishes to start an order.</p> : (
               <>{cartItems.map((x) => <div key={x.d!.id} className="mt-2 flex justify-between text-sm"><span>{x.qty}× {x.d!.name}</span><span className="font-semibold">{inr(x.d!.price * x.qty)}</span></div>)}
                 <div className="mt-3 flex justify-between border-t border-line pt-3 font-extrabold"><span>Total</span><span data-testid="cart-total">{inr(total)}</span></div>
-                <button onClick={() => place.mutate()} disabled={place.isPending} className="btn-pill mt-4 w-full" data-testid="place-order-button">{place.isPending ? "Placing…" : "Pay from Wallet & Order"}</button>
-                {wallet.data && wallet.data.balance < total && <Link to="/student/wallet" className="mt-2 block text-center text-xs font-semibold text-violet-brand">Low balance — add money →</Link>}</>
+                {canOrder ? <>
+                  <button onClick={() => place.mutate()} disabled={place.isPending} className="btn-pill mt-4 w-full" data-testid="place-order-button">{place.isPending ? "Placing…" : "Pay from Wallet & Order"}</button>
+                  {wallet.data && wallet.data.balance < total && <Link to="/student/wallet" className="mt-2 block text-center text-xs font-semibold text-violet-brand">Low balance — add money →</Link>}
+                </> : !currentUser ? <AuthModalLink to="/login" className="btn-pill mt-4 w-full">Sign in to place your order</AuthModalLink> : <p className="mt-4 text-center text-xs text-ink-2">Ordering is available to student accounts.</p>}</>
             )}
           </aside>
         </div>
       )}
-    </div>
+      </div>
+      </div>
+      {browseOnly && <PublicFooter />}
+    </>
   );
 }
 
@@ -346,9 +360,9 @@ export function WalletPage() {
       <PageHeader title="My Wallet" />
       <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
         <div className="grad-violet rounded-2xl p-6 text-white" data-testid="wallet-balance-card">
-          <p className="text-sm text-[#DDD6FE]">Wallet Balance</p>
+          <p className="text-sm text-white/75">Wallet Balance</p>
           <p className="text-4xl font-extrabold" data-testid="wallet-balance">{inr(w.data?.balance, 2)}</p>
-          <p className="text-xs text-[#DDD6FE]">Available Balance</p>
+          <p className="text-xs text-white/75">Available Balance</p>
           <div className="mt-5 flex flex-wrap gap-2">{[["topup_500", "₹500"], ["topup_1000", "₹1,000"], ["topup_2000", "₹2,000"], ["topup_5000", "₹5,000"]].map(([k, l]) => (
             <button key={k} onClick={() => setPkg(k)} data-testid={`wallet-package-${k}`} className={cn("rounded-full border px-3 py-1 text-xs font-semibold transition-colors", pkg === k ? "border-white bg-white text-violet-deep" : "border-white/40 text-white")}>{l}</button>
           ))}</div>

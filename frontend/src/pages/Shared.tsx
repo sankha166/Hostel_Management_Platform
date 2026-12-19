@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -22,7 +22,7 @@ const THEMES: { id: AppTheme; label: string; desc: string; swatches: string[] }[
   {
     id: "violet",
     label: "Violet Theme",
-    desc: "Default purple-violet brand — the original Residential Nexus look.",
+    desc: "The original violet palette with purple accents.",
     swatches: ["#7C3AED", "#6D28D9", "#4C1D95", "#EDE9FE", "#F4F0FA"],
   },
   {
@@ -220,7 +220,7 @@ export function Messages() {
           {cur && <div className={cn("flex min-h-0 flex-col", !active && "hidden md:flex")}>
             <div className="flex items-center gap-3 border-b border-line px-4 py-3"><button onClick={() => setSp({})} className="text-xs font-semibold text-violet-brand md:hidden" data-testid="messages-back-button">← Back</button><span className="flex h-9 w-9 items-center justify-center rounded-full bg-violet-brand text-xs font-bold text-white">{initials(cur.peer_name)}</span><div><p className="text-sm font-bold text-ink" data-testid="chat-peer-name">{cur.peer_name}</p><p className="text-xs capitalize text-ink-2">{cur.peer_role === "owner" ? "Property Owner" : cur.peer_role}{cur.property_name && ` · ${cur.property_name}`}</p></div></div>
             <div className="flex-1 space-y-3 overflow-y-auto bg-lav/40 p-4" data-testid="chat-messages">{msgs.data?.map((m) => { const mine = m.sender_id === me?.profile.user_id; return (
-              <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}><div className={cn("max-w-[78%] rounded-2xl px-4 py-2.5 text-sm", mine ? "rounded-br-sm bg-violet-brand text-white" : "rounded-bl-sm bg-white text-ink shadow-sm")}>{m.text}<p className={cn("mt-1 text-[10px]", mine ? "text-[#DDD6FE]" : "text-ink-2")}>{fmtTime(m.created_at)}</p></div></div>); })}</div>
+              <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}><div className={cn("max-w-[78%] rounded-2xl px-4 py-2.5 text-sm", mine ? "rounded-br-sm bg-violet-brand text-white" : "rounded-bl-sm bg-white text-ink shadow-sm")}>{m.text}<p className={cn("mt-1 text-[10px]", mine ? "text-white/75" : "text-ink-2")}>{fmtTime(m.created_at)}</p></div></div>); })}</div>
             <form className="flex items-center gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send.mutate(); }}>
               <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message..." className="flex-1 rounded-full border border-line px-4 py-2.5 text-sm outline-none focus:border-violet-brand" data-testid="chat-message-input" />
               <button disabled={send.isPending || !text.trim()} className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-brand text-white transition-transform active:scale-90 disabled:opacity-50" data-testid="chat-send-button" aria-label="Send"><Send className="h-4 w-4" /></button>
@@ -247,7 +247,7 @@ export function ProfilePage() {
     <div>
       <div className="grad-violet mb-5 flex flex-wrap items-center gap-4 rounded-2xl p-6 text-white" data-testid="profile-banner">
         {p.avatar_url ? <img src={p.avatar_url} alt="" className="h-20 w-20 rounded-full object-cover ring-4 ring-white/40" /> : <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white/20 text-2xl font-extrabold">{initials(p.full_name)}</span>}
-        <div><p className="text-2xl font-extrabold" data-testid="profile-name">{p.full_name}</p><p className="text-sm capitalize text-[#DDD6FE]">{p.role === "owner" ? "Property Owner" : p.role}</p><p className="text-sm text-[#DDD6FE]">{p.email}</p></div>
+        <div><p className="text-2xl font-extrabold" data-testid="profile-name">{p.full_name}</p><p className="text-sm capitalize text-white/75">{p.role === "owner" ? "Property Owner" : p.role}</p><p className="text-sm text-white/75">{p.email}</p></div>
       </div>
       <Tabs defaultValue={Object.keys(groups)[0]}>
         <TabsList variant="line" className="mb-4 w-full justify-start overflow-x-auto">{Object.keys(groups).map((g) => <TabsTrigger key={g} value={g} data-testid={`profile-tab-${g.toLowerCase()}`}>{g}</TabsTrigger>)}</TabsList>
@@ -263,11 +263,15 @@ export function ProfilePage() {
 
 export function SettingsPage() {
   const [notif, setNotif] = useState(() => localStorage.getItem("rn_notif") !== "off");
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
+  const [dark, setDark] = useState(() => localStorage.getItem("rn_appearance") === "dark");
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+    localStorage.setItem("rn_appearance", dark ? "dark" : "light");
+  }, [dark]);
   const rows = [
     { i: <User className="h-5 w-5" />, t: "Account", d: "Sign in with your registered email and password", a: () => toast.info("Account details can be edited from your profile"), id: "account" },
     { i: <Bell className="h-5 w-5" />, t: "Notifications", d: notif ? "Rent reminders & updates are ON" : "Notifications are OFF", a: () => { const n = !notif; setNotif(n); localStorage.setItem("rn_notif", n ? "on" : "off"); toast.success(`Notifications ${n ? "enabled" : "disabled"}`); }, id: "notifications" },
-    { i: <Palette className="h-5 w-5" />, t: "Appearance", d: dark ? "Dark theme" : "Light theme", a: () => { const d = !dark; setDark(d); document.documentElement.classList.toggle("dark", d); }, id: "appearance" },
+    { i: <Palette className="h-5 w-5" />, t: "Appearance", d: dark ? "Dark theme" : "Light theme", a: () => setDark((current) => !current), id: "appearance" },
     { i: <Lock className="h-5 w-5" />, t: "Privacy & Security", d: "Password changes and resets are not available yet", a: () => toast.info("Password changes and resets are not available yet"), id: "privacy" },
   ];
   return (

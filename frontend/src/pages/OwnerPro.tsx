@@ -48,8 +48,8 @@ function Trend({ v, suffix = "vs last month" }: { v: number; suffix?: string }) 
 export function KycBanner({ status, reason }: { status: string; reason?: string }) {
   if (status === "verified") return null;
   const cfg = {
-    none: { tone: "border-[#C4B5FD] bg-lav-3", icon: <ShieldCheck className="h-5 w-5 text-violet-brand" />, t: "Complete your host profile to start listing", d: "Add your personal details, address, photograph, identity document and PAN card. Our team verifies it before you can add properties." },
-    draft: { tone: "border-[#C4B5FD] bg-lav-3", icon: <ShieldCheck className="h-5 w-5 text-violet-brand" />, t: "Your host profile isn't submitted yet", d: "Finish the remaining details and documents, then submit for verification." },
+    none: { tone: "border-line bg-lav-3", icon: <ShieldCheck className="h-5 w-5 text-violet-brand" />, t: "Complete your host profile to start listing", d: "Add your personal details, address, photograph, identity document and PAN card. Our team verifies it before you can add properties." },
+    draft: { tone: "border-line bg-lav-3", icon: <ShieldCheck className="h-5 w-5 text-violet-brand" />, t: "Your host profile isn't submitted yet", d: "Finish the remaining details and documents, then submit for verification." },
     pending: { tone: "border-[#FCD34D] bg-[#FFFBEB]", icon: <Clock className="h-5 w-5 text-[#B45309]" />, t: "Profile verification pending", d: "Our team is reviewing your documents (usually within 24 hours). You'll be notified by email and here." },
     rejected: { tone: "border-[#FCA5A5] bg-[#FEF2F2]", icon: <XCircle className="h-5 w-5 text-[#B91C1C]" />, t: "Verification needs changes", d: reason || "Please update your details and submit again." },
   }[status as "none" | "draft" | "pending" | "rejected"] ?? null;
@@ -69,11 +69,11 @@ function RevenueBars({ data }: { data: { month: string; revenue: number }[] }) {
   return (
     <ResponsiveContainer width="100%" height={230}>
       <BarChart data={data} margin={{ left: -8, right: 8, top: 8 }}>
-        <defs><linearGradient id="bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#9333EA" /><stop offset="100%" stopColor="#7C3AED" stopOpacity={0.85} /></linearGradient></defs>
-        <CartesianGrid strokeDasharray="3 3" stroke="#EEE8F8" vertical={false} />
-        <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#6B5E82" }} tickFormatter={(m: string) => m.split(" ")[0]} axisLine={false} tickLine={false} />
-        <YAxis tick={{ fontSize: 11, fill: "#6B5E82" }} tickFormatter={(v: number) => `₹${v >= 1000 ? `${Math.round(v / 1000)}k` : v}`} axisLine={false} tickLine={false} />
-        <Tooltip cursor={{ fill: "#F5F3FF" }} formatter={(v: number) => [inr(v), "Collected"]} />
+        <defs><linearGradient id="bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--color-brand-deep)" /><stop offset="100%" stopColor="var(--color-brand)" stopOpacity={0.85} /></linearGradient></defs>
+        <CartesianGrid strokeDasharray="3 3" stroke="var(--color-brand-line)" vertical={false} />
+        <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--color-brand-ink2)" }} tickFormatter={(m: string) => m.split(" ")[0]} axisLine={false} tickLine={false} />
+        <YAxis tick={{ fontSize: 11, fill: "var(--color-brand-ink2)" }} tickFormatter={(v: number) => `₹${v >= 1000 ? `${Math.round(v / 1000)}k` : v}`} axisLine={false} tickLine={false} />
+        <Tooltip cursor={{ fill: "var(--color-brand-bg3)" }} formatter={(v: number) => [inr(v), "Collected"]} />
         <Bar dataKey="revenue" radius={[8, 8, 0, 0]} maxBarSize={56}>{data.map((_, i) => <Cell key={i} fill="url(#bar)" />)}</Bar>
       </BarChart>
     </ResponsiveContainer>
@@ -313,7 +313,7 @@ export function OwnerProfilePage() {
       <div className="grid gap-5 lg:grid-cols-[340px_1fr]">
         <div className="space-y-5">
           <div className="card-soft overflow-hidden" data-testid="owner-profile-card">
-            <div className="h-20 bg-gradient-to-r from-[#DDD6FE] via-[#E9D5FF] to-[#C4B5FD]" />
+            <div className="h-20" style={{ backgroundImage: "linear-gradient(to right, var(--color-brand-bg2), var(--color-brand-bg3), var(--color-brand-line))" }} />
             <div className="-mt-12 px-5 pb-5 text-center">
               {photo.data ? <img src={photo.data} alt="" className="mx-auto h-24 w-24 rounded-full border-4 border-white object-cover shadow" data-testid="owner-profile-photo" />
                 : <span className="mx-auto flex h-24 w-24 items-center justify-center rounded-full border-4 border-white bg-violet-brand text-2xl font-extrabold text-white shadow">{initials(k.personal.full_name || me?.profile.full_name || "?")}</span>}

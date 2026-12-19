@@ -9,7 +9,7 @@ import type { PropertyCard } from "@/lib/types";
 
 const PIN = L.divIcon({
   className: "",
-  html: '<div style="width:34px;height:34px;border-radius:50% 50% 50% 0;background:#7C3AED;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 6px 16px rgba(124,58,237,.45)"></div>',
+  html: '<div style="width:34px;height:34px;border-radius:50% 50% 50% 0;background:var(--color-brand);transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 6px 16px color-mix(in srgb,var(--color-brand) 45%,transparent)"></div>',
   iconSize: [34, 34], iconAnchor: [17, 34],
 });
 const INDIA_CENTER: [number, number] = [22.5726, 88.3639];

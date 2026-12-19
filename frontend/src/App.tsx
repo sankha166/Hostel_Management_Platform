@@ -1,8 +1,9 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation, useNavigate, type Location } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import { DashboardLayout } from "@/components/shell";
 import { About, Explore, Landing, PropertyPage } from "@/pages/Public";
-import { AppGate, LoginPage, PaymentCancel, PaymentSuccess, RegisterPage } from "@/pages/Auth";
+import { AppGate, PaymentCancel, PaymentSuccess } from "@/pages/Auth";
+import { AuthDialog, LoginPage, RegisterPage } from "@/pages/LoginPage";
 import { FoodPage, MyStay, SmartMatch, StudentHome, WalletPage, WishlistPage } from "@/pages/Student";
 import { OwnerPayments, OwnerProperties, OwnerPropertyDetail } from "@/pages/Owner";
 import { OwnerOverview, OwnerProfilePage, PropertyWizard } from "@/pages/OwnerPro";
@@ -11,17 +12,24 @@ import { AdminHome, Messages, ProfilePage, SettingsPage } from "@/pages/Shared";
 
 // One <Route> per page; BrowserRouter already wraps this in main.tsx.
 export default function App() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const backgroundLocation = (location.state as { backgroundLocation?: Location } | null)?.backgroundLocation;
+  const closeAuthModal = () => {
+    if (backgroundLocation) navigate(backgroundLocation, { replace: true });
+  };
+
   return (
     <>
-      <Routes>
+      <Routes location={backgroundLocation ?? location}>
         <Route path="/" element={<Landing />} />
         <Route path="/explore" element={<Explore />} />
         <Route path="/property/:id" element={<PropertyPage />} />
         <Route path="/about" element={<About />} />
-        <Route path="/food" element={<Navigate to="/student/food" replace />} />
+        <Route path="/food" element={<FoodPage browseOnly />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
-        <Route path="/demo" element={<Navigate to="/register" replace />} />
+        <Route path="/demo" element={<Navigate to="/register" state={{ backgroundLocation: { pathname: "/", search: "", hash: "" } }} replace />} />
         <Route path="/app" element={<AppGate />} />
         <Route path="/payment/success" element={<PaymentSuccess />} />
         <Route path="/payment/cancel" element={<PaymentCancel />} />
@@ -54,6 +62,12 @@ export default function App() {
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      {backgroundLocation && (
+        <Routes>
+          <Route path="/login" element={<AuthDialog mode="login" onClose={closeAuthModal} />} />
+          <Route path="/register" element={<AuthDialog mode="register" onClose={closeAuthModal} />} />
+        </Routes>
+      )}
       <Toaster richColors />
     </>
   );

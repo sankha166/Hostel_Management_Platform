@@ -1,64 +1,98 @@
-import { Link, NavLink } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useState } from "react";
 import { Menu, X, Send } from "lucide-react";
 import { SiFacebook, SiInstagram, SiYoutube } from "@icons-pack/react-simple-icons";
 import { Linkedin } from "lucide-react";
 import { toast } from "sonner";
 import { Logo } from "@/components/shell";
+import { AuthModalLink } from "@/components/AuthModalLink";
 import { cn } from "@/lib/utils";
 import { useMe, homeFor } from "@/lib/useMe";
+import { initials } from "@/lib/format";
+import type { MeResponse } from "@/lib/types";
 
 const LINKS = [
   { to: "/", label: "Home" },
   { to: "/explore", label: "Explore Hostels" },
-  { to: "/register?role=owner", label: "For Owners" },
+  { to: "/#for-owners", label: "For Owners" },
   { to: "/food", label: "Food Delivery" },
   { to: "/about", label: "About" },
 ];
 
-function PortalButton() {
-  const { data } = useMe();
-  return <Link to={data ? homeFor(data.profile.role) : "/login"} className="btn-pill !py-2" data-testid="header-dashboard-button">Dashboard</Link>;
+function SignedInActions({ data }: { data: MeResponse }) {
+  const { profile } = data;
+  const portalLabel = profile.role === "student" ? "My Stay" : profile.role === "admin" ? "Admin Panel" : "Dashboard";
+  const profilePath = profile.role === "owner" ? "/owner/profile" : "/profile";
+  return (
+    <>
+      <Link to={homeFor(profile.role)} className="inline-flex h-8.5 min-w-[100px] items-center justify-between gap-3 rounded-lg bg-[#1765E8]/15 px-4 text-sm font-semibold text-[#1765E8] transition-colors hover:bg-[#1765E8]/30 dark:bg-[#60A5FA]/30 dark:text-[#BFDBFE] dark:hover:bg-[#60A5FA]/35" data-testid="header-dashboard-button">
+        {portalLabel}
+      </Link>
+      <Link to={profilePath} className=" ml-3 flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#D6E4F5] bg-white p-0.5 shadow-sm transition-all hover:border-[#1765E8] hover:shadow-md dark:border-[#263A54] dark:bg-[#0B1420] dark:hover:border-[#60A5FA]" data-testid="header-profile-button" aria-label="Open profile" title={profile.full_name}>
+        {profile.avatar_url
+          ? <img src={profile.avatar_url} alt="" className="h-full w-full rounded-full object-cover" />
+          : <span className="flex h-full w-full items-center justify-center rounded-full bg-[#EAF2FF] text-xs font-bold text-[#1765E8] dark:bg-[#142338] dark:text-[#BFDBFE]">{initials(profile.full_name)}</span>}
+      </Link>
+    </>
+  );
 }
 
 export function PublicHeader() {
   const [open, setOpen] = useState(false);
   const { data } = useMe();
+  const location = useLocation();
+  const isLinkActive = (to: string) => {
+    if (to === "/#for-owners") return location.pathname === "/" && location.hash === "#for-owners";
+    if (to === "/") return location.pathname === "/" && !location.hash;
+    return location.pathname === to;
+  };
+  const navLinkClass = (active: boolean) => cn(
+    "inline-flex items-center whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+    active
+      ? "bg-[#1765E8]/10 font-semibold text-[#1765E8] dark:bg-[#60A5FA]/15 dark:text-[#BFDBFE]"
+      : "text-ink-2 hover:bg-[#1765E8]/5 hover:text-[#1765E8] dark:hover:bg-[#60A5FA]/10 dark:hover:text-[#BFDBFE]",
+  );
   return (
     <header className="sticky top-0 z-40 border-b border-white/60 bg-white/85 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <Logo />
-        <nav className="hidden items-center gap-7 md:flex">
-          {LINKS.map((l) => (
-            <NavLink key={l.label} to={l.to} end data-testid={`public-nav-${l.label.toLowerCase().replace(/\s+/g, "-")}`}
-              className={({ isActive }) => cn("relative py-1 text-sm font-medium transition-colors", isActive && l.to === "/" ? "text-ink after:absolute after:-bottom-1 after:left-0 after:h-0.5 after:w-full after:rounded-lg after:bg-violet-brand" : "text-ink-2 hover:text-violet-brand")}>
-              {l.label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="flex min-w-0 items-center gap-5">
+          <Logo />
+          <nav className="hidden items-center gap-1 lg:flex" aria-label="Main navigation">
+            {LINKS.map((l) => {
+              const active = isLinkActive(l.to);
+              return (
+                <Link key={l.label} to={l.to} aria-current={active ? "page" : undefined} data-testid={`public-nav-${l.label.toLowerCase().replace(/\s+/g, "-")}`} className={navLinkClass(active)}>
+                  {l.label}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+        <div className="hidden items-center gap-2 lg:flex">
           {data
-            ? <PortalButton />
+            ? <SignedInActions data={data} />
             : <>
-                <Link to="/login" className="rounded-lg border border-ink/15 px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-violet-brand hover:text-violet-brand" data-testid="header-login-button">Login</Link>
-                <Link to="/register" className="btn-pill rounded-lg !py-2" data-testid="header-register-button">Register</Link>
+                <AuthModalLink to="/login" className="rounded-lg border border-ink/15 px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-violet-brand hover:text-violet-brand" data-testid="header-login-button">Login</AuthModalLink>
+                <AuthModalLink to="/register" className="btn-pill rounded-lg !py-2" data-testid="header-register-button">Register</AuthModalLink>
               </>}
         </div>
-        <div className="flex items-center gap-2 md:hidden">
+        <div className="flex items-center gap-2 lg:hidden">
+          {data && <SignedInActions data={data} />}
           <button className="rounded-xl p-2" onClick={() => setOpen((o) => !o)} data-testid="public-mobile-menu-button" aria-label="Menu">{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
         </div>
       </div>
       {open && (
-        <div className="border-t border-line bg-white px-4 pb-4 md:hidden" data-testid="public-mobile-menu">
-          {LINKS.map((l) => <Link key={l.label} to={l.to} onClick={() => setOpen(false)} className="block py-3 text-sm font-medium text-ink">{l.label}</Link>)}
-          <div className="mt-2 flex gap-2">
-            {data
-              ? <PortalButton />
-              : <>
-                  <Link to="/login" className="btn-outline flex-1" onClick={() => setOpen(false)}>Login</Link>
-                  <Link to="/register" className="btn-pill flex-1" onClick={() => setOpen(false)}>Register</Link>
-                </>}
-          </div>
+        <div className="border-t border-line bg-white px-4 pb-4 lg:hidden" data-testid="public-mobile-menu">
+          <nav aria-label="Main navigation" className="flex flex-col gap-1 pt-3">
+            {LINKS.map((l) => {
+              const active = isLinkActive(l.to);
+              return <Link key={l.label} to={l.to} onClick={() => setOpen(false)} aria-current={active ? "page" : undefined} className={cn(navLinkClass(active), "w-full")}>{l.label}</Link>;
+            })}
+          </nav>
+          {!data && <div className="mt-2 flex gap-2">
+              <AuthModalLink to="/login" className="btn-outline flex-1" onClick={() => setOpen(false)}>Login</AuthModalLink>
+              <AuthModalLink to="/register" className="btn-pill flex-1" onClick={() => setOpen(false)}>Register</AuthModalLink>
+          </div>}
         </div>
       )}
     </header>
@@ -74,7 +108,7 @@ export function Newsletter() {
           <div className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-white/50 sm:flex"><Send className="h-6 w-6" /></div>
           <div>
             <h3 className="text-lg font-bold sm:text-xl">Stay Updated with Residential Nexus</h3>
-            <p className="text-sm text-[#DDD6FE]">Get the latest hostels, offers and food deals!</p>
+            <p className="text-sm text-white/75">Get the latest hostels, offers and food deals!</p>
           </div>
         </div>
         <form className="flex w-full max-w-md items-center gap-2 rounded-lg bg-white p-1.5" data-testid="newsletter-form"

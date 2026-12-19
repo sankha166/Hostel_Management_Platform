@@ -1,6 +1,6 @@
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { MapView, PropertyMap, googleMapsUrl } from "@/components/MapPicker";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -11,6 +11,7 @@ import {
 import { apiGet, apiPost, errMsg } from "@/lib/api";
 import type { Booking, PropertyCard, PropertyDetail, PropertySearchFacets, PropertySearchResult } from "@/lib/types";
 import { PublicFooter, PublicHeader, Newsletter } from "@/components/public";
+import { AuthModalLink } from "@/components/AuthModalLink";
 import { Empty, Pill, PropertyCardView } from "@/components/shell";
 import { FALLBACK_IMG, IMAGES, inr, roomTypeLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -27,13 +28,14 @@ function useWishlist() {
   const isStudent = me?.profile.role === "student";
   const ids = useQuery({ queryKey: ["wishlist-ids"], queryFn: () => apiGet<string[]>("/wishlist/ids"), enabled: isStudent });
   const navigate = useNavigate();
+  const location = useLocation();
   const toggle = useMutation({
     mutationFn: (id: string) => apiPost<{ wished: boolean }>(`/wishlist/${id}`),
     onSuccess: (r) => { toast.success(r.wished ? "Saved to wishlist" : "Removed from wishlist"); queryClient.invalidateQueries({ queryKey: ["wishlist-ids"] }); queryClient.invalidateQueries({ queryKey: ["wishlist"] }); },
     onError: (e) => toast.error(errMsg(e)),
   });
   const onWish = (id: string) => {
-    if (!me) { navigate("/login"); return; }
+    if (!me) { navigate("/login", { state: { backgroundLocation: location } }); return; }
     if (!isStudent) { toast.info("Wishlist is for student accounts"); return; }
     toggle.mutate(id);
   };
@@ -119,6 +121,7 @@ function FilterSection({ title, children }: { title: string; children: React.Rea
 
 export function Landing() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [city, setCity] = useState("All Cities");
   const [q, setQ] = useState({ city: "", text: "" });
   const cities = useQuery({ queryKey: ["cities"], queryFn: () => apiGet<string[]>("/properties/cities") });
@@ -133,6 +136,14 @@ export function Landing() {
   ];
   const visible = [0, 1, 2].map((i) => testimonials[(slide + i) % testimonials.length]);
 
+  useEffect(() => {
+    if (location.pathname !== "/" || location.hash !== "#for-owners") return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById("for-owners")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [location.hash, location.pathname]);
+
   return (
     <div className="app-page-background min-h-screen bg-[#F8F5F2]">
       <PublicHeader />
@@ -144,9 +155,10 @@ export function Landing() {
   className="absolute inset-0 h-full w-full object-cover"
   fetchPriority="high"
 />
+                <div className="absolute inset-0 hidden bg-gradient-to-r from-[#02050A]/95 via-[#040912]/82 to-[#02050A]/35 dark:block" aria-hidden="true" />
         <div className="relative z-10 px-4 flex min-h-[300px] flex-col justify-center animate-fade-up">
 
-            <h1 className="max-w-[1020px] text-4xl font-extrabold leading-[1.02] tracking-tight text-[#30599b] sm:text-5xl lg:text-[50px]" data-testid="hero-title">
+            <h1 className="max-w-[1020px]  text-4xl font-extrabold leading-[1.02] tracking-tight text-[#30599b] sm:text-5xl lg:text-[50px]" data-testid="hero-title">
               Find Your Perfect  Student Hostel<br /><span className="text-grad">Smarter with AI</span>
             </h1>
             <p className="mt-4 max-w-md text-sm leading-5 text-[#3D3561]">Discover student-friendly hostels with AI,<br className="hidden sm:block" /> direct owner connections. No brokers, no hidden fees.</p>
@@ -230,7 +242,7 @@ export function Landing() {
 
       {/* WHY */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid items-center gap-6 rounded-3xl bg-gradient-to-r from-[#F5F0FF] to-[#FBF9FF] p-6 sm:p-8 lg:grid-cols-[1fr_2fr]">
+        <div className="grid items-center gap-6 rounded-3xl bg-gradient-to-r from-[#EFF6FF] to-[#F8FAFC] p-6 sm:p-8 dark:from-[#070C13] dark:to-[#0B1420] lg:grid-cols-[1fr_2fr]">
           <div>
             <span className="eyebrow">Why Choose Us?</span>
             <h2 className="mt-3 text-2xl font-extrabold leading-tight text-ink sm:text-3xl">Your Smart Choice for Student Living</h2>
@@ -275,7 +287,7 @@ export function Landing() {
       </section>
 
       {/* FOR PROPERTY OWNERS */}
-      <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8" data-testid="for-owners-section">
+      <section id="for-owners" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-8 sm:px-6 lg:px-8" data-testid="for-owners-section">
         <div className="grid items-center gap-0 overflow-hidden rounded-2xl border border-[#E0E9F3] bg-white shadow-[0_8px_28px_-22px_rgba(16,46,85,.24)] md:grid-cols-[0.82fr_1.18fr]">
           <div className="relative h-[180px] overflow-hidden bg-[#EAF3FF] sm:h-[210px] md:h-[238px]">
             <img
@@ -300,9 +312,9 @@ export function Landing() {
               <div className="flex items-center gap-2 text-xs font-medium text-[#405B78]"><ShieldCheck className="h-4 w-4 shrink-0 text-[#1765C0]" />Keep property details organised</div>
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              <Link to="/register?role=owner" className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#E87924] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#D96816]" data-testid="owners-list-property-button">
+              <AuthModalLink to="/register?role=owner" className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#E87924] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#D96816]" data-testid="owners-list-property-button">
                 <Building className=" h-3.5 w-3.5 text-[#FFFFF]" />List Your Property 
-              </Link>
+              </AuthModalLink>
               <span className="text-[11px] text-[#8798AA]">Simple setup · Owner dashboard</span>
             </div>
           </div>
@@ -314,19 +326,19 @@ export function Landing() {
 
       {/* FOOD */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid items-center gap-6 overflow-hidden rounded-3xl bg-gradient-to-r from-[#FFF6EC] to-[#FFF1E6] p-6 sm:p-8 lg:grid-cols-[1.2fr_1fr_0.9fr]">
+        <div className="grid items-center gap-6 overflow-hidden rounded-3xl bg-gradient-to-r from-[#FFF6EC] to-[#FFF1E6] p-6 sm:p-8 dark:from-[#070C13] dark:to-[#0B1420] lg:grid-cols-[1.2fr_1fr_0.9fr]">
           <div>
             <span className="inline-flex rounded-lg bg-[#FFE4CC] px-3 py-1 text-xs font-semibold text-[#9A3412]">Home Food Delivery</span>
             <h2 className="mt-3 text-2xl font-extrabold leading-tight text-ink sm:text-3xl">Delicious Home-Cooked Meals, Right at Your Hostel!</h2>
             <p className="mt-3 text-sm text-ink-2">Order from trusted home cooks near you.</p>
             <div className="mt-5 flex flex-wrap gap-3">
-              <Link to="/student/food" className="btn-pill rounded-lg" data-testid="order-food-button">Order Food Now <ArrowRight className="h-4 w-4" /></Link>
-              <Link to="/about" className="btn-outline rounded-lg" data-testid="register-cook-button">Register as a Cook <ArrowRight className="h-4 w-4" /></Link>
+              <Link to="/student/food" className="btn-pill rounded-lg" data-testid="order-food-button">Order Food Now </Link>
+              <Link to="/about" className="btn-outline rounded-lg" data-testid="register-cook-button">Register as a Cook </Link>
             </div>
           </div>
           <div className="relative flex justify-center">
-            <img src={IMAGES.chef} alt="Home cook" className="h-56 w-56 rounded-full object-cover shadow-xl ring-8 ring-white sm:h-64 sm:w-64" />
-            <img src={IMAGES.thali} alt="Thali" className="absolute -bottom-2 left-2 h-24 w-24 rounded-full object-cover shadow-lg ring-4 ring-white sm:left-6" />
+            <img src={IMAGES.chef} alt="Home cook" className="h-56 w-56 rounded-full object-cover shadow-xl ring-8 ring-white dark:ring-[#263A54] sm:h-64 sm:w-64" />
+            <img src={IMAGES.thali} alt="Thali" className="absolute -bottom-2 left-2 h-24 w-24 rounded-full object-cover shadow-lg ring-4 ring-white dark:ring-[#263A54] sm:left-6" />
           </div>
           <div className="card-soft p-5">
             <p className="flex items-center gap-2 font-bold text-ink"><ChefHat className="h-5 w-5 text-violet-brand" />Become a Home Cook</p>
@@ -458,14 +470,7 @@ export function Explore() {
   return (
     <div className="app-page-background min-h-screen bg-[#F8F5F2]">
       <PublicHeader />
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="mt-1 text-2xl font-extrabold text-[#17375F] sm:text-3xl" data-testid="page-title">Find your next stay</h1>
-            <p className="mt-1 text-sm text-[#667B93]">Explore verified hostels, PGs and shared living spaces.</p>
-          </div>
-          <p className="text-sm font-semibold text-[#3D5A78] sm:text-right">Real listings · Compare rents · Choose your fit</p>
-        </div>
+      <div className="mx-auto max-w-7xl px-4 py-0 sm:px-6 lg:px-8">
         <form className="mt-5 flex flex-col gap-2 rounded-2xl border border-[#DCE5EF] bg-white p-3 shadow-[0_5px_18px_rgba(21,58,101,.08)] sm:flex-row" data-testid="explore-search-form" onSubmit={(e) => { e.preventDefault(); applyFilters(); }}>
           <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#DCE5EF] px-3">
             <Search className="h-4 w-4 shrink-0 text-[#1765C0]" />
@@ -652,7 +657,7 @@ export function PropertyPage() {
                 <p className="mt-3 text-sm text-ink-2">{roomId ? <>Selected: <b className="text-ink">Room {p.rooms.find((r) => r.id === roomId)?.room_number}</b></> : "Pick a room, or let the owner assign the best bed."}</p>
                 <textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} placeholder="Introduce yourself — college, move-in date…" className="mt-3 w-full rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-violet-brand" data-testid="booking-message-input" />
                 {meLoading ? <div className="mt-3 h-11 animate-pulse rounded-full bg-lav-2" />
-                  : !me ? <Link to={`/login?redirect=${encodeURIComponent(`/property/${id}`)}`} className="btn-pill mt-3 w-full" data-testid="booking-login-button">Sign in to book</Link>
+                  : !me ? <AuthModalLink to={`/login?redirect=${encodeURIComponent(`/property/${id}`)}`} className="btn-pill mt-3 w-full" data-testid="booking-login-button">Sign in to book</AuthModalLink>
                   : me.profile.role !== "student" ? <p className="mt-3 rounded-xl bg-lav-3 p-3 text-xs text-ink-2" data-testid="booking-role-note">Booking requests are made from a student account.</p>
                   : <button onClick={() => book.mutate()} disabled={book.isPending} className="btn-pill mt-3 w-full" data-testid="booking-submit-button">{book.isPending ? "Sending…" : "Request to Book"}</button>}
                 {me?.profile.role === "student" && <Link to={`/student/smart-match?property=${p.id}`} className="btn-soft mt-2 w-full" data-testid="property-smart-match-button">See my best-match room</Link>}
