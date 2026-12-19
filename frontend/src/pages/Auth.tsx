@@ -54,7 +54,7 @@ function AuthForm({ mode }: { mode: AuthMode }) {
 
   const fieldClass = "mt-1.5 w-full rounded-xl border border-line bg-white px-4 py-3 text-sm text-ink outline-none transition focus:border-violet-brand focus:ring-2 focus:ring-violet-brand/10";
   return (
-    <div className="min-h-screen bg-lav">
+    <div className="app-page-background min-h-screen bg-lav">
       <PublicHeader />
       <main className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1fr_0.85fr] lg:items-center lg:py-20">
         <section className="max-w-xl">
@@ -130,9 +130,9 @@ export function RegisterPage() {
 
 export function AppGate() {
   const { data, isLoading, error } = useMe();
-  if (isLoading) return <div className="flex min-h-screen items-center justify-center bg-lav"><div className="h-10 w-10 animate-spin rounded-full border-4 border-lav-2 border-t-violet-brand" /></div>;
+  if (isLoading) return <div className="app-page-background flex min-h-screen items-center justify-center bg-lav"><div className="h-10 w-10 animate-spin rounded-full border-4 border-lav-2 border-t-violet-brand" /></div>;
   if (error && (!(error instanceof ApiError) || error.status !== 401)) {
-    return <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't reach your account.</p><button className="btn-pill" onClick={() => window.location.reload()}>Try again</button></div>;
+    return <div className="app-page-background flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't reach your account.</p><button className="btn-pill" onClick={() => window.location.reload()}>Try again</button></div>;
   }
   return <Navigate to={data ? homeFor(data.profile.role) : "/login"} replace />;
 }
@@ -159,7 +159,7 @@ export function PaymentSuccess() {
   }, [paid]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-lav px-4">
+    <div className="app-page-background flex min-h-screen items-center justify-center bg-lav px-4">
       <div className="card-soft w-full max-w-md p-8 text-center" data-testid="payment-result-card">
         {paid
           ? <CheckCircle2 className="mx-auto h-14 w-14 text-[#16A34A]" />
@@ -180,7 +180,7 @@ export function PaymentSuccess() {
 
 export function PaymentCancel() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-lav px-4">
+    <div className="app-page-background flex min-h-screen items-center justify-center bg-lav px-4">
       <div className="card-soft w-full max-w-md p-8 text-center">
         <XCircle className="mx-auto h-14 w-14 text-[#DC2626]" />
         <h1 className="mt-4 text-2xl font-extrabold text-ink">Payment cancelled</h1>

@@ -44,7 +44,9 @@ export function PublicHeader() {
                 <Link to="/register" className="btn-pill rounded-lg !py-2" data-testid="header-register-button">Register</Link>
               </>}
         </div>
-        <button className="rounded-xl p-2 md:hidden" onClick={() => setOpen((o) => !o)} data-testid="public-mobile-menu-button" aria-label="Menu">{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
+        <div className="flex items-center gap-2 md:hidden">
+          <button className="rounded-xl p-2" onClick={() => setOpen((o) => !o)} data-testid="public-mobile-menu-button" aria-label="Menu">{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
+        </div>
       </div>
       {open && (
         <div className="border-t border-line bg-white px-4 pb-4 md:hidden" data-testid="public-mobile-menu">

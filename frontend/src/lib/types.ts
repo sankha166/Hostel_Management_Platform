@@ -114,6 +114,21 @@ export interface PropertyCard {
   state: string;
   district: string;
   pincode: string;
+  lat: number | null;
+  lng: number | null;
+  occupancy_types: ("single" | "double" | "triple" | "custom")[];
+  beds_available: number;
+}
+
+export interface PropertySearchFacets {
+  cities: string[];
+  amenities: string[];
+  occupancy_types: ("single" | "double" | "triple" | "custom")[];
+}
+
+export interface PropertySearchResult {
+  items: PropertyCard[];
+  total: number;
 }
 
 export interface PropertyFull extends PropertyCard {

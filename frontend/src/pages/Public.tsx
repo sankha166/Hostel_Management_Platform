@@ -1,15 +1,15 @@
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { MapView, googleMapsUrl } from "@/components/MapPicker";
+import { MapView, PropertyMap, googleMapsUrl } from "@/components/MapPicker";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import {
-  ArrowRight, BadgeCheck, CalendarDays, ChevronLeft, ChevronRight, Cpu, GraduationCap, Headphones, Home as HomeIcon,
-  MapPin, Search, ShieldCheck, Star, Users, Zap, ChefHat, BedDouble, Building, Landmark, Castle, Mountain, Waves,
+  ArrowRight, BadgeCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Cpu, GraduationCap, Headphones, Home as HomeIcon,
+  Heart, List, Map as MapIcon, MapPin, Search, ShieldCheck, SlidersHorizontal, Star, Users, Zap, ChefHat, BedDouble, Building, Landmark, Castle, Mountain, Waves,
 } from "lucide-react";
 import { apiGet, apiPost, errMsg } from "@/lib/api";
-import type { Booking, PropertyCard, PropertyDetail } from "@/lib/types";
+import type { Booking, PropertyCard, PropertyDetail, PropertySearchFacets, PropertySearchResult } from "@/lib/types";
 import { PublicFooter, PublicHeader, Newsletter } from "@/components/public";
 import { Empty, Pill, PropertyCardView } from "@/components/shell";
 import { FALLBACK_IMG, IMAGES, inr, roomTypeLabel } from "@/lib/format";
@@ -40,6 +40,83 @@ function useWishlist() {
   return { wished: new Set(ids.data ?? []), onWish };
 }
 
+function ExplorePropertyCard({ p, wished, onWish }: { p: PropertyCard; wished: boolean; onWish: (id: string) => void }) {
+  const typeLabel = p.type === "pg" ? "PG" : p.type === "coliving" ? "Co-living" : p.type === "apartment" ? "Apartment" : "Hostel";
+  const mapUrl = p.lat != null && p.lng != null
+    ? googleMapsUrl(p.lat, p.lng)
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([p.name, p.address, p.city, p.pincode].filter(Boolean).join(", "))}`;
+  return (
+    <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#DCE5EF] bg-white shadow-[0_3px_12px_rgba(27,65,112,.07)] transition-shadow hover:shadow-[0_8px_20px_rgba(27,65,112,.12)] md:h-[248px] md:flex-row" data-testid={`property-card-${p.id}`}>
+      <div className="relative aspect-[1.05/1] w-full shrink-0 overflow-hidden bg-[#EAF1F8] md:aspect-auto md:h-full md:w-[28%]">
+        <img src={p.images[0] || FALLBACK_IMG} alt={p.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 hover:scale-105" />
+        <button type="button" onClick={() => onWish(p.id)} aria-label={wished ? "Remove from wishlist" : "Save to wishlist"} aria-pressed={wished} className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-[#1765C0] shadow-sm" data-testid={`wishlist-toggle-${p.id}`}>
+          <Heart className={cn("h-4 w-4", wished && "fill-rose-500 text-rose-500")} />
+        </button>
+        <span className="absolute left-3 top-3 rounded-lg bg-[#F07818] px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">{typeLabel}</span>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col justify-between p-3 sm:p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h2 className="line-clamp-1 text-sm font-bold text-[#17375F] sm:text-base">{p.name}</h2>
+              {p.status === "active" && <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700" title="Approved property listing"><BadgeCheck className="h-3 w-3" />Verified</span>}
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <p className="flex min-w-0 items-center gap-1 text-xs text-[#667B93]"><MapPin className="h-3.5 w-3.5 shrink-0 text-[#1765C0]" />{[p.address, p.city, p.pincode].filter(Boolean).join(", ")}</p>
+              <a href={mapUrl} target="_blank" rel="noreferrer" className="shrink-0 text-xs font-semibold text-[#1765C0] hover:underline" data-testid={`property-map-text-link-${p.id}`}>Show on map</a>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <a href={mapUrl} target="_blank" rel="noreferrer" aria-label={`View ${p.name} on Google Maps`} title="View on Google Maps" className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DCE5EF] text-[#1765C0] hover:bg-[#EFF5FC]" data-testid={`property-map-link-${p.id}`}><MapPin className="h-3.5 w-3.5" /></a>
+            <span className="flex items-center gap-1 rounded-lg bg-[#FFF4E8] px-2 py-1 text-xs font-bold text-[#A95108]"><Star className="h-3.5 w-3.5 fill-[#F07818] text-[#F07818]" />{p.rating.toFixed(1)}<span className="font-normal text-[#667B93]">({p.reviews_count})</span></span>
+          </div>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-1.5 md:mt-2 md:max-h-12 md:overflow-hidden">
+          {p.amenities.map((amenity) => <span key={amenity} className="rounded-lg border border-[#DCE5EF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#3D5A78]">{amenity}</span>)}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-l-2 border-[#DCE5EF] pl-2.5 text-[11px]">
+          {p.occupancy_types.slice(0, 2).map((occupancy) => <span key={occupancy} className="inline-flex items-center gap-1 font-semibold capitalize text-[#3D5A78]"><BedDouble className="h-3.5 w-3.5" />{occupancy} sharing</span>)}
+          {p.meals_available && <span className="inline-flex items-center gap-1 font-medium text-[#A95108]"><ChefHat className="h-3.5 w-3.5" />Meals available</span>}
+          {p.beds_available > 0 && <span className={cn("font-semibold", p.beds_available <= 2 ? "text-rose-700" : "text-emerald-700")}>{p.beds_available <= 2 ? `Only ${p.beds_available} bed${p.beds_available === 1 ? "" : "s"} left` : `${p.beds_available} beds available`}</span>}
+        </div>
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-2 border-t border-[#E6EDF4] pt-2">
+          <div>
+            <p className="text-[10px] text-[#667B93]">Monthly rent from</p>
+            <p className="text-base font-extrabold text-[#17375F]">{inr(p.price_from)} <span className="text-[10px] font-medium text-[#667B93]">/ month</span></p>
+          </div>
+          <Link to={`/property/${p.id}`} className="shrink-0 rounded-lg bg-[#1765C0] px-3 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-[#12529C]">See availability</Link>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function FilterSection({ title, children }: { title: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(() =>
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(min-width: 1024px)").matches,
+  );
+  const sectionId = `explore-filter-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+
+  return (
+    <section className="border-b border-[#E6EDF4] pb-3 last:border-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={sectionId}
+        onClick={() => setOpen((value) => !value)}
+        className="flex w-full items-center justify-between gap-3 py-1 text-left text-xs font-bold uppercase tracking-wide text-[#3D5A78]"
+        data-testid={`${sectionId}-toggle`}
+      >
+        {title}
+        <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", open && "rotate-180")} />
+      </button>
+      <div id={sectionId} className={open ? "pt-3" : "hidden"}>{children}</div>
+    </section>
+  );
+}
+
 export function Landing() {
   const navigate = useNavigate();
   const [city, setCity] = useState("All Cities");
@@ -57,7 +134,7 @@ export function Landing() {
   const visible = [0, 1, 2].map((i) => testimonials[(slide + i) % testimonials.length]);
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="app-page-background min-h-screen bg-[#F8F5F2]">
       <PublicHeader />
       {/* HERO */}
       <section className="relative bg-white" data-testid="landing-hero">
@@ -69,8 +146,8 @@ export function Landing() {
 />
         <div className="relative z-10 px-4 flex min-h-[300px] flex-col justify-center animate-fade-up">
 
-            <h1 className="max-w-[1220px] text-4xl font-extrabold leading-[1.02] tracking-tight text-[#140a71] sm:text-5xl lg:text-[45px]" data-testid="hero-title">
-              Find Your Perfect  Student Hostel<br />Student Hostel —<br /><span className="text-grad">Smarter with AI</span>
+            <h1 className="max-w-[1020px] text-4xl font-extrabold leading-[1.02] tracking-tight text-[#30599b] sm:text-5xl lg:text-[50px]" data-testid="hero-title">
+              Find Your Perfect  Student Hostel<br /><span className="text-grad">Smarter with AI</span>
             </h1>
             <p className="mt-4 max-w-md text-sm leading-5 text-[#3D3561]">Discover student-friendly hostels with AI,<br className="hidden sm:block" /> direct owner connections. No brokers, no hidden fees.</p>
             
@@ -158,7 +235,7 @@ export function Landing() {
             <span className="eyebrow">Why Choose Us?</span>
             <h2 className="mt-3 text-2xl font-extrabold leading-tight text-ink sm:text-3xl">Your Smart Choice for Student Living</h2>
             <p className="mt-3 text-sm text-ink-2">Enjoy a seamless experience with our AI-powered platform.</p>
-            <Link to="/about" className="btn-pill rounded-lg mt-5" data-testid="learn-more-button">Learn More <ArrowRight className="h-4 w-4" /></Link>
+            <Link to="/about" className="btn-pill rounded-lg mt-5" data-testid="learn-more-button">Learn More <ChevronRight className="h-4 w-4" /></Link>
           </div>
           <div className="grid grid-cols-2  rounded-lg  gap-3 md:grid-cols-4">
             {[
@@ -289,30 +366,219 @@ export function Landing() {
 
 export function Explore() {
   const [sp, setSp] = useSearchParams();
-  const city = sp.get("city") || "";
-  const text = sp.get("q") || "";
-  const [draft, setDraft] = useState({ city, text });
+  const searchText = sp.get("q") || "";
+  const emptyFilters = {
+    city: "",
+    area: "",
+    pincode: "",
+    minPrice: "",
+    maxPrice: "",
+    propertyType: "",
+    amenities: [] as string[],
+    genderPolicy: "",
+    occupancyType: "",
+    mealsOnly: false,
+    minRating: "",
+  };
+  const initialFilters = {
+    ...emptyFilters,
+    city: sp.get("city") || "",
+  };
+  const [searchDraft, setSearchDraft] = useState(searchText);
+  const [filterDraft, setFilterDraft] = useState(initialFilters);
+  const [appliedFilters, setAppliedFilters] = useState(initialFilters);
+  const [sort, setSort] = useState("recommended");
+  const [page, setPage] = useState(0);
+  const [view, setView] = useState<"list" | "map">("list");
   const { wished, onWish } = useWishlist();
+  const facets = useQuery({ queryKey: ["property-search-facets"], queryFn: () => apiGet<PropertySearchFacets>("/properties/facets") });
   const props = useQuery({
-    queryKey: ["properties", "explore", city, text],
-    queryFn: () => apiGet<PropertyCard[]>(`/properties?limit=60${city ? `&search=${encodeURIComponent(city)}` : ""}${text ? `&search=${encodeURIComponent(text)}` : ""}`),
+    queryKey: ["properties", "search", appliedFilters, searchText, sort, page, view],
+    queryFn: () => {
+      const params = new URLSearchParams({
+        limit: String(view === "map" ? 100 : 24),
+        offset: String(view === "map" ? 0 : page * 24),
+        sort,
+      });
+      if (appliedFilters.city) params.set("city", appliedFilters.city);
+      if (appliedFilters.area) params.set("area", appliedFilters.area);
+      if (appliedFilters.pincode) params.set("pincode", appliedFilters.pincode);
+      if (searchText) params.set("search", searchText);
+      if (appliedFilters.minPrice) params.set("min_price", appliedFilters.minPrice);
+      if (appliedFilters.maxPrice) params.set("max_price", appliedFilters.maxPrice);
+      if (appliedFilters.propertyType) params.set("property_type", appliedFilters.propertyType);
+      if (appliedFilters.genderPolicy) params.set("gender_policy", appliedFilters.genderPolicy);
+      if (appliedFilters.occupancyType) params.set("occupancy_type", appliedFilters.occupancyType);
+      if (appliedFilters.mealsOnly) params.set("meals_available", "true");
+      if (appliedFilters.minRating) params.set("min_rating", appliedFilters.minRating);
+      appliedFilters.amenities.forEach((amenity) => params.append("amenities", amenity));
+      return apiGet<PropertySearchResult>(`/properties/search?${params.toString()}`);
+    },
   });
-  const list = (props.data ?? []).filter((p) => (!city || p.city.toLowerCase().includes(city.toLowerCase()) || p.address.toLowerCase().includes(city.toLowerCase())));
+  const listings = props.data?.items ?? [];
+  const total = props.data?.total ?? 0;
+  const pageSize = 24;
+  const totalPages = Math.ceil(total / pageSize);
+  const firstResult = total === 0 ? 0 : view === "map" ? 1 : page * pageSize + 1;
+  const lastResult = view === "map" ? Math.min(listings.length, total) : Math.min((page + 1) * pageSize, total);
+  const activeFilters = [
+    appliedFilters.city, appliedFilters.area, appliedFilters.pincode, appliedFilters.minPrice,
+    appliedFilters.maxPrice, appliedFilters.propertyType, appliedFilters.amenities.length,
+    appliedFilters.genderPolicy, appliedFilters.occupancyType, appliedFilters.mealsOnly, appliedFilters.minRating,
+  ].filter(Boolean).length;
+  const applyFilters = () => {
+    if (filterDraft.minPrice && filterDraft.maxPrice && Number(filterDraft.minPrice) > Number(filterDraft.maxPrice)) {
+      toast.error("Minimum rent cannot be higher than maximum rent");
+      return;
+    }
+    setAppliedFilters({ ...filterDraft });
+    setPage(0);
+    const params = new URLSearchParams();
+    if (filterDraft.city) params.set("city", filterDraft.city);
+    if (searchDraft.trim()) params.set("q", searchDraft.trim());
+    setSp(params, { replace: true });
+  };
+  const clearFilters = () => {
+    const cleared = { ...emptyFilters };
+    setFilterDraft(cleared);
+    setAppliedFilters(cleared);
+    setSearchDraft("");
+    setSp({}, { replace: true });
+    setSort("recommended");
+    setPage(0);
+  };
+  const toggleAmenity = (amenity: string) => {
+    setFilterDraft((current) => ({
+      ...current,
+      amenities: current.amenities.includes(amenity)
+        ? current.amenities.filter((item) => item !== amenity)
+        : [...current.amenities, amenity],
+    }));
+  };
   return (
-    <div className="min-h-screen bg-lav">
+    <div className="app-page-background min-h-screen bg-[#F8F5F2]">
       <PublicHeader />
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <h1 className="text-2xl font-extrabold text-ink sm:text-3xl" data-testid="page-title">Explore Hostels</h1>
-        <form className="mt-4 flex flex-col gap-2 sm:flex-row" data-testid="explore-search-form" onSubmit={(e) => { e.preventDefault(); setSp({ city: draft.city, q: draft.text }); }}>
-          <input value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })} placeholder="City" className="rounded-xl border border-line bg-white px-4 py-2.5 text-sm outline-none focus:border-violet-brand" data-testid="explore-city-input" />
-          <input value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} placeholder="Hostel name or area" className="flex-1 rounded-xl border border-line bg-white px-4 py-2.5 text-sm outline-none focus:border-violet-brand" data-testid="explore-text-input" />
-          <button className="btn-pill" data-testid="explore-search-button"><Search className="h-4 w-4" />Search</button>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="mt-1 text-2xl font-extrabold text-[#17375F] sm:text-3xl" data-testid="page-title">Find your next stay</h1>
+            <p className="mt-1 text-sm text-[#667B93]">Explore verified hostels, PGs and shared living spaces.</p>
+          </div>
+          <p className="text-sm font-semibold text-[#3D5A78] sm:text-right">Real listings · Compare rents · Choose your fit</p>
+        </div>
+        <form className="mt-5 flex flex-col gap-2 rounded-2xl border border-[#DCE5EF] bg-white p-3 shadow-[0_5px_18px_rgba(21,58,101,.08)] sm:flex-row" data-testid="explore-search-form" onSubmit={(e) => { e.preventDefault(); applyFilters(); }}>
+          <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#DCE5EF] px-3">
+            <Search className="h-4 w-4 shrink-0 text-[#1765C0]" />
+            <input value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} placeholder="Search by property, landmark or neighbourhood" className="w-full min-w-0 py-2.5 text-sm text-[#17375F] outline-none placeholder:text-[#8798AA]" data-testid="explore-text-input" />
+          </label>
+          <button className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#F07818] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#D96816]" data-testid="explore-search-button"><Search className="h-4 w-4" />Search stays</button>
         </form>
-        <p className="mt-4 text-sm text-ink-2" data-testid="explore-result-count">{props.isLoading ? "Loading…" : `${list.length} properties found`}</p>
-        <div className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {props.isLoading && [0, 1, 2].map((i) => <div key={i} className="card-soft h-80 animate-pulse" />)}
-          {!props.isLoading && list.length === 0 && <div className="sm:col-span-2 lg:col-span-3"><Empty title="No matching hostels" hint="Try a different city or name." /></div>}
-          {list.map((p) => <PropertyCardView key={p.id} p={p} wished={wished.has(p.id)} onWish={onWish} />)}
+        <div className="mt-6 grid items-start gap-5 lg:grid-cols-[270px_minmax(0,1fr)]">
+          <aside className="rounded-2xl border border-[#DCE5EF] bg-white p-4 shadow-[0_4px_18px_rgba(27,65,112,.06)] sm:p-5 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain" data-testid="explore-filters">
+            <div className="flex items-center justify-between gap-2 border-b border-[#E6EDF4] pb-3">
+              <h2 className="flex items-center gap-2 font-bold text-[#17375F]"><SlidersHorizontal className="h-4 w-4 text-[#1765C0]" />Filters</h2>
+              <button type="button" onClick={clearFilters} className="text-xs font-semibold text-[#1765C0] hover:underline" data-testid="explore-clear-filters">Clear all</button>
+            </div>
+            <div className="mt-4 space-y-3">
+              <FilterSection title="Location">
+                <div className="space-y-2.5">
+                <label className="block text-[11px] font-medium text-[#667B93]">City
+                  <select value={filterDraft.city} onChange={(e) => setFilterDraft({ ...filterDraft, city: e.target.value })} className="mt-1.5 w-full rounded-xl border border-[#DCE5EF] bg-white px-3 py-2.5 text-sm font-normal text-[#17375F] outline-none focus:border-[#1765C0]" data-testid="explore-filter-city">
+                    <option value="">All cities</option>{(facets.data?.cities ?? []).map((name) => <option key={name} value={name}>{name}</option>)}
+                  </select>
+                </label>
+                <label className="block text-[11px] font-medium text-[#667B93]">Area / neighbourhood
+                  <input value={filterDraft.area} onChange={(e) => setFilterDraft({ ...filterDraft, area: e.target.value })} placeholder="e.g. Koramangala" className="mt-1.5 w-full rounded-xl border border-[#DCE5EF] bg-white px-3 py-2.5 text-sm font-normal text-[#17375F] outline-none placeholder:text-[#9AAABC] focus:border-[#1765C0]" data-testid="explore-filter-area" />
+                </label>
+                <label className="block text-[11px] font-medium text-[#667B93]">PIN code
+                  <input inputMode="numeric" maxLength={6} value={filterDraft.pincode} onChange={(e) => setFilterDraft({ ...filterDraft, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} placeholder="6-digit PIN" className="mt-1.5 w-full rounded-xl border border-[#DCE5EF] bg-white px-3 py-2.5 text-sm font-normal text-[#17375F] outline-none placeholder:text-[#9AAABC] focus:border-[#1765C0]" data-testid="explore-filter-pincode" />
+                </label>
+                </div>
+              </FilterSection>
+              <FilterSection title="Monthly rent (₹)">
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="min-w-0 text-[11px] text-[#667B93]">Minimum
+                    <input aria-label="Minimum monthly rent" type="number" min="0" value={filterDraft.minPrice} onChange={(e) => setFilterDraft({ ...filterDraft, minPrice: e.target.value })} placeholder="₹ min" className="mt-1.5 w-full min-w-0 rounded-xl border border-[#DCE5EF] bg-white px-3 py-2 text-sm text-[#17375F] outline-none focus:border-[#1765C0]" data-testid="explore-min-price" />
+                  </label>
+                  <label className="min-w-0 text-[11px] text-[#667B93]">Maximum
+                    <input aria-label="Maximum monthly rent" type="number" min="0" value={filterDraft.maxPrice} onChange={(e) => setFilterDraft({ ...filterDraft, maxPrice: e.target.value })} placeholder="₹ max" className="mt-1.5 w-full min-w-0 rounded-xl border border-[#DCE5EF] bg-white px-3 py-2 text-sm text-[#17375F] outline-none focus:border-[#1765C0]" data-testid="explore-max-price" />
+                  </label>
+                </div>
+              </FilterSection>
+              <FilterSection title="Property type">
+                <select value={filterDraft.propertyType} onChange={(e) => setFilterDraft({ ...filterDraft, propertyType: e.target.value })} className="w-full rounded-xl border border-[#DCE5EF] bg-white px-3 py-2.5 text-sm font-normal text-[#17375F] outline-none focus:border-[#1765C0]" data-testid="explore-filter-type">
+                  <option value="">All property types</option>{[["hostel", "Hostel"], ["pg", "PG"], ["coliving", "Co-living"], ["apartment", "Apartment"]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </FilterSection>
+              {facets.isError && <p className="text-xs text-[#B91C1C]">Live filter options couldn’t load. <button type="button" onClick={() => facets.refetch()} className="font-semibold underline">Retry</button></p>}
+              {!!facets.data?.amenities.length && <FilterSection title="Amenities">
+                <div className="grid grid-cols-2 gap-x-2 gap-y-2">
+                  {facets.data.amenities.map((amenity) => <label key={amenity} className="flex min-w-0 items-center gap-2 text-xs text-[#526B85]">
+                    <input type="checkbox" checked={filterDraft.amenities.includes(amenity)} onChange={() => toggleAmenity(amenity)} className="h-4 w-4 rounded border-[#C7D5E4] accent-[#1765C0]" data-testid={`explore-amenity-${amenity.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`} />
+                    <span className="truncate">{amenity}</span>
+                  </label>)}
+                </div>
+              </FilterSection>}
+              {!!facets.data?.occupancy_types.length && <FilterSection title="Occupancy type">
+                <select value={filterDraft.occupancyType} onChange={(e) => setFilterDraft({ ...filterDraft, occupancyType: e.target.value })} className="w-full rounded-xl border border-[#DCE5EF] bg-white px-3 py-2.5 text-sm font-normal capitalize text-[#17375F] outline-none focus:border-[#1765C0]" data-testid="explore-filter-occupancy">
+                  <option value="">Any room type</option>{facets.data.occupancy_types.map((occupancy) => <option key={occupancy} value={occupancy}>{occupancy} sharing</option>)}
+                </select>
+              </FilterSection>}
+              <FilterSection title="Gender preference">
+                <div className="space-y-2">
+                  {[["", "Any"], ["male", "Men only"], ["female", "Women only"]].map(([value, label]) => <label key={value || "any"} className="flex items-center gap-2 text-xs text-[#526B85]">
+                    <input type="radio" name="gender-policy" checked={filterDraft.genderPolicy === value} onChange={() => setFilterDraft({ ...filterDraft, genderPolicy: value })} className="h-4 w-4 accent-[#1765C0]" />{label}
+                  </label>)}
+                </div>
+              </FilterSection>
+              <FilterSection title="Meals">
+                <label className="flex items-center gap-2 text-xs font-semibold text-[#3D5A78]"><input type="checkbox" checked={filterDraft.mealsOnly} onChange={(e) => setFilterDraft({ ...filterDraft, mealsOnly: e.target.checked })} className="h-4 w-4 rounded border-[#C7D5E4] accent-[#1765C0]" data-testid="explore-meals-filter" />Meals available</label>
+              </FilterSection>
+              <FilterSection title="Minimum rating">
+                <select value={filterDraft.minRating} onChange={(e) => setFilterDraft({ ...filterDraft, minRating: e.target.value })} className="w-full rounded-xl border border-[#DCE5EF] bg-white px-3 py-2.5 text-sm font-normal text-[#17375F] outline-none focus:border-[#1765C0]" data-testid="explore-filter-rating">
+                  <option value="">Any rating</option><option value="3">3+ stars</option><option value="4">4+ stars</option><option value="4.5">4.5+ stars</option>
+                </select>
+              </FilterSection>
+            </div>
+            <div className="mt-5 border-t border-[#E6EDF4] pt-4">
+              <button type="button" onClick={applyFilters} disabled={props.isFetching} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#1765C0] px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-[#12529C] disabled:cursor-wait disabled:opacity-60" data-testid="explore-apply-filters">
+                <SlidersHorizontal className="h-4 w-4" />{props.isFetching ? "Updating results…" : "Apply filters"}
+              </button>
+              <p className="mt-2 text-center text-[11px] text-[#8798AA]">{activeFilters ? `${activeFilters} filter${activeFilters === 1 ? "" : "s"} applied` : "No filters applied"}</p>
+            </div>
+          </aside>
+          <section className="w-full min-w-0 max-w-[820px]">
+            <div className="flex flex-col gap-3 rounded-2xl border border-[#DCE5EF] bg-white p-4 shadow-[0_4px_18px_rgba(27,65,112,.05)] sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-sm font-bold text-[#17375F]" data-testid="explore-result-count">{props.isLoading ? "Loading listings…" : `Showing ${firstResult}–${lastResult} of ${total} properties`}</p>
+                <p className="mt-0.5 text-xs text-[#667B93]">{activeFilters ? "Results match your applied filters." : "Browse all active listings."}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="sr-only" htmlFor="explore-sort">Sort listings</label>
+                <select id="explore-sort" value={sort} onChange={(e) => { setSort(e.target.value); setPage(0); }} className="min-w-40 rounded-xl border border-[#DCE5EF] bg-white px-3 py-2 text-sm text-[#17375F] outline-none focus:border-[#1765C0]" data-testid="explore-sort">
+                  <option value="recommended">Short By</option><option value="rating">Highest rated</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option>
+                </select>
+                <div className="inline-flex rounded-xl border border-[#DCE5EF] bg-[#F7FAFD] p-1" role="group" aria-label="Result view">
+                  <button type="button" onClick={() => { setView("list"); setPage(0); }} aria-pressed={view === "list"} className={cn("inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold", view === "list" ? "bg-[#1765C0] text-white shadow-sm" : "text-[#526B85] hover:bg-white")} data-testid="explore-list-view"><List className="h-4 w-4" />List</button>
+                  <button type="button" onClick={() => { setView("map"); setPage(0); }} aria-pressed={view === "map"} className={cn("inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold", view === "map" ? "bg-[#1765C0] text-white shadow-sm" : "text-[#526B85] hover:bg-white")} data-testid="explore-map-view"><MapIcon className="h-4 w-4" />Map</button>
+                </div>
+              </div>
+            </div>
+            {props.isError && <div className="mt-4"><Empty title="Listings are unavailable right now" hint="Please try again in a moment." action={<button onClick={() => props.refetch()} className="rounded-lg bg-[#1765C0] px-4 py-2 text-sm font-semibold text-white">Retry</button>} /></div>}
+            {!props.isError && props.isLoading && <div className="mt-4 grid gap-4 sm:grid-cols-2">{[0, 1, 2, 3].map((i) => <div key={i} className="h-72 animate-pulse rounded-2xl border border-[#DCE5EF] bg-white" />)}</div>}
+            {!props.isLoading && !props.isError && listings.length === 0 && <div className="mt-4"><Empty title="No matching stays" hint="Try changing your search or clearing some filters." action={activeFilters > 0 ? <button onClick={clearFilters} className="rounded-lg bg-[#1765C0] px-4 py-2 text-sm font-semibold text-white">Clear all filters</button> : undefined} /></div>}
+            {!props.isLoading && !props.isError && listings.length > 0 && (view === "map"
+              ? <div className="mt-4">
+                {total > listings.length && <p className="mb-2 text-xs text-[#667B93]">Map shows the first {listings.length} matches. Add filters to narrow the results.</p>}
+                <PropertyMap properties={listings} />
+              </div>
+              : <div className="mt-4 grid min-w-0 grid-cols-1 gap-4">{listings.map((p) => <ExplorePropertyCard key={p.id} p={p} wished={wished.has(p.id)} onWish={onWish} />)}</div>)}
+            {view === "list" && totalPages > 1 && <nav className="mt-6 flex items-center justify-between gap-3 rounded-2xl border border-[#DCE5EF] bg-white p-3" aria-label="Search result pages">
+              <button type="button" onClick={() => setPage((current) => Math.max(0, current - 1))} disabled={page === 0 || props.isFetching} className="rounded-lg border border-[#DCE5EF] px-3 py-2 text-sm font-semibold text-[#1765C0] disabled:opacity-40" data-testid="explore-previous-page">Previous</button>
+              <span className="text-xs font-medium text-[#667B93]">Page {page + 1} of {totalPages}</span>
+              <button type="button" onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))} disabled={page >= totalPages - 1 || props.isFetching} className="rounded-lg border border-[#DCE5EF] px-3 py-2 text-sm font-semibold text-[#1765C0] disabled:opacity-40" data-testid="explore-next-page">Next</button>
+            </nav>}
+          </section>
         </div>
       </div>
       <PublicFooter />
@@ -335,7 +601,7 @@ export function PropertyPage() {
   });
   const p = q.data;
   return (
-    <div className="min-h-screen bg-lav">
+    <div className="app-page-background min-h-screen bg-lav">
       <PublicHeader />
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         <button onClick={() => navigate(-1)} className="mb-4 flex items-center gap-1 text-sm font-semibold text-violet-brand" data-testid="back-button"><ChevronLeft className="h-4 w-4" />Back</button>
@@ -402,7 +668,7 @@ export function PropertyPage() {
 
 export function About() {
   return (
-    <div className="min-h-screen bg-lav">
+    <div className="app-page-background min-h-screen bg-lav">
       <PublicHeader />
       <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
         <span className="eyebrow">About</span>

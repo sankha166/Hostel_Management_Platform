@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Bell, Check, ChevronRight, Lock, MessageSquare, Palette, Send, User } from "lucide-react";
+import { Bell, Check, ChevronRight, Lock, MessageSquare, Palette, Send, User, Users, Building2, CreditCard, AlertTriangle, CalendarDays } from "lucide-react";
 import { apiGet, apiPatch, apiPost, errMsg } from "@/lib/api";
 import type { AdminProperty, AdminStats, AdminUser, Booking, Complaint, ConversationView, Message, Payment, Profile } from "@/lib/types";
 import { Empty, PageHeader, Pill, StatCard, statusTone } from "@/components/shell";
@@ -118,12 +118,12 @@ export function AdminHome() {
   const tab = sp.get("tab") || "overview";
   const x = s.data;
   return (
-    <div>
-      <PageHeader title="Admin Control Center" subtitle="Platform-wide oversight of users, properties, bookings, payments and complaints" />
+    <div className="w-full min-w-0">
+      <PageHeader title="Admin Dashboard" subtitle="A clear overview of activity and health across your hostel platform" />
       <Tabs value={tab} onValueChange={(v) => setSp({ tab: v }, { replace: true })}>
-        <TabsList variant="line" className="mb-5 w-full justify-start overflow-x-auto">
+        <TabsList variant="line" className="mb-5 h-auto w-full max-w-full justify-start gap-1 overflow-x-auto border-b border-line">
           {["overview", "verifications", "properties", "users", "bookings", "payments", "complaints", "theme"].map((v) => (
-            <TabsTrigger key={v} value={v} className="capitalize" data-testid={`admin-tab-${v}`}>
+            <TabsTrigger key={v} value={v} className="h-10 flex-none px-3 capitalize" data-testid={`admin-tab-${v}`}>
               {v === "theme" ? <><Palette className="mr-1.5 h-3.5 w-3.5" />Theme</> : v}
               {v === "verifications" && !!x?.kyc_pending && <span className="ml-1.5 rounded-full bg-[#EF4444] px-1.5 text-[10px] font-bold text-white">{x.kyc_pending}</span>}
               {v === "properties" && !!x?.properties_pending && <span className="ml-1.5 rounded-full bg-[#EF4444] px-1.5 text-[10px] font-bold text-white">{x.properties_pending}</span>}
@@ -131,15 +131,48 @@ export function AdminHome() {
           ))}
         </TabsList>
         <TabsContent value="overview">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCard testid="admin-stat-users" label="Total Users" value={x?.users_total ?? "—"} sub={x && `${x.users_by_role.student ?? 0} students · ${x.users_by_role.owner ?? 0} owners`} />
-            <StatCard testid="admin-stat-properties" label="Properties" value={x?.properties_total ?? "—"} sub={x && `${x.properties_active} active · ${x.properties_pending} to review · ${x.kyc_pending} KYC pending`} />
-            <StatCard testid="admin-stat-collected" label="Rent Collected" value={x ? inr(x.collected_total) : "—"} sub={x && `${x.pending_payments} pending bills`} />
-            <StatCard testid="admin-stat-complaints" label="Open Complaints" value={x?.complaints.open ?? "—"} sub={x && `${x.bookings.new} new bookings`} />
+          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard testid="admin-stat-users" icon={<Users className="h-4 w-4 text-violet-brand" />} label="Total users" value={x?.users_total ?? "—"} sub={x && `${x.users_by_role.student ?? 0} students · ${x.users_by_role.owner ?? 0} owners`} />
+            <StatCard testid="admin-stat-properties" icon={<Building2 className="h-4 w-4 text-violet-brand" />} label="Properties" value={x?.properties_total ?? "—"} sub={x && `${x.properties_active} active · ${x.properties_pending} need review`} />
+            <StatCard testid="admin-stat-collected" icon={<CreditCard className="h-4 w-4 text-violet-brand" />} label="Rent collected" value={x ? inr(x.collected_total) : "—"} sub={x && `${x.pending_payments} pending payments`} />
+            <StatCard testid="admin-stat-complaints" icon={<AlertTriangle className="h-4 w-4 text-violet-brand" />} label="Open complaints" value={x?.complaints.open ?? "—"} sub={x && `${x.bookings.new} new booking requests`} />
           </div>
-          <div className="mt-5 grid gap-5 lg:grid-cols-[1.5fr_1fr]">
-            <div className="card-soft p-5"><p className="mb-2 font-bold text-ink">Platform Revenue</p><RevenueChart data={x?.revenue_series ?? []} /></div>
-            <div className="card-soft p-5"><p className="mb-2 font-bold text-ink">Platform Occupancy</p><OccupancyDonut occupied={x?.beds_occupied ?? 0} total={x?.beds_total ?? 0} /></div>
+          <div className="mt-5 grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(280px,1fr)]">
+            <section className="card-soft min-w-0 overflow-hidden p-4 sm:p-5">
+              <div className="mb-3"><h2 className="font-bold text-ink">Platform revenue</h2><p className="mt-1 text-xs text-ink-2">Collected rent over the last 12 months</p></div>
+              <div className="h-[220px] min-w-0"><RevenueChart data={x?.revenue_series ?? []} /></div>
+            </section>
+            <section className="card-soft min-w-0 p-4 sm:p-5">
+              <div className="mb-3"><h2 className="font-bold text-ink">Bed occupancy</h2><p className="mt-1 text-xs text-ink-2">Current platform-wide availability</p></div>
+              <OccupancyDonut occupied={x?.beds_occupied ?? 0} total={x?.beds_total ?? 0} />
+              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3">
+                <div><p className="text-xs text-ink-2">Total beds</p><p className="mt-1 text-lg font-bold text-ink">{x?.beds_total ?? "—"}</p></div>
+                <div><p className="text-xs text-ink-2">Pending KYC</p><p className="mt-1 text-lg font-bold text-ink">{x?.kyc_pending ?? "—"}</p></div>
+              </div>
+            </section>
+          </div>
+          <div className="mt-5 grid min-w-0 gap-5 md:grid-cols-2 2xl:grid-cols-3">
+            <section className="card-soft min-w-0 p-4 sm:p-5">
+              <div className="mb-2 flex items-center justify-between gap-2"><h2 className="font-bold text-ink">Recent bookings</h2><CalendarDays className="h-4 w-4 text-violet-brand" /></div>
+              {(x?.recent_bookings ?? []).slice(0, 4).map((b) => <div key={b.id} className="flex min-w-0 items-center justify-between gap-3 border-t border-line py-3 first:border-t-0">
+                <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{b.student_name}</p><p className="truncate text-xs text-ink-2">{b.property_name}</p></div><Pill tone={statusTone(b.status)}>{b.status}</Pill>
+              </div>)}
+              {!x?.recent_bookings.length && <p className="py-4 text-sm text-ink-2">No recent booking activity.</p>}
+            </section>
+            <section className="card-soft min-w-0 p-4 sm:p-5">
+              <div className="mb-2 flex items-center justify-between gap-2"><h2 className="font-bold text-ink">Recent complaints</h2><AlertTriangle className="h-4 w-4 text-violet-brand" /></div>
+              {(x?.recent_complaints ?? []).slice(0, 4).map((c) => <div key={c.id} className="border-t border-line py-3 first:border-t-0">
+                <div className="flex items-start justify-between gap-2"><p className="min-w-0 truncate text-sm font-semibold text-ink">{c.title}</p><Pill tone={statusTone(c.status)}>{c.status.replace("_", " ")}</Pill></div><p className="mt-1 truncate text-xs text-ink-2">{c.property_name} · {c.student_name}</p>
+              </div>)}
+              {!x?.recent_complaints.length && <p className="py-4 text-sm text-ink-2">No recent complaints.</p>}
+            </section>
+            <section className="card-soft min-w-0 p-4 sm:p-5">
+              <div className="mb-2 flex items-center justify-between gap-2"><h2 className="font-bold text-ink">New users</h2><Users className="h-4 w-4 text-violet-brand" /></div>
+              {(x?.recent_users ?? []).slice(0, 4).map((u, i) => <div key={`${u.email}-${i}`} className="flex min-w-0 items-center justify-between gap-3 border-t border-line py-3 first:border-t-0">
+                <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{u.full_name || u.email}</p><p className="truncate text-xs text-ink-2">{u.email}</p></div><Pill tone="violet">{u.role}</Pill>
+              </div>)}
+              {!x?.recent_users.length && <p className="py-4 text-sm text-ink-2">No new users to show.</p>}
+            </section>
           </div>
         </TabsContent>
         <TabsContent value="users"><div className="card-soft overflow-x-auto p-5"><table className="w-full min-w-[600px] text-sm" data-testid="admin-users-table">

@@ -5,6 +5,7 @@ import {
   BadgeCheck, Building2, CreditCard, Heart, Home, LayoutDashboard, LogOut, Menu, MessageSquare,
   PlusSquare, Search, Settings, ShieldCheck, Sparkles, User, Utensils, Wallet, Star, MapPin, ArrowRight,
  Users,
+ ChevronRight,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -38,7 +39,7 @@ export function Pill({ tone, children, testid }: { tone: "green" | "amber" | "re
     violet: "bg-lav-2 text-violet-deep",
     gray: "bg-gray-100 text-gray-600",
   };
-  return <span data-testid={testid} className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize", map[tone])}>{children}</span>;
+  return <span data-testid={testid} className={cn("inline-flex items-center rounded-lg px-2.5 py-0.5 text-[11px] font-semibold capitalize", map[tone])}>{children}</span>;
 }
 
 export const statusTone = (s: string): "green" | "amber" | "red" | "violet" | "gray" =>
@@ -65,7 +66,7 @@ export function Empty({ icon, title, hint, action }: { icon?: ReactNode; title: 
       {icon ? (
         <div className="mb-2 flex items-center justify-center">{icon}</div>
       ) : (
-        <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-2xl bg-lav-2 text-violet-brand">
+        <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-xl bg-lav-2 text-violet-brand">
           <Sparkles className="h-5 w-5" />
         </div>
       )}
@@ -86,10 +87,18 @@ export function StatCard({ label, value, icon, testid, sub }: { label: string; v
   );
 }
 
+function propertyMapsUrl(p: PropertyCard): string {
+  if (p.lat != null && p.lng != null) {
+    return `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
+  }
+  const query = [p.name, p.address, p.city, p.pincode].filter(Boolean).join(", ");
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+
 export function PropertyCardView({ p, wished, onWish, testid }: { p: PropertyCard; wished?: boolean; onWish?: (id: string) => void; testid?: string }) {
   return (
     <div
-      className="card-soft card-hover flex h-[270px] overflow-hidden rounded-xl border border-[#DCE5EF] bg-white sm:h-[300px]"
+      className="card-soft card-hover flex h-[270px] overflow-hidden rounded-lg border border-[#DCE5EF] bg-white sm:h-[300px]"
       data-testid={testid ?? `property-card-${p.id}`}
     >
       {/* Left 40% Full-Height Image */}
@@ -107,9 +116,10 @@ export function PropertyCardView({ p, wished, onWish, testid }: { p: PropertyCar
         {/* Top: Title + Heart + Rating + City */}
         <div>
           <div className="flex items-start justify-between gap-2">
-            <h3 className="line-clamp-2 text-[15px] font-bold leading-snug text-[#17375F]">
-              {p.name}
-            </h3>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <h3 className="line-clamp-2 text-[15px] font-bold leading-snug text-[#17375F]">{p.name}</h3>
+              {p.status === "active" && <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700" title="Approved property listing"><BadgeCheck className="h-3 w-3" />Verified</span>}
+            </div>
             {onWish && (
               <button
                 onClick={() => onWish(p.id)}
@@ -123,6 +133,9 @@ export function PropertyCardView({ p, wished, onWish, testid }: { p: PropertyCar
           </div>
 
           <div className="mt-1.5 flex items-center gap-1 text-xs font-bold text-[#17375F]">
+            <a href={propertyMapsUrl(p)} target="_blank" rel="noreferrer" aria-label={`View ${p.name} on Google Maps`} title="View on Google Maps" className="mr-1 inline-flex shrink-0 items-center justify-center rounded-md p-1 text-[#1765C0] hover:bg-[#EFF5FC]" data-testid={`property-map-link-${p.id}`}>
+              <MapPin className="h-3.5 w-3.5" />
+            </a>
             <Star className="h-3.5 w-3.5 fill-[#F59E0B] text-[#F59E0B]" />
             <span>{p.rating.toFixed(1)}</span>
             <span className="font-normal text-[#667B93]">({p.reviews_count} reviews)</span>
@@ -132,6 +145,11 @@ export function PropertyCardView({ p, wished, onWish, testid }: { p: PropertyCar
             <MapPin className="h-3.5 w-3.5 shrink-0 text-[#1765C0]" />
             <span className="truncate">{p.city}</span>
           </p>
+          <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-medium">
+            {p.occupancy_types.slice(0, 2).map((occupancy) => <span key={occupancy} className="rounded-md border border-[#DCE5EF] px-2 py-0.5 capitalize text-[#3D5A78]">{occupancy} sharing</span>)}
+            {p.meals_available && <span className="rounded-md border border-[#F9D7B5] bg-[#FFF4E8] px-2 py-0.5 text-[#A95108]">Meals available</span>}
+            {p.beds_available > 0 && <span className={cn("rounded-md px-2 py-0.5", p.beds_available <= 2 ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700")}>{p.beds_available <= 2 ? `Only ${p.beds_available} bed${p.beds_available === 1 ? "" : "s"} left` : `${p.beds_available} beds available`}</span>}
+          </div>
         </div>
 
         {/* Bottom: Price + Amenities + View Details Button */}
@@ -150,7 +168,7 @@ export function PropertyCardView({ p, wished, onWish, testid }: { p: PropertyCar
               className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#1765C0] px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#12529C]"
               data-testid={`view-details-${p.id}`}
             >
-              View Details <ArrowRight className="h-3 w-3" />
+              View Details<ChevronRight className="h-3 w-3" />
             </Link>
           </div>
         </div>
@@ -208,7 +226,7 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
         {NAV[role].map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} onClick={onNavigate}
             data-testid={`nav-${n.label.toLowerCase().replace(/\s+/g, "-")}`}
-            className={({ isActive }) => cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors duration-150",
+            className={({ isActive }) => cn("flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150",
               isActive ? "bg-lav-2 font-semibold text-violet-brand" : "text-ink-2 hover:bg-lav-3 hover:text-ink")}>
             {n.icon}{n.label}
           </NavLink>
@@ -216,7 +234,7 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
       </nav>
       <div className="border-t border-line p-3">
         <button onClick={() => void logout().catch(() => toast.error("Couldn't log out. Please try again."))} data-testid="nav-logout-button"
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-ink-2 transition-colors hover:bg-[#FEE2E2] hover:text-[#B91C1C]">
+          className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-ink-2 transition-colors hover:bg-[#FEE2E2] hover:text-[#B91C1C]">
           <LogOut className="h-4 w-4" /> Logout
         </button>
       </div>
@@ -227,9 +245,9 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
 /** Signed-in shell: role-gated, sidebar on desktop, sheet drawer on mobile. */
 export function DashboardLayout({ allow }: { allow?: Role[] }) {
   const { data, isLoading, error } = useMe();
-  if (isLoading) return <div className="flex min-h-screen items-center justify-center bg-lav"><div className="h-10 w-10 animate-spin rounded-lg border-4 border-lav-2 border-t-violet-brand" /></div>;
+  if (isLoading) return <div className="app-page-background flex min-h-screen items-center justify-center bg-lav"><div className="h-10 w-10 animate-spin rounded-lg border-4 border-lav-2 border-t-violet-brand" /></div>;
   if (error && (!(error instanceof ApiError) || error.status !== 401)) {
-    return <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't reach your account.</p><button className="btn-pill" onClick={() => window.location.reload()}>Try again</button></div>;
+    return <div className="app-page-background flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't reach your account.</p><button className="btn-pill" onClick={() => window.location.reload()}>Try again</button></div>;
   }
   if (!data) return <Navigate to="/login" replace />;
   if (!data.bootstrapped) return <Navigate to="/app" replace />;
@@ -240,14 +258,14 @@ export function DashboardLayout({ allow }: { allow?: Role[] }) {
 function DashboardInner({ allow }: { allow?: Role[] }) {
   const { data, isLoading, isError } = useMe();
   const [open, setOpen] = useState(false);
-  if (isLoading) return <div className="flex min-h-screen items-center justify-center bg-lav"><div className="h-10 w-10 animate-spin rounded-lg border-4 border-lav-2 border-t-violet-brand" /></div>;
-  if (isError || !data) return <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't load your account.</p><Link to="/" className="btn-pill">Back home</Link></div>;
+  if (isLoading) return <div className="app-page-background flex min-h-screen items-center justify-center bg-lav"><div className="h-10 w-10 animate-spin rounded-lg border-4 border-lav-2 border-t-violet-brand" /></div>;
+  if (isError || !data) return <div className="app-page-background flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't load your account.</p><Link to="/" className="btn-pill">Back home</Link></div>;
   if (!data.bootstrapped) return <Navigate to="/app" replace />;
   const role = data.profile.role;
   if (allow && !allow.includes(role)) return <Navigate to={homeFor(role)} replace />;
   const p = data.profile;
   return (
-    <div className="min-h-screen bg-lav">
+    <div className="app-page-background min-h-screen bg-lav">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-line bg-white lg:block"><SidebarNav role={role} /></aside>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="left" className="w-72 bg-white p-0" data-testid="mobile-nav-sheet">
@@ -258,13 +276,13 @@ function DashboardInner({ allow }: { allow?: Role[] }) {
       <div className="lg:pl-64">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-line bg-white/85 px-4 backdrop-blur-md sm:px-6">
           <div className="flex items-center gap-3">
-            <button className="rounded-xl p-2 text-ink hover:bg-lav-3 lg:hidden" onClick={() => setOpen(true)} data-testid="mobile-menu-button" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
+            <button className="rounded-lg p-2 text-ink hover:bg-lav-3 lg:hidden" onClick={() => setOpen(true)} data-testid="mobile-menu-button" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
             <div className="lg:hidden"><Logo size="sm" /></div>
             <span className="hidden rounded-lg bg-lav-2 px-3 py-1 text-xs font-semibold capitalize text-violet-deep lg:inline" data-testid="role-badge">{role} portal</span>
           </div>
           <div className="flex items-center gap-2">
             <NotificationBell />
-            <Link to="/messages" className="hidden rounded-xl p-2 text-ink-2 hover:bg-lav-3 sm:block" data-testid="header-messages-link" aria-label="Messages"><MessageSquare className="h-5 w-5" /></Link>
+            <Link to="/messages" className="hidden rounded-lg p-2 text-ink-2 hover:bg-lav-3 sm:block" data-testid="header-messages-link" aria-label="Messages"><MessageSquare className="h-5 w-5" /></Link>
             <Link to={role === "owner" ? "/owner/profile" : "/profile"} className="flex items-center gap-2 rounded-lg p-1 pr-3 hover:bg-lav-3" data-testid="header-profile-link">
               {p.avatar_url ? <img src={p.avatar_url} alt="" className="h-8 w-8 rounded-lg object-cover" /> :
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-brand text-xs font-bold text-white">{initials(p.full_name)}</span>}

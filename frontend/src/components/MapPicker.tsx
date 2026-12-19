@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { Link } from "react-router-dom";
 import { Crosshair, ExternalLink, Loader2, MapPin, Search } from "lucide-react";
 import { toast } from "sonner";
+import type { PropertyCard } from "@/lib/types";
 
 const PIN = L.divIcon({
   className: "",
@@ -96,6 +98,41 @@ export function MapView({ lat, lng }: { lat: number; lng: number }) {
         <TileLayer attribution='&copy; OpenStreetMap' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         <Marker position={[lat, lng]} icon={PIN} />
       </MapContainer>
+    </div>
+  );
+}
+
+function FitProperties({ properties }: { properties: PropertyCard[] }) {
+  const map = useMap();
+  useEffect(() => {
+    const points = properties.flatMap((p) => p.lat != null && p.lng != null ? [[p.lat, p.lng] as [number, number]] : []);
+    if (points.length === 1) map.setView(points[0], 13);
+    if (points.length > 1) map.fitBounds(L.latLngBounds(points).pad(0.15), { maxZoom: 13 });
+  }, [map, properties]);
+  return null;
+}
+
+export function PropertyMap({ properties }: { properties: PropertyCard[] }) {
+  const located = properties.filter((p) => p.lat != null && p.lng != null);
+  const center: [number, number] = located.length ? [located[0].lat!, located[0].lng!] : INDIA_CENTER;
+  return (
+    <div className="relative z-0 h-[420px] overflow-hidden rounded-2xl border border-line bg-white sm:h-[520px]" data-testid="property-results-map">
+      <MapContainer center={center} zoom={located.length ? 11 : 5} scrollWheelZoom className="h-full w-full">
+        <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+        <FitProperties properties={located} />
+        {located.map((p) => (
+          <Marker key={p.id} position={[p.lat!, p.lng!]} icon={PIN}>
+            <Popup>
+              <div className="min-w-36">
+                <p className="font-semibold">{p.name}</p>
+                <p className="text-xs">{p.city} · ₹{p.price_from.toLocaleString("en-IN")}/month</p>
+                <Link to={`/property/${p.id}`} className="mt-1 inline-block text-xs font-semibold text-violet-brand">View details</Link>
+              </div>
+            </Popup>
+          </Marker>
+        ))}
+      </MapContainer>
+      {located.length === 0 && <div className="absolute inset-x-4 bottom-4 rounded-xl bg-white/95 p-3 text-center text-sm text-ink-2 shadow">Map locations are not available for these listings yet.</div>}
     </div>
   );
 }

@@ -35,13 +35,13 @@ export function RevenueChart({ data }: { data: { month: string; revenue: number 
 export function OccupancyDonut({ occupied, total }: { occupied: number; total: number }) {
   const pct = total ? Math.round((occupied / total) * 100) : 0;
   return (
-    <div className="flex items-center gap-4">
-      <div className="relative h-36 w-36">
+    <div className="flex min-w-0 flex-wrap items-center gap-4">
+      <div className="relative h-36 w-36 shrink-0">
         <ResponsiveContainer><PieChart><Pie data={[{ v: occupied }, { v: Math.max(0, total - occupied) }]} dataKey="v" innerRadius={45} outerRadius={64} startAngle={90} endAngle={-270} stroke="none">
           <Cell fill="#7C3AED" /><Cell fill="#EDE9FE" /></Pie></PieChart></ResponsiveContainer>
         <span className="absolute inset-0 flex items-center justify-center text-xl font-extrabold text-ink" data-testid="occupancy-donut-pct">{pct}%</span>
       </div>
-      <div className="space-y-2 text-sm"><p className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-violet-brand" />Occupied <b className="ml-2">{occupied}</b></p><p className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-lav-2" />Vacant <b className="ml-4">{total - occupied}</b></p></div>
+      <div className="min-w-0 space-y-2 text-sm"><p className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-violet-brand" />Occupied <b className="ml-2">{occupied}</b></p><p className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-lav-2" />Vacant <b className="ml-4">{total - occupied}</b></p></div>
     </div>
   );
 }

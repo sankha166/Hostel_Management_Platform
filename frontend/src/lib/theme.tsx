@@ -1,14 +1,18 @@
 /**
- * Theme context — admin can switch between Violet (default) and Blue themes.
- * The choice is persisted in localStorage and applied as CSS custom properties
- * on <html> so every component that uses var(--color-brand-*) reflects it.
+ * Saved Violet/Blue themes applied as CSS custom properties on <html>.
  */
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 export type AppTheme = "violet" | "blue";
 
-type ThemeCtx = { theme: AppTheme; setTheme: (t: AppTheme) => void };
-const Ctx = createContext<ThemeCtx>({ theme: "violet", setTheme: () => {} });
+type ThemeCtx = {
+  theme: AppTheme;
+  setTheme: (t: AppTheme) => void;
+};
+const Ctx = createContext<ThemeCtx>({
+  theme: "violet",
+  setTheme: () => {},
+});
 
 // ─── CSS tokens for each theme ───────────────────────────────────────────────
 const TOKENS: Record<AppTheme, Record<string, string>> = {
@@ -16,7 +20,7 @@ const TOKENS: Record<AppTheme, Record<string, string>> = {
     "--color-brand":        "#7C3AED",
     "--color-brand-deep":   "#6D28D9",
     "--color-brand-night":  "#4C1D95",
-    "--color-brand-bg":     "#F4F0FA",
+    "--color-brand-bg":     "#F8F5F2",
     "--color-brand-bg2":    "#EDE9FE",
     "--color-brand-bg3":    "#F5F3FF",
     "--color-brand-line":   "#E9E3F5",
@@ -38,7 +42,7 @@ const TOKENS: Record<AppTheme, Record<string, string>> = {
     "--color-brand":        "#1765E8",
     "--color-brand-deep":   "#1252C0",
     "--color-brand-night":  "#102B55",
-    "--color-brand-bg":     "#F0F4FF",
+    "--color-brand-bg":     "#F8F5F2",
     "--color-brand-bg2":    "#DBEAFE",
     "--color-brand-bg3":    "#EFF6FF",
     "--color-brand-line":   "#BFDBFE",
@@ -57,10 +61,10 @@ const TOKENS: Record<AppTheme, Record<string, string>> = {
 
 function applyTheme(t: AppTheme) {
   const root = document.documentElement;
-  for (const [k, v] of Object.entries(TOKENS[t])) {
-    root.style.setProperty(k, v);
+  for (const [key, value] of Object.entries(TOKENS[t])) {
+    root.style.setProperty(key, value);
   }
-  root.setAttribute("data-theme", t);
+  document.documentElement.setAttribute("data-theme", t);
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {

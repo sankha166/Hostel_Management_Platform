@@ -1,6 +1,7 @@
 """Properties: public marketplace listing/detail + owner CRUD."""
 
 import re
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -27,7 +28,7 @@ def card_view(p: dict) -> dict:
         "images": p.get("images", []),
         "rating": p.get("rating", 4.5),
         "reviews_count": p.get("reviews_count", 0),
-        "price_from": p.get("base_price", 0) or 0,
+        "price_from": p.get("price_from", p.get("base_price", 0)) or 0,
         "owner_name": p.get("owner_name", ""),
         "meals_available": p.get("meals_available", True),
         "gender_policy": p.get("gender_policy", "any"),
@@ -36,6 +37,10 @@ def card_view(p: dict) -> dict:
         "state": p.get("state", ""),
         "district": p.get("district", ""),
         "pincode": p.get("pincode", ""),
+        "lat": p.get("lat"),
+        "lng": p.get("lng"),
+        "occupancy_types": p.get("occupancy_types", []),
+        "beds_available": p.get("beds_available", 0),
     }
 
 
@@ -47,21 +52,111 @@ def full_view(p: dict) -> dict:
 
 
 async def attach_price_from(props: list[dict]) -> list[dict]:
-    """price_from = cheapest active room rent, else the owner-set base price."""
+    """Attach live room prices, occupancy types, amenity tags and available beds."""
     if not props:
         return props
     ids = [p["id"] for p in props]
     rooms = await db.rooms.find(
-        {"property_id": {"$in": ids}, "status": "active"}, {"_id": 0, "property_id": 1, "rent_amount": 1}
+        {"property_id": {"$in": ids}, "status": "active"},
+        {"_id": 0, "property_id": 1, "rent_amount": 1, "room_type": 1, "beds_total": 1, "beds_occupied": 1, "amenities": 1},
     ).to_list(2000)
     min_rent: dict[str, float] = {}
+    room_types: dict[str, set[str]] = {}
+    available_beds: dict[str, int] = {}
+    room_amenities: dict[str, set[str]] = {}
     for r in rooms:
         pid = r["property_id"]
         min_rent[pid] = min(min_rent.get(pid, float("inf")), float(r.get("rent_amount") or 0))
+        if r.get("room_type"):
+            room_types.setdefault(pid, set()).add(r["room_type"])
+        available_beds[pid] = available_beds.get(pid, 0) + max(0, int(r.get("beds_total", 0)) - int(r.get("beds_occupied", 0)))
+        room_amenities.setdefault(pid, set()).update(a for a in r.get("amenities", []) if a)
     for p in props:
         cheapest = min_rent.get(p["id"])
         p["price_from"] = round(cheapest, 2) if cheapest else (p.get("base_price") or 0)
+        p["occupancy_types"] = sorted(room_types.get(p["id"], set()))
+        p["beds_available"] = available_beds.get(p["id"], 0)
+        p["amenities"] = sorted(set(p.get("amenities", [])) | room_amenities.get(p["id"], set()), key=str.casefold)
     return props
+
+
+@router.get("/properties/facets")
+async def property_search_facets():
+    """Return filter options derived from active listings and their live rooms."""
+    props = await db.properties.find({"status": "active"}, {"_id": 0}).to_list(5000)
+    props = await attach_price_from(props)
+    cities = {p.get("city", "").strip() for p in props if p.get("city", "").strip()}
+    return {
+        "cities": sorted(cities, key=str.casefold),
+        "amenities": sorted({a for p in props for a in p.get("amenities", [])}, key=str.casefold),
+        "occupancy_types": sorted({t for p in props for t in p.get("occupancy_types", [])}),
+    }
+
+
+@router.get("/properties/search")
+async def search_properties(
+    city: str | None = None,
+    area: str | None = None,
+    pincode: str | None = None,
+    search: str | None = None,
+    min_price: float | None = Query(default=None, ge=0),
+    max_price: float | None = Query(default=None, ge=0),
+    property_type: Literal["hostel", "pg", "coliving", "apartment"] | None = None,
+    amenities: list[str] = Query(default=[]),
+    gender_policy: Literal["male", "female"] | None = None,
+    occupancy_type: Literal["single", "double", "triple", "custom"] | None = None,
+    meals_available: bool | None = None,
+    min_rating: float | None = Query(default=None, ge=0, le=5),
+    sort: Literal["recommended", "price-low", "price-high", "rating"] = "recommended",
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=24, ge=1, le=100),
+):
+    """Search active listings using real property and room inventory data."""
+    if min_price is not None and max_price is not None and min_price > max_price:
+        raise HTTPException(status_code=422, detail="Minimum price cannot exceed maximum price")
+    clauses: list[dict] = [{"status": "active"}]
+    if city and city.strip():
+        clauses.append({"city": {"$regex": re.escape(city.strip()), "$options": "i"}})
+    if area and area.strip():
+        rx = {"$regex": re.escape(area.strip()), "$options": "i"}
+        clauses.append({"$or": [{"address": rx}, {"landmark": rx}, {"district": rx}]})
+    if pincode and pincode.strip():
+        clauses.append({"pincode": {"$regex": f"^{re.escape(pincode.strip())}"}})
+    if search and search.strip():
+        rx = {"$regex": re.escape(search.strip()), "$options": "i"}
+        clauses.append({"$or": [{"name": rx}, {"city": rx}, {"address": rx}, {"landmark": rx}, {"description": rx}]})
+    if property_type:
+        clauses.append({"type": property_type})
+    if gender_policy in {"male", "female"}:
+        clauses.append({"gender_policy": {"$in": [gender_policy, "any"]}})
+    if meals_available is not None:
+        clauses.append({"meals_available": meals_available})
+    if min_rating is not None:
+        clauses.append({"rating": {"$gte": min_rating}})
+
+    query = clauses[0] if len(clauses) == 1 else {"$and": clauses}
+    props = await db.properties.find(query, {"_id": 0}).to_list(5000)
+    props = await attach_price_from(props)
+    required_amenities = {a.casefold() for a in amenities if a.strip()}
+    props = [
+        p for p in props
+        if (min_price is None or p["price_from"] >= min_price)
+        and (max_price is None or p["price_from"] <= max_price)
+        and required_amenities.issubset({a.casefold() for a in p["amenities"]})
+        and (not occupancy_type or occupancy_type in p["occupancy_types"])
+    ]
+
+    if sort == "price-low":
+        props.sort(key=lambda p: (p["price_from"], -p.get("rating", 0), p.get("name", "").casefold()))
+    elif sort == "price-high":
+        props.sort(key=lambda p: (-p["price_from"], -p.get("rating", 0), p.get("name", "").casefold()))
+    elif sort == "rating":
+        props.sort(key=lambda p: (-p.get("rating", 0), -p.get("reviews_count", 0), p.get("name", "").casefold()))
+    else:
+        props.sort(key=lambda p: (-p.get("rating", 0), -p.get("reviews_count", 0), p.get("name", "").casefold()))
+    total = len(props)
+    items = props[offset:offset + limit]
+    return {"items": [card_view(p) for p in items], "total": total}
 
 
 @router.get("/properties")

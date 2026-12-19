@@ -13,7 +13,7 @@
     --color-violet-brand: var(--color-brand, #7C3AED);
     --color-violet-deep:  var(--color-brand-deep, #6D28D9);
     --color-violet-night: var(--color-brand-night, #4C1D95);
-    --color-lav:          var(--color-brand-bg, #F4F0FA);
+    --color-lav:          var(--color-brand-bg, #F8F5F2);
     --color-lav-2:        var(--color-brand-bg2, #EDE9FE);
     --color-lav-3:        var(--color-brand-bg3, #F5F3FF);
     --color-line:         var(--color-brand-line, #E9E3F5);
@@ -72,7 +72,7 @@
 }
 
 :root {
-    --background: #F4F0FA;
+    --background: #F8F5F2;
     --foreground: #1E1235;
     --card: #FFFFFF;
     --card-foreground: #1E1235;
@@ -95,7 +95,7 @@
     --chart-3: #C4B5FD;
     --chart-4: #DDD6FE;
     --chart-5: #4C1D95;
-    --radius: 0.75rem;
+    --radius: 0.25rem;
     --sidebar: #FFFFFF;
     --sidebar-foreground: #1E1235;
     --sidebar-primary: #7C3AED;
@@ -133,7 +133,7 @@
     --sidebar: #1C1233;
     --sidebar-foreground: #F3EFFB;
     --sidebar-primary: #8B5CF6;
-    --sidebar-primary-foreground: #ffffff;
+    --sidebar-primary-foreground: #30599b;
     --sidebar-accent: #2D1B4D;
     --sidebar-accent-foreground: #DDD6FE;
     --sidebar-border: #2D1B4D;
@@ -154,7 +154,7 @@
 
 @layer components {
   .card-soft {
-    @apply bg-card rounded-2xl border border-border shadow-[0_4px_20px_-2px_rgba(124,58,237,0.06),0_2px_6px_-1px_rgba(0,0,0,0.04)];
+    @apply bg-card rounded-xl border border-border shadow-[0_4px_20px_-2px_rgba(124,58,237,0.06),0_2px_6px_-1px_rgba(0,0,0,0.04)];
   }
   .card-hover {
     @apply transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_30px_-4px_rgba(124,58,237,0.14)];
@@ -172,7 +172,7 @@
     background: linear-gradient(135deg, #2e7cdc 0%, #166dd7 50%, #02419a 100%);
   }
   .text-grad {
-    background: linear-gradient(90deg, #d3a768 0%, #e8880a 60%);
+    background: linear-gradient(90deg, #c19e6d 0%, #cd8a33 60%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
@@ -183,4 +183,8 @@
   .eyebrow {
     @apply inline-flex items-center rounded-lg bg-lav-2 px-3 py-1 text-xs font-semibold text-violet-deep;
   }
+}
+
+.app-page-background {
+  background-color: #F8F5F2 !important;
 }
