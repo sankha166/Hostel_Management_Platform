@@ -165,7 +165,7 @@ async def submit_kyc(member: dict = Depends(owner_member)):
     errs = validate_kyc(cur)
     if errs:
         raise HTTPException(status_code=422, detail="Please complete: " + "; ".join(errs))
-    upd = {"status": "pending", "submitted_at": now_iso(), "rejection_reason": "",
+    upd = {"status": "pending", "submitted_at": now_iso(), "reviewed_at": None, "rejection_reason": "",
            "identity.pan_number": cur["identity"]["pan_number"].strip().upper(),
            "business.gstin": cur["business"]["gstin"].strip().upper()}
     await db.owner_kyc.update_one({"owner_id": member["user_id"]}, {"$set": upd})
