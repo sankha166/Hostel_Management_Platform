@@ -2,6 +2,8 @@
 scoring + light intelligence signals), explainable reasoning on every result."""
 
 import math
+from lib.verification import public_filter
+from lib.inventory import remaining
 
 from fastapi import APIRouter, Depends, Query
 
@@ -19,9 +21,10 @@ async def _score_rooms(prefs: SmartPrefs, property_filter: dict | None = None, l
     rooms = await db.rooms.find(room_q, {"_id": 0}).to_list(2000)
     if not rooms:
         return []
+    await remaining(rooms)
     prop_ids = list({r["property_id"] for r in rooms})
     props = {p["id"]: p for p in await db.properties.find(
-        {"id": {"$in": prop_ids}, "status": "active"}, {"_id": 0}).to_list(500)}
+        {"id": {"$in": prop_ids}, **public_filter()}, {"_id": 0}).to_list(500)}
 
     # intelligence signals per property (Phase-2 heuristics over available data)
     complaints: dict[str, int] = {}
@@ -33,7 +36,7 @@ async def _score_rooms(prefs: SmartPrefs, property_filter: dict | None = None, l
         p = props.get(r["property_id"])
         if not p:
             continue
-        beds_left = max(0, int(r.get("beds_total", 0)) - int(r.get("beds_occupied", 0)))
+        beds_left = r["beds_left"]
         if beds_left <= 0:
             continue  # hard constraint: only available beds
         if prefs.city and p.get("city", "").lower() != prefs.city.lower():

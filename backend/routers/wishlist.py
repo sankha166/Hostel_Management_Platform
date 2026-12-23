@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 
 from lib.authz import current_member, not_found
 from lib.db import db
+from lib.verification import public_filter
 from lib.util import now_iso
 from models.nexus import WishItem, new_id
 from routers.properties import card_view
@@ -17,7 +18,7 @@ async def my_wishlist(member: dict = Depends(current_member)):
     items = await db.wishlist.find(q, {"_id": 0}).sort("created_at", -1).to_list(100)
     out = []
     for it in items:
-        p = await db.properties.find_one({"id": it["property_id"], "status": "active"}, {"_id": 0})
+        p = await db.properties.find_one({"id": it["property_id"], **public_filter()}, {"_id": 0})
         if p:
             out.append(card_view(p))
     return out

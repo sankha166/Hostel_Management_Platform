@@ -148,7 +148,7 @@ export function MyStay() {
             <div className="card-soft p-5" data-testid="agreement-card">
               <div className="flex flex-wrap items-center gap-4">
                 <span className="flex h-14 w-12 items-center justify-center rounded-lg bg-[#FEE2E2] text-xs font-extrabold text-[#B91C1C]">PDF</span>
-                <div className="flex-1"><p className="font-bold text-ink">Room Agreement</p><p className="text-xs text-ink-2">Signed on {fmtDate(s.agreement_signed)}</p></div>
+                <div className="flex-1"><p className="font-bold text-ink">Room Agreement</p><p className="text-xs text-ink-2">{s.agreement_signed ? "Recorded on "+fmtDate(s.agreement_signed) : "Allotment record · unsigned"}</p></div>
                 <Pill tone="green">Active</Pill>
               </div>
               <div className="mt-4 flex gap-2">

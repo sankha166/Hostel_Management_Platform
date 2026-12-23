@@ -2,6 +2,7 @@
 
 import asyncio
 import random
+from lib.verification import enqueue, guard_manual, automatic
 import re
 import uuid
 
@@ -9,7 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 
 from lib.authz import current_member, not_found, owner_member, require_role
-from lib.db import db
+from lib.db import db, atomic
 from lib.notify import decision_email, notify, notify_admins
 from lib.storage import APP_NAME, get_object, put_object
 from lib.util import now_iso
@@ -48,9 +49,12 @@ async def upload_file(file: UploadFile = File(...), purpose: str = Form(...), me
     ext = allowed.get(file.content_type or "")
     if not ext:
         raise HTTPException(status_code=415, detail="Use JPG, PNG, WEBP" + (" or PDF" if "application/pdf" in allowed else ""))
-    data = await file.read()
+    data = await file.read(MAX_BYTES + 1)
     if not data or len(data) > MAX_BYTES:
         raise HTTPException(status_code=413, detail="File must be under 8 MB")
+    if not {"jpg":data.startswith(bytes.fromhex("ffd8ff")), "png":data.startswith(bytes.fromhex("89504e470d0a1a0a")),
+            "pdf":data.startswith(b"%PDF-"), "webp":data.startswith(b"RIFF") and data[8:12]==b"WEBP"}[ext]:
+        raise HTTPException(415,"File contents do not match the selected type")
     fid = str(uuid.uuid4())
     path = f"{APP_NAME}/{purpose}/{member['user_id']}/{fid}.{ext}"
     try:
@@ -117,6 +121,7 @@ async def my_kyc(member: dict = Depends(owner_member)):
 
 
 @router.put("/owner/kyc", response_model=Kyc)
+@atomic
 async def save_kyc(body: KycIn, member: dict = Depends(owner_member)):
     cur = await _get_kyc(member["user_id"])
     if cur and cur["status"] in ("pending", "verified"):
@@ -153,12 +158,15 @@ def validate_kyc(k: dict) -> list[str]:
 
 
 @router.post("/owner/kyc/submit", response_model=Kyc)
-async def submit_kyc(member: dict = Depends(owner_member)):
+@atomic
+async def submit_kyc(consent: bool = False, member: dict = Depends(owner_member)):
     cur = await _get_kyc(member["user_id"])
     if not cur:
         raise HTTPException(status_code=422, detail="Save your profile details first")
     if cur["status"] in ("pending", "verified"):
         raise HTTPException(status_code=409, detail="Already " + cur["status"])
+    if automatic() and not consent:
+        raise HTTPException(422,"Authorize remote verification to continue")
     errs = validate_kyc(cur)
     if errs:
         raise HTTPException(status_code=422, detail="Please complete: " + "; ".join(errs))
@@ -168,9 +176,11 @@ async def submit_kyc(member: dict = Depends(owner_member)):
     await db.owner_kyc.update_one({"owner_id": member["user_id"]}, {"$set": upd})
     await db.users.update_one({"user_id": member["user_id"]}, {"$set": {"kyc_status": "pending",
                               "full_name": cur["personal"]["full_name"].strip() or member.get("full_name", "")}})
+    await enqueue("owner",member["user_id"],member["user_id"])
     await notify(member["user_id"], "Profile submitted for verification",
-                 "Our team is reviewing your documents. This usually takes under 24 hours.", "/owner/profile", "info")
-    await notify_admins("New owner verification", f"{cur['personal']['full_name']} submitted KYC documents.", "/admin?tab=verifications")
+                 "Track your verification under Reservations.", "/owner/profile", "info")
+    if not automatic():
+        await notify_admins("New owner verification", f"{cur['personal']['full_name']} submitted KYC documents.", "/admin?tab=verifications")
     return Kyc(**{**cur, **{k: v for k, v in upd.items() if "." not in k}})
 
 
@@ -183,6 +193,7 @@ async def kyc_queue(status: str = "pending", admin: dict = Depends(require_role(
 
 
 async def _decide_kyc(owner_id: str, approve: bool, reason: str) -> Kyc:
+    guard_manual()
     cur = await _get_kyc(owner_id)
     if not cur:
         raise not_found()
@@ -211,10 +222,12 @@ async def _decide_kyc(owner_id: str, approve: bool, reason: str) -> Kyc:
 
 
 @router.post("/admin/kyc/{owner_id}/verify", response_model=Kyc)
+@atomic
 async def verify_kyc(owner_id: str, admin: dict = Depends(require_role("admin"))):
     return await _decide_kyc(owner_id, True, "")
 
 
 @router.post("/admin/kyc/{owner_id}/reject", response_model=Kyc)
+@atomic
 async def reject_kyc(owner_id: str, body: ReviewIn, admin: dict = Depends(require_role("admin"))):
     return await _decide_kyc(owner_id, False, body.reason)

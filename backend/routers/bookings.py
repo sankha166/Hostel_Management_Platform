@@ -4,7 +4,9 @@ Approval creates the stay (allocation), bumps room occupancy, and opens a chat."
 from fastapi import APIRouter, Depends, HTTPException
 
 from lib.authz import current_member, not_found, owner_member
-from lib.db import db
+from lib.db import db, atomic
+from lib.inventory import remaining, unlocked
+from lib.verification import public_filter
 from lib.util import now_iso, today_iso
 from models.nexus import Booking, BookingIn
 
@@ -12,16 +14,20 @@ router = APIRouter()
 
 
 @router.post("/bookings", response_model=Booking)
+@atomic
 async def create_booking(body: BookingIn, member: dict = Depends(current_member)):
     if member["role"] != "student":
         raise HTTPException(status_code=403, detail="Students only — sign in with a student account")
-    p = await db.properties.find_one({"id": body.property_id, "status": "active"}, {"_id": 0})
+    p = await db.properties.find_one({"id": body.property_id, **public_filter()}, {"_id": 0})
     if not p:
         raise not_found()
     room = None
     if body.room_id:
         room = await db.rooms.find_one({"id": body.room_id, "property_id": body.property_id}, {"_id": 0})
-        if room and room.get("beds_occupied", 0) >= room.get("beds_total", 0):
+        if not room or room["status"]!="active":
+            raise not_found()
+        await remaining([room])
+        if not room["beds_left"]:
             raise HTTPException(status_code=409, detail="That room just filled up — pick another")
     existing = await db.bookings.find_one(
         {"student_id": member["user_id"], "property_id": body.property_id, "status": "new"})
@@ -95,24 +101,36 @@ async def owner_bookings(member: dict = Depends(owner_member)):
 
 
 @router.post("/owner/bookings/{booking_id}/approve")
+@atomic
 async def approve_booking(booking_id: str, member: dict = Depends(owner_member)):
     b = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
     if not b or (member["role"] != "admin" and b["owner_id"] != member["user_id"]):
         raise not_found()
     if b["status"] != "new":
         raise HTTPException(status_code=409, detail="Request already decided")
+    await unlocked(student_id=b["student_id"])
+    if await db.stays.find_one({"student_id":b["student_id"],"status":{"$in":["active","notice_given"]}}):
+        raise HTTPException(409,"Student already has a stay")
     room = None
     if b.get("room_id"):
-        room = await db.rooms.find_one({"id": b["room_id"]}, {"_id": 0})
+        room = await db.rooms.find_one({"id": b["room_id"],"property_id":b["property_id"],"status":"active"}, {"_id": 0})
+        if not room:
+            raise not_found()
+        await remaining([room])
+        if not room["beds_left"]:
+            raise HTTPException(409,"Room is full")
     if room is None:
         # pick the first room with a free bed, matching preference if possible
         rooms = await db.rooms.find({"property_id": b["property_id"], "status": "active"}, {"_id": 0}).to_list(500)
-        pref = [r for r in rooms if r.get("room_type") == b.get("room_type_pref") and r.get("beds_occupied", 0) < r.get("beds_total", 0)]
-        free = [r for r in rooms if r.get("beds_occupied", 0) < r.get("beds_total", 0)]
+        await remaining(rooms)
+        pref = [r for r in rooms if r.get("room_type") == b.get("room_type_pref") and r["beds_left"]>0]
+        free = [r for r in rooms if r["beds_left"]>0]
         room = (pref or free or [None])[0]
     if room is None:
         raise HTTPException(status_code=409, detail="No beds available in this property")
-    p = await db.properties.find_one({"id": b["property_id"]}, {"_id": 0})
+    p = await db.properties.find_one({"id": b["property_id"],**public_filter()}, {"_id": 0})
+    if not p:
+        raise not_found()
     from models.nexus import Stay
     stay = Stay(
         student_id=b["student_id"], student_name=b.get("student_name", ""),
@@ -120,7 +138,7 @@ async def approve_booking(booking_id: str, member: dict = Depends(owner_member))
         room_id=room["id"], room_number=room["room_number"], room_type=room["room_type"],
         floor=room.get("floor", 1), rent_amount=room.get("rent_amount", 0),
         deposit_amount=room.get("rent_amount", 0), check_in=b.get("move_in_date") or today_iso(),
-        agreement_signed=today_iso(), created_at=now_iso(),
+        agreement_signed=None, created_at=now_iso(),
     )
     await db.stays.insert_one(stay.model_dump())
     await db.rooms.update_one({"id": room["id"]}, {"$inc": {"beds_occupied": 1}})
@@ -168,6 +186,7 @@ async def _create_first_rent(stay: "Stay") -> None:
 
 
 @router.post("/owner/bookings/{booking_id}/reject")
+@atomic
 async def reject_booking(booking_id: str, member: dict = Depends(owner_member)):
     b = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
     if not b or (member["role"] != "admin" and b["owner_id"] != member["user_id"]):

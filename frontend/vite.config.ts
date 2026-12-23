@@ -11,7 +11,7 @@ import tailwindcss from "@tailwindcss/vite";
 async function loadEmergentOverlay() {
   if (process.env.DISABLE_EMERGENT_OVERLAY === "true") return null;
   try {
-    const mod = await import("@emergentbase/overlay/vite");
+    const mod = await import(String("@emergentbase/overlay/vite"));
     return mod.emergentOverlay();
   } catch (e) {
     console.warn(
@@ -26,7 +26,7 @@ async function loadEmergentOverlay() {
 async function loadVisualEdits() {
   if (process.env.DISABLE_VISUAL_EDITS === "true") return null;
   try {
-    const mod = await import("@emergentbase/visual-edits/vite");
+    const mod = await import(String("@emergentbase/visual-edits/vite"));
     return mod.visualEdits();
   } catch {
     return null;

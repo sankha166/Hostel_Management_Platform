@@ -155,7 +155,7 @@ async def student_dashboard(member: dict = Depends(current_member)):
     if not stay:
         return {"stay": None, "next_due": None, "pending_bills": [], "recent_payments": [],
                 "wallet_balance": 0.0, "unread_messages": 0}
-    p = await db.properties.find_one({"id": stay.get("property_id")}, {"_id": 0})
+    p = await db.properties.find_one({"id": stay.get("property_id")}, {"_id": 0, "docs":0, "case_id":0, "review_note":0})
     owner = await db.users.find_one({"user_id": stay.get("owner_id")}, {"_id": 0})
 
     await db.payments.update_many(

@@ -70,7 +70,7 @@ def agreement_pdf(stay: dict, prop: dict, owner_name: str) -> bytes:
         ("Expected Check-out", stay.get("expected_check_out", "-") or "As per notice period"),
         ("Monthly Rent", _money(stay.get("rent_amount", 0))),
         ("Security Deposit", _money(stay.get("deposit_amount", 0))),
-        ("Agreement Status", stay.get("status", "active").replace("_", " ").title()),
+        ("Document", "Allotment record - no electronic signature"),
         ("Owner", owner_name),
     ]
     for label, value in lines:
@@ -78,19 +78,21 @@ def agreement_pdf(stay: dict, prop: dict, owner_name: str) -> bytes:
     y -= 6 * mm
     c.setFillColor(NAVY)
     c.setFont("Helvetica", 9)
-    terms = [
-        "1. The resident agrees to pay monthly rent by the 25th of every month.",
-        "2. A notice period of 30 days applies before check-out unless waived by the owner.",
-        "3. House rules, timings and visitor policy of the property apply at all times.",
-        "4. The security deposit is refundable after adjusting dues and damages, if any.",
-        "5. This digitally generated agreement is valid as per the platform's records.",
-    ]
-    c.drawString(18 * mm, y, "Key Terms")
-    y -= 6 * mm
-    c.setFillColor(MUTED)
+    from textwrap import wrap
+    snapshot=stay.get("accepted_terms",{})
+    terms=["This is a record of allocation, not a signed lease."]
+    if snapshot:
+        terms.extend(["Offer revision: "+snapshot["version"], "Student accepted: "+stay["accepted_at"],
+                      "Operator accepted: "+snapshot["accepted_at"],"One-time setup: "+_money(snapshot["setup"])])
+        for paragraph in snapshot["terms"].splitlines():
+            terms.extend(wrap(paragraph,90))
     for t in terms:
-        c.drawString(18 * mm, y, t)
-        y -= 5.5 * mm
+        if y < 25*mm:
+            c.showPage()
+            y=A4[1]-25*mm
+            c.setFont("Helvetica",9)
+        c.drawString(18*mm,y,t)
+        y-=5.5*mm
     _footer(c)
     c.showPage()
     c.save()

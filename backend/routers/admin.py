@@ -5,7 +5,8 @@ from pydantic import BaseModel
 
 from lib.authz import (IN_ENV, ROLES, RANK, current_member, effective_role,
                        require_role)
-from lib.db import db
+from lib.verification import guard_manual, eligible
+from lib.db import db, atomic
 from lib.notify import decision_email, notify
 from lib.util import now_iso
 from models.nexus import ReviewIn
@@ -120,10 +121,13 @@ class PropertyStatusIn(BaseModel):
 
 
 @router.patch("/admin/properties/{property_id}/status")
+@atomic
 async def set_property_status(property_id: str, body: PropertyStatusIn,
                               admin: dict = Depends(require_role("admin"))):
     if body.status not in ("active", "suspended"):
         raise HTTPException(status_code=422, detail="status must be active|suspended")
+    if body.status=="active" and not eligible({**(await db.properties.find_one({"id":property_id}) or {}),"status":"active"}):
+        raise HTTPException(409,"Verification expired")
     res = await db.properties.update_one({"id": property_id, "status": {"$in": ["active", "suspended"]}},
                                          {"$set": {"status": body.status}})
     if not res.matched_count:
@@ -172,10 +176,14 @@ async def _decide_property(property_id: str, approve: bool, reason: str) -> dict
 
 
 @router.post("/admin/properties/{property_id}/approve")
+@atomic
 async def approve_property(property_id: str, admin: dict = Depends(require_role("admin"))):
+    guard_manual()
     return await _decide_property(property_id, True, "")
 
 
 @router.post("/admin/properties/{property_id}/reject")
+@atomic
 async def reject_property(property_id: str, body: ReviewIn, admin: dict = Depends(require_role("admin"))):
+    guard_manual()
     return await _decide_property(property_id, False, body.reason)

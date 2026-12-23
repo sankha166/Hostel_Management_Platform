@@ -48,9 +48,9 @@ function Trend({ v, suffix = "vs last month" }: { v: number; suffix?: string }) 
 export function KycBanner({ status, reason }: { status: string; reason?: string }) {
   if (status === "verified") return null;
   const cfg = {
-    none: { tone: "border-line bg-lav-3", icon: <ShieldCheck className="h-5 w-5 text-violet-brand" />, t: "Complete your host profile to start listing", d: "Add your personal details, address, photograph, identity document and PAN card. Our team verifies it before you can add properties." },
+    none: { tone: "border-line bg-lav-3", icon: <ShieldCheck className="h-5 w-5 text-violet-brand" />, t: "Complete your host profile to start listing", d: "Add your personal details, address, photograph, identity document and PAN card. Verification must finish before you can add properties." },
     draft: { tone: "border-line bg-lav-3", icon: <ShieldCheck className="h-5 w-5 text-violet-brand" />, t: "Your host profile isn't submitted yet", d: "Finish the remaining details and documents, then submit for verification." },
-    pending: { tone: "border-[#FCD34D] bg-[#FFFBEB]", icon: <Clock className="h-5 w-5 text-[#B45309]" />, t: "Profile verification pending", d: "Our team is reviewing your documents (usually within 24 hours). You'll be notified by email and here." },
+    pending: { tone: "border-[#FCD34D] bg-[#FFFBEB]", icon: <Clock className="h-5 w-5 text-[#B45309]" />, t: "Profile verification pending", d: "Track your document checks under Reservations & pricing." },
     rejected: { tone: "border-[#FCA5A5] bg-[#FEF2F2]", icon: <XCircle className="h-5 w-5 text-[#B91C1C]" />, t: "Verification needs changes", d: reason || "Please update your details and submit again." },
   }[status as "none" | "draft" | "pending" | "rejected"] ?? null;
   if (!cfg) return null;
@@ -270,6 +270,7 @@ export function OwnerProfilePage() {
   const { data: me } = useMe();
   const kycQ = useQuery({ queryKey: ["owner-kyc"], queryFn: () => apiGet<Kyc>("/owner/kyc") });
   const props = useQuery({ queryKey: ["owner-props"], queryFn: () => apiGet<OwnerProperty[]>("/owner/properties") });
+  const [consent,setConsent]=useState(false);
   const [k, setK] = useState<KycIn>(EMPTY_KYC);
   const [tab, setTab] = useState("business");
   useEffect(() => { if (kycQ.data) { const { personal, address, business, identity, docs } = kycQ.data; setK({ personal, address, business, identity, docs }); } }, [kycQ.data]);
@@ -280,7 +281,7 @@ export function OwnerProfilePage() {
   const refresh = () => inv("owner-kyc", "me", "notifications");
   const save = useMutation({ mutationFn: () => apiPut<Kyc>("/owner/kyc", k), onSuccess: () => { toast.success("Profile saved"); refresh(); }, onError: (e) => toast.error(errMsg(e)) });
   const submit = useMutation({
-    mutationFn: async () => { await apiPut<Kyc>("/owner/kyc", k); return apiPost<Kyc>("/owner/kyc/submit"); },
+    mutationFn: async () => { await apiPut<Kyc>("/owner/kyc", k); return apiPost<Kyc>("/owner/kyc/submit?consent=true"); },
     onSuccess: () => { toast.success("Submitted for verification — we'll notify you once reviewed"); refresh(); },
     onError: (e) => { toast.error(errMsg(e)); refresh(); },
   });
@@ -305,9 +306,10 @@ export function OwnerProfilePage() {
         <div><h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">Owner Profile & Business Verification</h1><p className="mt-1 text-sm text-ink-2">Manage your personal identity, business details, documents and verified properties.</p></div>
         {!locked && <div className="flex gap-2">
           <button onClick={() => save.mutate()} disabled={save.isPending} className="rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:border-violet-brand" data-testid="kyc-save-button">{save.isPending ? "Saving…" : "Save Changes"}</button>
-          <button onClick={() => { if (missing.length) { toast.error(`Please complete: ${missing.join(", ")}`); return; } submit.mutate(); }} disabled={submit.isPending} className="btn-pill" data-testid="kyc-submit-button"><ShieldCheck className="h-4 w-4" />{submit.isPending ? "Submitting…" : "Submit for Verification"}</button>
+          <button onClick={() => { if (missing.length) { toast.error(`Please complete: ${missing.join(", ")}`); return; } if(!consent){toast.error("Authorize document verification first"); return;} submit.mutate(); }} disabled={submit.isPending} className="btn-pill" data-testid="kyc-submit-button"><ShieldCheck className="h-4 w-4" />{submit.isPending ? "Submitting…" : "Submit for Verification"}</button>
         </div>}
       </div>
+      {!locked && <label className="my-4 flex gap-2 rounded-xl bg-lav-3 p-4 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>I authorize the platform and its verification provider to check my identity and business evidence for host registration.</label>}
       <KycBanner status={status} reason={kycQ.data?.rejection_reason} />
 
       <div className="grid gap-5 lg:grid-cols-[340px_1fr]">
@@ -408,7 +410,7 @@ export function OwnerProfilePage() {
           </Tabs>
           {!locked && <div className="mt-6 flex justify-end gap-2 border-t border-line pt-4">
             <button onClick={() => save.mutate()} disabled={save.isPending} className="rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:border-violet-brand" data-testid="kyc-save-bottom-button">Save Changes</button>
-            <button onClick={() => { if (missing.length) { toast.error(`Please complete: ${missing.join(", ")}`); return; } submit.mutate(); }} disabled={submit.isPending} className="btn-pill" data-testid="kyc-submit-bottom-button">Submit for Verification</button>
+            <button onClick={() => { if (missing.length) { toast.error(`Please complete: ${missing.join(", ")}`); return; } if(!consent){toast.error("Authorize document verification first"); return;} submit.mutate(); }} disabled={submit.isPending} className="btn-pill" data-testid="kyc-submit-bottom-button">Submit for Verification</button>
           </div>}
         </div>
       </div>
@@ -456,6 +458,7 @@ export function PropertyWizard() {
   const { data: me } = useMe();
   const existing = useQuery({ queryKey: ["owner-prop", id], queryFn: () => apiGet<OwnerPropertyDetail>(`/owner/properties/${id}`), enabled: editing });
   const [f, setF] = useState<PropertyIn>(EMPTY_PROP);
+  const [consent,setConsent]=useState(false);
   const [step, setStep] = useState(0);
   const [customAmenity, setCustomAmenity] = useState("");
   useEffect(() => {
@@ -469,7 +472,7 @@ export function PropertyWizard() {
   const setRc = (i: number, p: Partial<RoomConfig>) => set({ room_configs: f.room_configs.map((r, j) => (j === i ? { ...r, ...p } : r)) });
   const totals = useMemo(() => ({ rooms: f.room_configs.reduce((s, r) => s + r.rooms_count, 0), beds: f.room_configs.reduce((s, r) => s + r.rooms_count * r.beds_per_room, 0), from: f.room_configs.length ? Math.min(...f.room_configs.map((r) => r.price)) : 0 }), [f.room_configs]);
   const save = useMutation({
-    mutationFn: () => (editing ? apiPatch<{ id: string }>(`/owner/properties/${id}`, f) : apiPost<{ id: string; status: string }>("/owner/properties", f)),
+    mutationFn: () => (editing ? apiPatch<{ id: string }>(`/owner/properties/${id}?consent=true`, f) : apiPost<{ id: string; status: string }>("/owner/properties?consent=true", f)),
     onSuccess: (r) => { toast.success(editing ? "Property updated" : "Submitted for review — you'll be notified when it's live"); inv("owner-props", "owner-prop", "owner-dash", "properties", "notifications"); navigate(`/owner/properties/${r.id}`); },
     onError: (e) => toast.error(errMsg(e)),
   });
@@ -495,7 +498,7 @@ export function PropertyWizard() {
     <div>
       <Link to={editing ? `/owner/properties/${id}` : "/owner/properties"} className="inline-flex items-center gap-1 text-xs font-semibold text-ink-2 hover:text-violet-brand"><ArrowLeft className="h-3.5 w-3.5" />Back</Link>
       <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">{editing ? "Edit Property" : "Add New Property"}</h1>
-      <p className="mt-1 text-sm text-ink-2">{editing ? "Changes to a rejected listing re-submit it for review." : "Every listing is verified by our team before students can see it."}</p>
+      <p className="mt-1 text-sm text-ink-2">{editing ? "Changes to a rejected listing re-submit it for review." : "Every listing is checked before students can see it."}</p>
       {existing.data?.status === "rejected" && <div className="mt-3 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]" data-testid="wizard-rejection-note"><b>Needs changes:</b> {existing.data.review_note}</div>}
 
       <ol className="mt-5 grid grid-cols-4 gap-2" data-testid="wizard-steps">
@@ -613,14 +616,15 @@ export function PropertyWizard() {
               <div className="rounded-xl bg-lav-3 p-4"><p className="mb-2 font-bold text-ink">Rooms</p>{editing ? <p className="text-ink-2">Managed in the Rooms tab</p> : f.room_configs.map((r, i) => <p key={i} className="text-ink-2"><b className="capitalize text-ink">{r.room_type === "custom" ? r.label : `${r.room_type} sharing`}</b> · {r.rooms_count} rooms × {r.beds_per_room} beds · {inr(r.price)}{r.price_max ? `–${inr(r.price_max)}` : ""}/bed</p>)}</div>
               <div className="rounded-xl bg-lav-3 p-4"><p className="mb-2 font-bold text-ink">Checklist</p>{[["Ownership proof", !!f.docs.ownership_doc], ["GST / trade licence", !!f.docs.business_doc], ["Map location", f.lat != null], [`${f.images.length} photos`, f.images.length > 0], [`${f.amenities.length} amenities`, f.amenities.length > 0], ["Contact phone", PHONE_RE.test(f.contact_phone.trim())]].map(([l, ok]) => <p key={String(l)} className="flex items-center gap-2 text-ink-2">{ok ? <CheckCircle2 className="h-4 w-4 text-[#15803D]" /> : <XCircle className="h-4 w-4 text-[#B91C1C]" />}{l}</p>)}</div>
             </div>
-            {!editing && <p className="flex items-start gap-2 rounded-xl border border-[#FCD34D] bg-[#FFFBEB] p-3 text-xs text-[#92400E]"><FileCheck2 className="mt-0.5 h-4 w-4 shrink-0" />After you submit, the property shows as <b>Under Review</b>. Our team checks the documents and location, then you get an email and notification when it's live.</p>}
+      <label className="my-4 flex gap-2 rounded-xl bg-lav-3 p-4 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>I authorize the platform and its verification provider to check the address, authority and permits for this property.</label>
+            {!editing && <p className="flex items-start gap-2 rounded-xl border border-[#FCD34D] bg-[#FFFBEB] p-3 text-xs text-[#92400E]"><FileCheck2 className="mt-0.5 h-4 w-4 shrink-0" />After you submit, the property shows as <b>Under Review</b>. Track the checks in Reservations & pricing.</p>}
           </div>
         )}
 
         <div className="mt-6 flex justify-between gap-2 border-t border-line pt-4">
           <button type="button" disabled={step === 0} onClick={() => setStep((s) => s - 1)} className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-ink disabled:opacity-40" data-testid="wizard-back-button"><ArrowLeft className="h-4 w-4" />Back</button>
           {step < 3 ? <button type="button" onClick={next} className="btn-pill" data-testid="wizard-next-button">Continue<ArrowRight className="h-4 w-4" /></button>
-            : <button type="button" disabled={save.isPending} onClick={() => { const all = [0, 1, 2].flatMap((s) => stepErrors(s, f, editing)); if (all.length) { toast.error(`Please add: ${all.join(", ")}`); return; } save.mutate(); }} className="btn-pill" data-testid="wizard-submit-button">{save.isPending ? "Submitting…" : editing ? "Save Changes" : "Submit for Review"}</button>}
+            : <button type="button" disabled={save.isPending} onClick={() => { if(!consent){toast.error("Authorize document verification first"); return;} const all = [0, 1, 2].flatMap((s) => stepErrors(s, f, editing)); if (all.length) { toast.error(`Please add: ${all.join(", ")}`); return; } save.mutate(); }} className="btn-pill" data-testid="wizard-submit-button">{save.isPending ? "Submitting…" : editing ? "Save Changes" : "Submit for Review"}</button>}
         </div>
       </div>
     </div>

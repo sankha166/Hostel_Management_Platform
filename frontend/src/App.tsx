@@ -1,3 +1,4 @@
+import { Reservations } from "@/pages/Reservations";
 import { Routes, Route, Navigate, useLocation, useNavigate, type Location } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import { DashboardLayout } from "@/components/shell";
@@ -35,6 +36,7 @@ export default function App() {
         <Route path="/payment/cancel" element={<PaymentCancel />} />
 
         <Route element={<DashboardLayout allow={["student"]} />}>
+          <Route path="/student/reservations" element={<Reservations />} />
           <Route path="/student" element={<StudentHome />} />
           <Route path="/student/stay" element={<MyStay />} />
           <Route path="/student/smart-match" element={<SmartMatch />} />
@@ -44,6 +46,7 @@ export default function App() {
           <Route path="/student/wishlist" element={<WishlistPage />} />
         </Route>
         <Route element={<DashboardLayout allow={["owner", "admin"]} />}>
+          <Route path="/owner/reservations" element={<Reservations />} />
           <Route path="/owner" element={<OwnerOverview />} />
           <Route path="/owner/profile" element={<OwnerProfilePage />} />
           <Route path="/owner/properties" element={<OwnerProperties />} />
@@ -53,6 +56,7 @@ export default function App() {
           <Route path="/owner/payments" element={<OwnerPayments />} />
         </Route>
         <Route element={<DashboardLayout allow={["admin"]} />}>
+          <Route path="/admin/reservations" element={<Reservations />} />
           <Route path="/admin" element={<AdminHome />} />
         </Route>
         <Route element={<DashboardLayout />}>

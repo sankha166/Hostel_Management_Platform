@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from lib.authz import current_member, not_found, owner_member
-from lib.db import db
+from lib.db import db, atomic
 from lib.email import receipt_email, send_once
 from lib.pdfgen import receipt_pdf
 from lib.util import month_label, next_due_date, now_iso, today_iso
@@ -28,23 +28,21 @@ WALLET_PACKAGES: dict[str, float] = {
 _bg: set = set()
 
 
-def _stripe_integration():
-    try:
-        import certifi
-        import stripe
-        from emergentintegrations.payments.stripe.checkout import (
-            CheckoutSessionRequest,
-            StripeCheckout,
-        )
-    except ImportError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="Stripe checkout dependencies are not installed",
-        ) from exc
+def minor_units(amount):
+    from decimal import Decimal, ROUND_HALF_UP
+    return int((Decimal(str(amount))*100).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
 
-    # Use certifi's CA bundle for networks where the SDK's default bundle fails.
-    stripe.ca_bundle_path = certifi.where()
-    return CheckoutSessionRequest, StripeCheckout
+
+async def settle_session(session):
+    if session.get("payment_status")!="paid":
+        return
+    txn = await db.payment_transactions.find_one({"session_id":session["id"],"demo":False})
+    if not txn:
+        raise HTTPException(409,"Unknown checkout")
+    if (session.get("currency")!=txn["currency"] or session.get("amount_total")!=minor_units(txn["amount"])
+        or (session.get("metadata") or {}).get("user_id")!=txn["user_id"]):
+        raise HTTPException(409,"Checkout details do not match")
+    await _fulfil(session["id"])
 
 
 async def _email_receipt(payment_id: str) -> None:
@@ -115,6 +113,7 @@ async def create_bill(body: PaymentIn, member: dict = Depends(owner_member)):
 
 
 @router.post("/owner/payments/generate-rents")
+@atomic
 async def generate_rents(member: dict = Depends(owner_member)):
     """Create this month's rent for every active stay that doesn't have one yet."""
     q = {} if member["role"] == "admin" else {"owner_id": member["user_id"]}
@@ -124,7 +123,7 @@ async def generate_rents(member: dict = Depends(owner_member)):
     created = 0
     for s in stays:
         exists = await db.payments.find_one(
-            {"stay_id": s["id"], "type": "rent", "rent_month": label, "status": {"$in": ["pending", "overdue"]}})
+            {"stay_id": s["id"], "type": "rent", "rent_month": label})
         if exists:
             continue
         pay = Payment(
@@ -139,11 +138,12 @@ async def generate_rents(member: dict = Depends(owner_member)):
 
 
 @router.post("/owner/payments/{payment_id}/record-cash")
+@atomic
 async def record_cash(payment_id: str, member: dict = Depends(owner_member)):
     pay = await db.payments.find_one({"id": payment_id}, {"_id": 0})
     if not pay or (member["role"] != "admin" and pay["owner_id"] != member["user_id"]):
         raise not_found()
-    if pay["status"] == "paid":
+    if pay["status"] not in ("pending","overdue"):
         raise HTTPException(status_code=409, detail="Already paid")
     await db.payments.update_one({"id": payment_id},
                                  {"$set": {"status": "paid", "paid_date": today_iso(), "method": "cash"}})
@@ -169,6 +169,8 @@ async def _create_checkout(request: Request, kind: str, amount: float, user_id: 
     }
     api_key = os.environ.get("STRIPE_API_KEY", "")
     if not api_key:
+        if os.getenv("APP_ENV") not in ("development","test"):
+            raise HTTPException(503,"Online payments are unavailable")
         # No Stripe key configured — demo fallback: settle instantly when the
         # frontend calls /payments/demo-complete with this session id.
         txn["session_id"] = f"demo_{new_id()}"
@@ -176,19 +178,24 @@ async def _create_checkout(request: Request, kind: str, amount: float, user_id: 
         await db.payment_transactions.insert_one(dict(txn))
         return CheckoutOut(checkout_url=None, session_id=txn["session_id"], demo=True)
     try:
-        CheckoutSessionRequest, StripeCheckout = _stripe_integration()
-        sc = StripeCheckout(api_key=api_key, webhook_url=f"{str(request.base_url)}api/webhook/stripe")
-        session = await sc.create_checkout_session(CheckoutSessionRequest(
-            amount=round(amount, 2), currency="inr",
-            success_url=f"{origin_url}/payment/success?session_id={{CHECKOUT_SESSION_ID}}",
-            cancel_url=f"{origin_url}/payment/cancel",
-            metadata={"kind": kind, "ref_id": ref_id or "", "user_id": user_id},
-        ))
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Stripe checkout failed: {exc}")
-    txn["session_id"] = session.session_id
+        import asyncio
+        import stripe
+        origin = os.getenv("APP_URL","").rstrip("/")
+        if not origin or not os.getenv("STRIPE_WEBHOOK_SECRET"):
+            raise HTTPException(503,"Online payments are not configured")
+        session = await asyncio.to_thread(stripe.checkout.Session.create,api_key=api_key,mode="payment",
+            success_url=f"{origin}/payment/success?session_id={{CHECKOUT_SESSION_ID}}",
+            cancel_url=f"{origin}/payment/cancel",
+            line_items=[dict(quantity=1,price_data=dict(currency="inr",unit_amount=minor_units(txn["amount"]),
+                        product_data={"name":"Residential Nexus "+kind}))],
+            metadata={"kind":kind,"ref_id":ref_id or "","user_id":user_id})
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(502,"Could not start payment. Please retry.")
+    txn["session_id"]=session.id
     await db.payment_transactions.insert_one(dict(txn))
-    return CheckoutOut(checkout_url=session.url, session_id=session.session_id)
+    return CheckoutOut(checkout_url=session.url, session_id=session.id)
 
 
 @router.post("/payments/checkout", response_model=CheckoutOut)
@@ -199,7 +206,7 @@ async def create_checkout(body: CheckoutIn, request: Request, member: dict = Dep
         allowed = pay and (pay["student_id"] == member["user_id"] or member["role"] == "admin")
         if not pay or not allowed:
             raise not_found()
-        if pay["status"] == "paid":
+        if pay["status"] not in ("pending","overdue"):
             raise HTTPException(status_code=409, detail="This payment is already settled")
         return await _create_checkout(request, "payment", float(pay["amount"]), member["user_id"],
                                       pay["id"], body.origin_url)
@@ -212,6 +219,7 @@ async def create_checkout(body: CheckoutIn, request: Request, member: dict = Dep
     raise HTTPException(status_code=422, detail="payment_id or wallet_package required")
 
 
+@atomic
 async def _fulfil(session_id: str) -> None:
     txn = await db.payment_transactions.find_one({"session_id": session_id})
     if not txn or txn.get("payment_status") == "paid":
@@ -221,11 +229,16 @@ async def _fulfil(session_id: str) -> None:
         {"$set": {"status": "completed", "payment_status": "paid", "updated_at": now_iso()}},
     )
     if txn.get("kind") == "payment" and txn.get("ref_id"):
-        await db.payments.update_one(
-            {"id": txn["ref_id"], "status": {"$ne": "paid"}},
+        effect = await db.payments.update_one(
+            {"id": txn["ref_id"], "status": {"$in":["pending","overdue"]}},
             {"$set": {"status": "paid", "paid_date": today_iso(),
                       "method": "demo" if txn.get("demo") else "stripe", "transaction_id": session_id}},
         )
+        if not effect.matched_count:
+            await db.payment_transactions.update_one({"session_id":session_id},{"$set":{"status":"refund_required"}})
+            from lib.notify import notify_admins
+            await notify_admins("Refund review required",f"Duplicate settlement for invoice {txn['ref_id']}","/admin/reservations")
+            return
         schedule_receipt(txn["ref_id"])
     elif txn.get("kind") == "wallet" and txn.get("user_id"):
         t = WalletTxn(student_id=txn["user_id"], type="credit", amount=float(txn.get("amount", 0)),
@@ -239,23 +252,14 @@ async def payment_status(session_id: str):
     txn = await db.payment_transactions.find_one({"session_id": session_id})
     if not txn:
         raise HTTPException(status_code=404, detail="Transaction not found")
-    api_key = os.environ.get("STRIPE_API_KEY", "")
-    if txn.get("payment_status") != "paid" and not txn.get("demo") and api_key:
-        try:  # webhook fallback — whichever path completes first wins
-            _, StripeCheckout = _stripe_integration()
-            sc = StripeCheckout(api_key=api_key, webhook_url="https://webhook.internal/api/webhook/stripe")
-            st = await sc.get_checkout_status(session_id)
-            if st.payment_status == "paid":
-                await _fulfil(session_id)
-                txn = await db.payment_transactions.find_one({"session_id": session_id})
-        except Exception:
-            pass  # transient Stripe error — fall through to whatever's in DB
     return {"session_id": txn["session_id"], "status": txn.get("status"),
             "payment_status": txn.get("payment_status")}
 
 
 @router.post("/payments/demo-complete")
 async def demo_complete(body: DemoCompleteIn, member: dict = Depends(current_member)):
+    if os.getenv("APP_ENV") not in ("development","test"):
+        raise not_found()
     txn = await db.payment_transactions.find_one({"session_id": body.session_id})
     if not txn or txn.get("user_id") != member["user_id"]:
         raise not_found()
@@ -269,23 +273,23 @@ async def demo_complete(body: DemoCompleteIn, member: dict = Depends(current_mem
 async def stripe_webhook(request: Request):
     body = await request.body()
     signature = request.headers.get("stripe-signature", "")
-    api_key = os.environ.get("STRIPE_API_KEY", "")
-    if not api_key:
-        raise HTTPException(status_code=503, detail="Stripe not configured")
-    _, StripeCheckout = _stripe_integration()
-    sc = StripeCheckout(api_key=api_key, webhook_url=f"{str(request.base_url)}api/webhook/stripe")
+    import stripe
+    import json
+    secret=os.getenv("STRIPE_WEBHOOK_SECRET")
+    if not secret:
+        raise HTTPException(503,"Webhook not configured")
     try:
-        wh = await sc.handle_webhook(body, signature)
+        stripe.WebhookSignature.verify_header(body.decode(),signature,secret,tolerance=300)
+        event=json.loads(body)
     except Exception:
-        raise HTTPException(status_code=400, detail="Invalid webhook signature")
-    if wh.event_type == "checkout.session.completed" and wh.payment_status == "paid":
-        await _fulfil(wh.session_id)
-    elif wh.event_type in ("checkout.session.async_payment_failed", "checkout.session.expired"):
-        state = "failed" if "failed" in wh.event_type else "expired"
-        await db.payment_transactions.update_one(
-            {"session_id": wh.session_id, "payment_status": {"$ne": "paid"}},
-            {"$set": {"status": state, "payment_status": state, "updated_at": now_iso()}},
-        )
+        raise HTTPException(400,"Invalid webhook signature")
+    session=event["data"]["object"]
+    if event["type"] in ("checkout.session.completed","checkout.session.async_payment_succeeded"):
+        await settle_session(session)
+    elif event["type"] in ("checkout.session.expired","checkout.session.async_payment_failed"):
+        state="expired" if event["type"].endswith("expired") else "failed"
+        await db.payment_transactions.update_one({"session_id":session["id"],"payment_status":"pending"},
+                {"$set":{"status":state,"payment_status":state,"updated_at":now_iso()}})
     return {"status": "ok"}
 
 

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 
 from lib.authz import current_member, not_found, owner_member
-from lib.db import db
+from lib.db import db, atomic
 from lib.pdfgen import agreement_pdf
 from lib.util import now_iso
 from models.nexus import Stay
@@ -17,7 +17,7 @@ async def _stay_view(stay: dict) -> dict:
     owner = await db.users.find_one({"user_id": stay.get("owner_id")}, {"_id": 0}) if stay.get("owner_id") else None
     return {
         **stay,
-        "property": p,
+        "property": {k:v for k,v in (p or {}).items() if k not in ("docs","case_id","review_note")},
         "owner": {"name": (owner or {}).get("full_name", stay.get("owner_name", "Property Owner")),
                   "phone": (owner or {}).get("phone", ""),
                   "email": (owner or {}).get("email", ""),
@@ -48,6 +48,7 @@ async def owner_tenants(member: dict = Depends(owner_member)):
 
 
 @router.post("/owner/stays/{stay_id}/checkout")
+@atomic
 async def checkout_stay(stay_id: str, member: dict = Depends(owner_member)):
     stay = await db.stays.find_one({"id": stay_id}, {"_id": 0})
     if not stay or (member["role"] != "admin" and stay["owner_id"] != member["user_id"]):
@@ -59,6 +60,9 @@ async def checkout_stay(stay_id: str, member: dict = Depends(owner_member)):
     if stay.get("room_id"):
         await db.rooms.update_one({"id": stay["room_id"], "beds_occupied": {"$gt": 0}},
                                   {"$inc": {"beds_occupied": -1}})
+    if stay.get("reservation_id"):
+        await db.reservations.update_one({"id":stay["reservation_id"]},{"$set":{"status":"checked_out","departed_at":now_iso()}})
+        return {"ok":True}
     # close pending dues as waived-out with the stay
     await db.payments.update_many({"stay_id": stay_id, "status": {"$in": ["pending", "overdue"]}},
                                   {"$set": {"status": "waived"}})
