@@ -9,7 +9,7 @@ import { DocUpload, usePrivateFile } from "@/components/uploads";
 import { KycRecord, KycTimeline } from "@/components/KycRecord";
 import { Empty, Pill, statusTone } from "@/components/shell";
 import { FALLBACK_IMG, fmtDate, initials } from "@/lib/format";
-import { INDIA, PAN_RE, PHONE_RE, PIN_RE, STATES, GSTIN_RE, cityFromDistrict } from "@/lib/india";
+import { PAN_RE, PHONE_RE, PIN_RE, STATES, GSTIN_RE, districtOptions } from "@/lib/india";
 import { queryClient } from "@/lib/queryClient";
 import { useMe } from "@/lib/useMe";
 
@@ -134,7 +134,7 @@ export function OwnerProfilePage(){
  const rating=list.length?(list.reduce((n,p)=>n+p.rating,0)/list.length).toFixed(1):"—";
  const submitted=q.data?.submitted_at;
  const reviewed=q.data?.reviewed_at;
- const districtList=INDIA[k.address.state]||[];
+ const districtList=districtOptions(k.address.state,k.address.district);
  if(!ready||!me||!q.data){return <div className="rounded-xl border border-line bg-white p-6"><h1 className="text-xl font-semibold text-ink">Owner Verification (KYC)</h1><p className="mt-2 text-sm text-ink-2">{q.isError?"Unable to load your verification. Please try again.":"Loading your verification details…"}</p>{q.isError&&<button onClick={()=>q.refetch()} className="mt-3 rounded-lg bg-violet-brand px-4 py-2 text-sm text-white">Retry</button>}</div>;}
 
  if(dashboard){
@@ -209,8 +209,8 @@ export function OwnerProfilePage(){
      <div className="mt-6 border-t border-slate-200 pt-5 dark:border-line"><SectionHeading icon={<MapPin className="h-5 w-5"/>} title="Residential address" description="Your current home address, not your property's listing address."/></div>
      <div className="grid gap-4 @min-[420px]:grid-cols-2 @min-[690px]:grid-cols-4">
       <div className="@min-[420px]:col-span-2 @min-[690px]:col-span-4"><Field label="Address (house / street / locality)" required><input autoComplete="street-address" className={input} value={k.address.line1} onChange={e=>patch("address",{line1:e.target.value})} placeholder="House / flat, street and locality"/></Field></div>
-      <Field label="State" required><select className={input} value={k.address.state} onChange={e=>patch("address",{state:e.target.value,district:"",city:""})}><option value="">Select state</option>{STATES.map(s=><option key={s}>{s}</option>)}</select></Field>
-      <Field label="District" required><input list="kyc-districts" className={input} value={k.address.district==="__other"?"":k.address.district} onChange={e=>patch("address",{district:e.target.value,city:districtList.includes(e.target.value)?cityFromDistrict(e.target.value):k.address.city})} placeholder="Select or enter district"/><datalist id="kyc-districts">{districtList.map(d=><option key={d} value={d}/>)}</datalist></Field>
+      <Field label="State" required><select className={input} value={k.address.state} onChange={e=>patch("address",{state:e.target.value,district:"",city:""})} data-testid="kyc-state-select"><option value="">Select state</option>{STATES.map(s=><option key={s}>{s}</option>)}</select></Field>
+      <Field label="District" required><select className={input} disabled={!k.address.state} value={k.address.district==="__other"?"":k.address.district} onChange={e=>patch("address",{district:e.target.value,city:""})} data-testid="kyc-district-select"><option value="">{k.address.state?"Select district":"Select state first"}</option>{districtList.map(d=><option key={d} value={d}>{d}</option>)}</select></Field>
       <Field label="City / town" required><input autoComplete="address-level2" className={input} value={k.address.city} onChange={e=>patch("address",{city:e.target.value})} placeholder="City"/></Field>
       <Field label="PIN code" required><input autoComplete="postal-code" inputMode="numeric" className={input} value={k.address.pincode} onChange={e=>patch("address",{pincode:e.target.value.replace(/\D/g,"").slice(0,6)})} placeholder="6-digit PIN code"/></Field>
      </div>

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { defineConfig, type UserConfig } from "vite";
+import { defineConfig, loadEnv, type UserConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
@@ -42,7 +42,10 @@ if (!hotReloadDisabled) {
 // ---------------------------------------------------------------------------
 // Config
 // ---------------------------------------------------------------------------
-export default defineConfig(async () => {
+export default defineConfig(async ({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "");
+  // Explicit IPv4 avoids localhost resolving to ::1 when Uvicorn binds 127.0.0.1.
+  const apiTarget = env.DEV_API_PROXY_TARGET || "http://127.0.0.1:8001";
   const [emergentOverlay, visualEdits] = await Promise.all([
     loadEmergentOverlay(),
     loadVisualEdits(),
@@ -100,13 +103,14 @@ export default defineConfig(async () => {
     server: {
       host: true,
       port: 3000,
+      strictPort: true,
       allowedHosts: true,
       cors: true,
       hmr: hotReloadDisabled ? false : { overlay: !emergentOverlay },
       watch: hotReloadDisabled ? null : { usePolling: true, interval: 300 },
       proxy: {
         "/api": {
-          target: "http://localhost:8001",
+          target: apiTarget,
           changeOrigin: true,
         },
       },

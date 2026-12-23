@@ -5,15 +5,29 @@ Only synthetic data is created; use a test database, never production.
 """
 import base64
 import os
+import subprocess
+import sys
 import uuid
 from contextlib import asynccontextmanager
 from copy import deepcopy
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/nFcAAAAASUVORK5CYII=")
+
+
+def test_full_api_import():
+    """Catch cross-router import regressions that isolated KYC apps cannot see."""
+    env = {**os.environ, "DATABASE_URL": "postgresql://test:test@127.0.0.1:5432/test"}
+    result = subprocess.run(
+        [sys.executable, "-c",
+         "from server import app; assert '/api/owner/files' in app.openapi()['paths']"],
+        cwd=Path(__file__).resolve().parents[1], env=env, capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 @pytest.mark.skipif(not os.getenv("KYC_TEST_DATABASE_URL"), reason="Requires disposable PostgreSQL database")
@@ -82,6 +96,21 @@ def test_upload_to_admin_decision(monkeypatch):
         def upload(uid=owner, content=PNG, mime="image/png"):
             return c.post("/api/owner/files", headers=h(uid),
                           files={"file": ("test.png", content, mime)}, data={"purpose": "kyc_doc"})
+
+        assert c.get("/api/owner/files/status").status_code == 401
+        status = c.get("/api/owner/files/status", headers=h(owner))
+        assert status.status_code == 200 and status.json()["ready"] is True
+        assert status.json()["upload_api"] == "postgres-v2"
+        assert status.json()["storage_backend"] == "postgres"
+        assert status.headers["cache-control"] == "no-store"
+        # Incorrect legacy provider configuration must be diagnosed without
+        # sending any credentials or making an external network request.
+        monkeypatch.setenv("OWNER_FILE_STORAGE", "emergent")
+        monkeypatch.delenv("EMERGENT_LLM_KEY", raising=False)
+        status = c.get("/api/owner/files/status", headers=h(owner))
+        assert status.json()["ready"] is False
+        assert upload().status_code == 503
+        monkeypatch.setenv("OWNER_FILE_STORAGE", "postgres")
 
         assert upload(content=b"").status_code == 422
         assert upload(content=b"<html>not an image</html>").status_code == 415

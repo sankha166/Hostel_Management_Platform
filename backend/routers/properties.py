@@ -7,10 +7,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from lib.authz import current_member, not_found, owner_member
 from lib.db import db
+from lib.kyc_validation import PHONE_RE, PIN_RE
 from lib.notify import notify, notify_admins
 from lib.util import now_iso
 from models.nexus import Property, PropertyIn, Room
-from routers.kyc import PHONE_RE, PIN_RE, assert_own_files
+from routers.kyc import assert_own_files
 
 router = APIRouter()
 

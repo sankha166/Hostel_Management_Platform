@@ -17,6 +17,7 @@ load_dotenv(ROOT_DIR / '.env')
 
 # PostgreSQL connection
 from lib.db import db
+from lib.owner_files import UPLOAD_API_VERSION, configured_storage_backend
 
 
 # Startup runs before the yield, shutdown after it. Add your own setup/teardown here.
@@ -24,6 +25,12 @@ from lib.db import db
 async def lifespan(app: FastAPI):
     await db.open()
     try:
+        mode = configured_storage_backend()
+        if mode not in ("postgres", "emergent"):
+            raise RuntimeError("OWNER_FILE_STORAGE must be postgres or emergent")
+        logging.getLogger(__name__).info("Owner upload API %s; storage=%s", UPLOAD_API_VERSION, mode)
+        if mode == "emergent" and not os.environ.get("EMERGENT_LLM_KEY", "").strip():
+            logging.getLogger(__name__).warning("Managed storage credentials are missing; local uploads should use OWNER_FILE_STORAGE=postgres")
         if os.environ.get("SEED_DEMO_DATA", "false").lower() == "true" \
                 and await db.properties.count_documents({"seed": True}) == 0:
             from seed import main as seed_demo_data
@@ -53,6 +60,11 @@ class StatusCheckCreate(BaseModel):
 @api_router.get("/")
 async def root():
     return {"message": "Hello World"}
+
+@api_router.get("/health")
+async def health():
+    # A public, non-sensitive marker for checking that Vite reaches the current API.
+    return {"status": "ok", "service": "residential-nexus", "upload_api": UPLOAD_API_VERSION}
 
 @api_router.post("/status", response_model=StatusCheck)
 async def create_status_check(input: StatusCheckCreate):

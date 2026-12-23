@@ -13,8 +13,13 @@ const IMG_ACCEPT = "image/jpeg,image/png,image/webp";
 function uploadError(e: unknown) {
   if(e instanceof ApiError) {
     if(e.status===401) return "Your session has expired. Sign in again before uploading.";
+    if(e.status===403) return errMsg(e,"This account or browser origin is not allowed to upload files.");
     if(e.status===413) return "The file exceeds the upload limit. Choose a smaller file (max 8 MB).";
-    if(e.status===502||e.status===503||e.status===504) return errMsg(e,"The upload service is unavailable. Reconnect to the backend and try again.");
+    if(e.status===502||e.status===503||e.status===504) {
+      const detail=errMsg(e,"The upload service is unavailable.");
+      if(import.meta.env.DEV) return `${detail} (HTTP ${e.status}) Check /api/owner/files/status and restart the current backend if needed.`;
+      return `${detail} (HTTP ${e.status})`;
+    }
   }
   return errMsg(e,"Could not upload the file. Check your connection and retry.");
 }
@@ -104,7 +109,7 @@ export function DocUpload({ label, hint, value, onChange, purpose, required, dis
       {value&&<DocLink id={value} label="Preview" testid={`${testid}-view`}/>}
       <button type="button" disabled={disabled||busy} onClick={()=>ref.current?.click()} className="rounded-md border border-slate-300 px-3 py-2 text-xs font-medium text-ink hover:border-violet-brand disabled:opacity-50 dark:border-line" data-testid={`${testid}-browse`}>{busy?"Uploading…":value?"Replace":"Choose file"}</button>
     </div>
-    {error&&<div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs text-red-700 dark:text-red-300"><span className="flex-1">{error}{value?" Your previous file is retained.":""}</span>{failedFile.current&&<button type="button" disabled={disabled||busy} onClick={()=>void take(failedFile.current||undefined)} className="font-medium underline">Retry</button>}</div>}
+    {error&&<div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs text-red-700 dark:text-red-300"><span className="flex-1">{error}{value?" Your previous file is retained.":""}</span>{failedFile.current&&<button type="button" disabled={disabled||busy} onClick={()=>void take(failedFile.current||undefined)} className="font-medium underline">Retry</button>}{import.meta.env.DEV&&failedFile.current&&<a href="/api/owner/files/status" target="_blank" rel="noopener noreferrer" className="font-medium underline">Check upload service</a>}</div>}
   </div>;
 }
 

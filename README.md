@@ -60,7 +60,7 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 cp -n .env.example .env
 # Edit DATABASE_URL in .env and optionally set SEED_DEMO_DATA=true locally
-python -m uvicorn server:app --reload --port 8001
+python -m uvicorn server:app --reload --host 127.0.0.1 --port 8001
 ```
 
 **Web client**
@@ -71,7 +71,17 @@ npm install
 npm run dev
 ```
 
-Open [Explore](http://localhost:3000/explore) and [API docs](http://localhost:8001/docs). With an empty database, expect no listings. [Vite](frontend/vite.config.ts) forwards `/api` to port 8001. [Vercel](frontend/vercel.json) uses `BACKEND_URL` for this rewrite. Keep provider credentials in the backend only.
+Open [Explore](http://localhost:3000/explore) and [API docs](http://localhost:8001/docs). With an empty database, expect no listings. [Vite](frontend/vite.config.ts) forwards `/api` to `127.0.0.1:8001`; set `DEV_API_PROXY_TARGET` in `frontend/.env.local` only if using a different backend address. [Vercel](frontend/vercel.json) uses `BACKEND_URL` for this rewrite. Keep provider credentials in the backend only.
+
+### Troubleshoot local owner photograph and document uploads
+
+1. Pull the intended branch and stop any old Vite and Uvicorn terminals. Start both from this checkout. On Windows PowerShell, `Get-NetTCPConnection -LocalPort 8001 -State Listen` identifies the process occupying the API port; stop only the stale project process.
+2. In `backend/.env`, keep your real development `DATABASE_URL`, set `OWNER_FILE_STORAGE=postgres`, `APP_ENV=development`, `COOKIE_SECURE=false`, and `CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000`. An existing shell environment variable takes precedence over the dotenv file. Remove or correct any stale override before restarting; do not overwrite database credentials.
+3. Start Uvicorn on port 8001 and run Vite on port 3000. Both [direct API health](http://127.0.0.1:8001/api/health) and [proxied API health](http://localhost:3000/api/health) should return `{"status":"ok","service":"residential-nexus","upload_api":"postgres-v2"}`. A missing marker means the request is reaching an old or different backend.
+4. Sign in as an owner, then open [upload service status](http://localhost:3000/api/owner/files/status). For database-backed uploads it should show `storage_backend: postgres` and `ready: true`. The startup role must be allowed to create the app tables, and the running role needs SELECT/INSERT on them. Do not give the database superuser privileges just to enable uploads.
+5. Retry with a small genuine JPG or PNG. Images must be nonempty and no larger than 8 MB. If it fails, inspect the Network response body for `POST /api/owner/files` and the Uvicorn terminal's error reference/SQLSTATE. Do not share cookies, credentials, or real KYC files while debugging.
+
+An older upload route mapped any managed-storage failure to HTTP 502; the current PostgreSQL route maps storage errors to HTTP 503. A remaining 502 can also be an unreachable upstream proxy. HTTP 401 means sign in again, 403 means check role/origin, 413 means file too large, and 415 means invalid/unsupported file content.
 
 | Check | Command from repository root |
 | --- | --- |
@@ -79,7 +89,7 @@ Open [Explore](http://localhost:3000/explore) and [API docs](http://localhost:80
 | Backend tests | `cd backend && python -m pytest` with the virtual environment active and an isolated test database |
 | Smoke test | `curl -fsS http://localhost:8001/api/properties` then compare with the Explore page |
 
-See [environment settings](backend/.env.example), [router registration](backend/server.py) and [database adapter](backend/lib/db.py). File storage, email and payments require separate integration configuration. **Missing Stripe credentials currently enable a demo checkout path.** Block demo settlement and synthetic seeding in production before collecting money.
+See [environment settings](backend/.env.example), [router registration](backend/server.py) and [database adapter](backend/lib/db.py). New owner file uploads use PostgreSQL by default; legacy managed files, email and payments may require separate integration configuration. **Missing Stripe credentials currently enable a demo checkout path.** Block demo settlement and synthetic seeding in production before collecting money.
 
 ## Build order
 

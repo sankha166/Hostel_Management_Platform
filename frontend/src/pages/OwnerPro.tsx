@@ -15,7 +15,7 @@ import { DocUpload, ImagesUpload } from "@/components/uploads";
 import { MapPicker } from "@/components/MapPicker";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FALLBACK_IMG, fmtDate, initials, inr } from "@/lib/format";
-import { GSTIN_RE, INDIA, PAN_RE, PHONE_RE, PIN_RE, STATES, cityFromDistrict } from "@/lib/india";
+import { GSTIN_RE, PAN_RE, PHONE_RE, PIN_RE, STATES, cityFromDistrict, districtOptions } from "@/lib/india";
 import { queryClient } from "@/lib/queryClient";
 import { useMe } from "@/lib/useMe";
 import { cn } from "@/lib/utils";
@@ -309,7 +309,7 @@ export function PropertyWizard() {
   }
 
   const next = () => { const e = stepErrors(step, f, editing); if (e.length) { toast.error(`Please add: ${e.join(", ")}`); return; } setStep((s) => Math.min(3, s + 1)); window.scrollTo({ top: 0, behavior: "smooth" }); };
-  const districts = INDIA[f.state] ?? [];
+  const districts = districtOptions(f.state, f.district);
   const query = [f.address, f.landmark, f.city, f.state, f.pincode].filter(Boolean).join(", ");
 
   return (

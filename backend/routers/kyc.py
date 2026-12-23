@@ -11,7 +11,9 @@ from lib.db import db
 from lib.kyc_validation import normalize_kyc, validate_kyc
 from lib.notify import decision_email, notify, notify_admins
 from lib.storage import APP_NAME
-from lib.owner_files import DOC_TYPES, IMAGE_TYPES, MAX_BYTES, detect_content_type, read_owner_file, store_owner_file
+from lib.owner_files import (DOC_TYPES, IMAGE_TYPES, MAX_BYTES, UPLOAD_API_VERSION,
+                             configured_storage_backend, detect_content_type, read_owner_file,
+                             storage_status, store_owner_file)
 from lib.util import now_iso
 from models.nexus import FileRef, Kyc, KycIn, ReviewIn
 
@@ -26,6 +28,18 @@ def file_url(fid: str, purpose: str) -> str:
 
 
 # ---- uploads -------------------------------------------------------------------
+
+@router.get("/owner/files/status")
+async def owner_files_status(response: Response, member: dict = Depends(owner_member)):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return await storage_status()
+    except Exception as exc:
+        logger.error("Owner storage status failed error=%s sqlstate=%s", type(exc).__name__, getattr(exc, "sqlstate", None))
+        return {"upload_api": UPLOAD_API_VERSION,
+                "storage_backend": "postgres" if configured_storage_backend() == "postgres" else "unavailable",
+                "ready": False, "detail": "Storage check failed. Check the API terminal and its database connection."}
+
 
 @router.post("/owner/files", response_model=FileRef)
 async def upload_file(file: UploadFile = File(...), purpose: str = Form(...), member: dict = Depends(owner_member)):
@@ -59,7 +73,7 @@ async def upload_file(file: UploadFile = File(...), purpose: str = Form(...), me
     except Exception as exc:
         # Log the exception category and a non-sensitive reference, not a
         # provider response that could include credentials or personal data.
-        logger.error("Owner upload failed ref=%s error=%s", fid, type(exc).__name__)
+        logger.error("Owner upload failed ref=%s error=%s sqlstate=%s", fid, type(exc).__name__, getattr(exc, "sqlstate", None))
         raise HTTPException(status_code=503, detail=f"File storage is unavailable. Try again or contact support (reference {fid[:8]}).") from exc
     return FileRef(id=fid, url=file_url(fid, purpose), content_type=content_type,
                    size=len(data), original_filename=metadata["original_filename"])

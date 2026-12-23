@@ -144,6 +144,18 @@ class PostgresDatabase:
                     (metadata["id"], _jsonb(metadata)),
                 )
 
+    async def owner_file_storage_ready(self) -> bool:
+        """Check the file tables and required privileges without writing any data."""
+        async with self._pool.connection() as conn:
+            row = await (await conn.execute("""
+                SELECT
+                    COALESCE(has_table_privilege(to_regclass('rn_file_objects'), 'SELECT'), FALSE)
+                    AND COALESCE(has_table_privilege(to_regclass('rn_file_objects'), 'INSERT'), FALSE)
+                    AND COALESCE(has_table_privilege(to_regclass('rn_documents'), 'SELECT'), FALSE)
+                    AND COALESCE(has_table_privilege(to_regclass('rn_documents'), 'INSERT'), FALSE)
+            """)).fetchone()
+        return bool(row and row[0])
+
     async def read_owner_file(self, file_id: str) -> tuple[bytes, str] | None:
         async with self._pool.connection() as conn:
             row = await (await conn.execute(
