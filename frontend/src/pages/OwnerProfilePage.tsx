@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowLeft, ArrowRight, BadgeCheck, Building2, Check, CheckCircle2, Clock, FileCheck2, Lock, Mail, MapPin, Pencil, Phone, Plus, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, BadgeCheck, Building2, Check, CheckCircle2, Clock, FileCheck2, Lock, Pencil, Plus, ShieldCheck } from "lucide-react";
 import { apiBlobUrl, apiGet, apiPost, apiPut, errMsg } from "@/lib/api";
 import type { Kyc, KycIn, OwnerProperty } from "@/lib/types";
 import { DocLink, DocUpload } from "@/components/uploads";
