@@ -108,7 +108,7 @@ function ThemeSwitcher() {
 }
 
 export function AdminHome() {
-  const s = useQuery({ queryKey: ["admin-stats"], queryFn: () => apiGet<AdminStats>("/admin/stats") });
+  const s = useQuery({ queryKey: ["admin-stats"], queryFn: () => apiGet<AdminStats>("/admin/stats"), refetchInterval: 15000 });
   const users = useQuery({ queryKey: ["admin-users"], queryFn: () => apiGet<{ roles: string[]; users: AdminUser[] }>("/admin/users") });
   const bookings = useQuery({ queryKey: ["admin-bookings"], queryFn: () => apiGet<Booking[]>("/admin/bookings") });
   const pays = useQuery({ queryKey: ["admin-payments"], queryFn: () => apiGet<Payment[]>("/admin/payments") });

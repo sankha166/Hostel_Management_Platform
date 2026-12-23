@@ -75,6 +75,15 @@ class PostgresDatabase:
                 PRIMARY KEY (collection, record_key)
             )
             """,
+            """
+            CREATE TABLE IF NOT EXISTS rn_file_objects (
+                file_id TEXT PRIMARY KEY,
+                content BYTEA NOT NULL,
+                content_type TEXT NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                CHECK (octet_length(content) BETWEEN 1 AND 8388608)
+            )
+            """,
             "CREATE INDEX IF NOT EXISTS rn_documents_payload_gin ON rn_documents USING GIN (document jsonb_path_ops)",
             """
             CREATE UNIQUE INDEX IF NOT EXISTS rn_users_email_unique
@@ -121,6 +130,61 @@ class PostgresDatabase:
             async with conn.transaction():
                 for statement in statements:
                     await conn.execute(statement)
+
+    async def store_owner_file(self, metadata: dict, content: bytes) -> None:
+        """Persist file bytes and their authorisation metadata atomically."""
+        async with self._pool.connection() as conn:
+            async with conn.transaction():
+                await conn.execute(
+                    "INSERT INTO rn_file_objects (file_id, content, content_type) VALUES (%s, %s, %s)",
+                    (metadata["id"], content, metadata["content_type"]),
+                )
+                await conn.execute(
+                    "INSERT INTO rn_documents (collection, record_key, document) VALUES ('files', %s, %s)",
+                    (metadata["id"], _jsonb(metadata)),
+                )
+
+    async def read_owner_file(self, file_id: str) -> tuple[bytes, str] | None:
+        async with self._pool.connection() as conn:
+            row = await (await conn.execute(
+                "SELECT content, content_type FROM rn_file_objects WHERE file_id = %s",
+                (file_id,),
+            )).fetchone()
+        return (bytes(row[0]), row[1]) if row else None
+
+    async def write_owner_kyc(self, owner_id: str, expected: dict | None,
+                              document: dict, user_changes: dict) -> bool:
+        """Update application and account together; reject concurrent stale writes."""
+        async with self._pool.connection() as conn:
+            async with conn.transaction():
+                # The user row always exists, even before the first KYC draft.
+                user = await (await conn.execute(
+                    "SELECT document FROM rn_documents WHERE collection = 'users' AND record_key = %s FOR UPDATE",
+                    (owner_id,),
+                )).fetchone()
+                if not user:
+                    return False
+                row = await (await conn.execute(
+                    "SELECT document FROM rn_documents WHERE collection = 'owner_kyc' AND record_key = %s FOR UPDATE",
+                    (owner_id,),
+                )).fetchone()
+                current = row[0] if row else None
+                if (current is None) != (expected is None):
+                    return False
+                if current is not None and expected is not None:
+                    if (current.get("status"), current.get("updated_at")) != (expected.get("status"), expected.get("updated_at")):
+                        return False
+                await conn.execute(
+                    "INSERT INTO rn_documents (collection, record_key, document) "
+                    "VALUES ('owner_kyc', %s, %s) "
+                    "ON CONFLICT (collection, record_key) DO UPDATE SET document = EXCLUDED.document",
+                    (owner_id, _jsonb(document)),
+                )
+                await conn.execute(
+                    "UPDATE rn_documents SET document = %s WHERE collection = 'users' AND record_key = %s",
+                    (_jsonb({**user[0], **user_changes}), owner_id),
+                )
+                return True
 
     async def create_auth_account(self, document: dict[str, Any], password_hash: str) -> None:
         user_id = str(document["user_id"])

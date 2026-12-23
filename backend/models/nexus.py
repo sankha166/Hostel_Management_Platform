@@ -217,6 +217,12 @@ class KycIn(BaseModel):
     docs: KycDocs = Field(default_factory=KycDocs)
 
 
+class KycEvent(BaseModel):
+    action: Literal["submitted", "verified", "rejected"]
+    at: str
+    reason: str = ""
+
+
 class Kyc(KycIn):
     owner_id: str
     status: Literal["draft", "pending", "verified", "rejected"] = "draft"
@@ -226,6 +232,7 @@ class Kyc(KycIn):
     reviewed_at: str | None = None
     updated_at: str | None = None
     consented_at: str | None = None
+    history: list[KycEvent] = Field(default_factory=list)
 
 
 class FileRef(BaseModel):

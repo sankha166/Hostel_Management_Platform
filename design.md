@@ -36,7 +36,7 @@ Browser
 
 Optional backend integrations
   ├── Stripe payments
-  ├── managed object storage for private uploads
+  ├── optional managed object storage (legacy or explicitly selected owner uploads)
   ├── managed email delivery
   └── authenticated scheduled webhooks
 ```
@@ -131,8 +131,7 @@ continue to return only records allowed by their route's status rules.
 
 Payment operations use Stripe when configured; without a Stripe key, checkout
 uses the development demo-payment flow and must not be treated as production
-payment processing. Private file storage and email use managed integration
-endpoints and server-side credentials. Handle integration errors explicitly;
+payment processing. Owner uploads default to PostgreSQL binary storage in a dedicated table, with access metadata committed atomically. Existing managed files retain their provider. Set `OWNER_FILE_STORAGE=emergent` only with working managed credentials. Email uses managed integration endpoints and server-side credentials. Handle integration errors explicitly;
 email delivery may run asynchronously and is logged on failure. Never expose
 credentials to the frontend.
 
@@ -214,7 +213,8 @@ authorization and invalid-input behavior as well as the expected success path.
 - The PostgreSQL JSONB adapter preserves a collection-like access pattern; it is
   not a substitute for relational constraints between every domain entity.
 - There is no MongoDB runtime dependency in the active backend configuration.
-- Email and file storage depend on managed external integrations.
+- Owner KYC saves and decisions update the owner account and application atomically. Submitted details are frozen for admin review while rejected drafts are edited.
+- New owner files default to PostgreSQL (maximum 8 MB each); size database storage and backups accordingly. Legacy managed objects and email still require the configured integration.
 - External payment, map, and storage services must be configured and tested in
   the target environment; a successful local frontend build does not verify
   those providers.

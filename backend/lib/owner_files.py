@@ -1,0 +1,54 @@
+"""Durable owner file storage and conservative content classification.
+
+New owner files use the configured PostgreSQL database by default. Existing
+managed-storage objects retain their original locator and read path.
+"""
+import asyncio
+import os
+
+from lib.db import db
+from lib.storage import get_object, put_object
+
+MAX_BYTES = 8 * 1024 * 1024
+IMAGE_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+DOC_TYPES = {**IMAGE_TYPES, "application/pdf": "pdf"}
+
+
+def detect_content_type(data: bytes) -> str | None:
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data.startswith(b"%PDF-"):
+        return "application/pdf"
+    return None
+
+
+async def store_owner_file(metadata: dict, content: bytes) -> None:
+    backend = os.environ.get("OWNER_FILE_STORAGE", "postgres").strip().lower() or "postgres"
+    if backend == "postgres":
+        metadata["storage_backend"] = "postgres"
+        # Keep metadata compatible with existing records; the locator is a file ID.
+        metadata["storage_path"] = metadata["id"]
+        await db.store_owner_file(metadata, content)
+    elif backend == "emergent":
+        result = await asyncio.to_thread(
+            put_object, metadata["storage_path"], content, metadata["content_type"]
+        )
+        metadata["storage_path"] = result.get("path", metadata["storage_path"])
+        metadata["storage_backend"] = "emergent"
+        await db.files.insert_one(metadata)
+    else:
+        raise ValueError("OWNER_FILE_STORAGE must be postgres or emergent")
+
+
+async def read_owner_file(metadata: dict) -> tuple[bytes, str]:
+    if metadata.get("storage_backend") == "postgres":
+        record = await db.read_owner_file(metadata["id"])
+        if record is None:
+            raise FileNotFoundError("File content not found")
+        return record
+    # Legacy records have no storage_backend. Do not reroute them to PostgreSQL.
+    return await asyncio.to_thread(get_object, metadata["storage_path"])
