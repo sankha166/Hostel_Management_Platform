@@ -6,7 +6,8 @@ import { AppGate, PaymentCancel, PaymentSuccess } from "@/pages/Auth";
 import { AuthDialog, LoginPage, RegisterPage } from "@/pages/LoginPage";
 import { FoodPage, MyStay, SmartMatch, StudentHome, WalletPage, WishlistPage } from "@/pages/Student";
 import { OwnerPayments, OwnerProperties, OwnerPropertyDetail } from "@/pages/Owner";
-import { OwnerOverview, OwnerProfilePage, PropertyWizard } from "@/pages/OwnerPro";
+import { OwnerOverview, PropertyWizard } from "@/pages/OwnerPro";
+import { OwnerProfilePage } from "@/pages/OwnerProfilePage";
 import { RoommatesPage } from "@/pages/Roommates";
 import { AdminHome, Messages, ProfilePage, SettingsPage } from "@/pages/Shared";
 

@@ -122,7 +122,7 @@ async def save_kyc(body: KycIn, member: dict = Depends(owner_member)):
     if cur and cur["status"] in ("pending", "verified"):
         raise HTTPException(status_code=409, detail="Profile is " + ("under review" if cur["status"] == "pending" else "verified") + " — it can't be edited now")
     d = body.docs
-    await assert_own_files(member["user_id"], [d.photo, d.id_proof, d.pan_card, d.business_doc], {"kyc_doc"})
+    await assert_own_files(member["user_id"], [d.photo, d.id_proof, d.id_proof_front, d.id_proof_back, d.pan_card, d.business_doc], {"kyc_doc"})
     status = (cur or {}).get("status", "draft")
     kyc = Kyc(**body.model_dump(), owner_id=member["user_id"], status=status,
               rejection_reason=(cur or {}).get("rejection_reason", ""), updated_at=now_iso(),
@@ -145,9 +145,12 @@ def validate_kyc(k: dict) -> list[str]:
     if not rule.match(i["id_number"].strip().upper()): errs.append(msg)
     if not PAN_RE.match(i["pan_number"].strip().upper()): errs.append("PAN must look like ABCDE1234F")
     if b["gstin"] and not GSTIN_RE.match(b["gstin"].strip().upper()): errs.append("GSTIN must be 15 characters (e.g. 19AACCG4820K1Z2)")
-    if not b["legal_name"].strip(): errs.append("Legal business / host name")
+    if b.get("host_type", "individual") == "registered_business" and not b["legal_name"].strip(): errs.append("Registered legal business name")
+    if b.get("gst_registered") and not b["gstin"].strip(): errs.append("GSTIN")
     if not d["photo"]: errs.append("Your photograph")
-    if not d["id_proof"]: errs.append("Identity document upload")
+    if not (d.get("id_proof_front") or d["id_proof"]): errs.append("Identity document front upload")
+    if not (d.get("id_proof_back") or d["id_proof"]): errs.append("Identity document back upload")
+    if b.get("gst_registered") and not d["business_doc"]: errs.append("GST certificate upload")
     if not d["pan_card"]: errs.append("PAN card upload")
     return errs
 

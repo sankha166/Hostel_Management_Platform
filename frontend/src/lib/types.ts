@@ -59,9 +59,9 @@ export interface FileRef {
 export interface KycIn {
   personal: { full_name: string; dob: string; gender: string; phone: string; alt_phone: string; email: string };
   address: { line1: string; state: string; district: string; city: string; pincode: string };
-  business: { legal_name: string; brand_name: string; gstin: string; trade_license: string; business_email: string; operating_since: string; description: string };
+  business: { host_type: "individual" | "registered_business"; gst_registered: boolean; legal_name: string; brand_name: string; gstin: string; trade_license: string; business_email: string; operating_since: string; description: string };
   identity: { id_type: "aadhaar" | "passport" | "driving_license" | "voter_id"; id_number: string; pan_number: string };
-  docs: { photo: string; id_proof: string; pan_card: string; business_doc: string };
+  docs: { photo: string; id_proof: string; id_proof_front: string; id_proof_back: string; pan_card: string; business_doc: string };
 }
 
 export interface Kyc extends KycIn {

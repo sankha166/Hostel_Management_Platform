@@ -182,6 +182,8 @@ class KycAddress(BaseModel):
 
 
 class KycBusiness(BaseModel):
+    host_type: Literal["individual", "registered_business"] = "individual"
+    gst_registered: bool = False
     legal_name: str = ""
     brand_name: str = ""
     gstin: str = ""
@@ -199,7 +201,9 @@ class KycIdentity(BaseModel):
 
 class KycDocs(BaseModel):
     photo: str = ""         # file ids
-    id_proof: str = ""
+    id_proof: str = ""     # legacy combined identity document
+    id_proof_front: str = ""
+    id_proof_back: str = ""
     pan_card: str = ""
     business_doc: str = ""  # optional GST certificate / trade licence
 

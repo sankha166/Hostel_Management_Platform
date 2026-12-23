@@ -49,11 +49,12 @@ export function KycQueue() {
           <div className="mt-4 grid gap-4 text-sm sm:grid-cols-3">
             <div><p className="text-xs font-bold uppercase text-ink-2">Personal</p><p>DOB {k.personal.dob || "—"} · {k.personal.gender || "—"}</p><p>{k.personal.phone}{k.personal.alt_phone && ` / ${k.personal.alt_phone}`}</p><p className="truncate">{k.personal.email}</p></div>
             <div><p className="text-xs font-bold uppercase text-ink-2">Address</p><p>{k.address.line1}</p><p>{[k.address.city, k.address.district, k.address.state, k.address.pincode].filter(Boolean).join(", ")}</p></div>
-            <div><p className="text-xs font-bold uppercase text-ink-2">Identity & business</p><p>{ID_LABEL[k.identity.id_type]}: <b>{k.identity.id_number}</b></p><p>PAN: <b>{k.identity.pan_number}</b></p><p>GSTIN: {k.business.gstin || "—"} · Licence: {k.business.trade_license || "—"}</p></div>
+            <div><p className="text-xs font-bold uppercase text-ink-2">Identity & business</p><p>Host type: <b>{k.business.host_type === "registered_business" ? "Registered business" : "Individual host"}</b></p><p>{ID_LABEL[k.identity.id_type]}: <b>{k.identity.id_number}</b></p><p>PAN: <b>{k.identity.pan_number}</b></p><p>GSTIN: {k.business.gstin || "—"} · Licence: {k.business.trade_license || "—"}</p></div>
           </div>
           <div className="mt-4 flex flex-wrap gap-4 rounded-xl bg-lav-3 p-3">
             <DocLink id={k.docs.photo} label="Photograph" testid={`kyc-review-photo-${k.owner_id}`} />
-            <DocLink id={k.docs.id_proof} label={ID_LABEL[k.identity.id_type]} testid={`kyc-review-id-${k.owner_id}`} />
+            <DocLink id={k.docs.id_proof_front || k.docs.id_proof} label={`${ID_LABEL[k.identity.id_type]} front`} testid={`kyc-review-id-front-${k.owner_id}`} />
+            <DocLink id={k.docs.id_proof_back || k.docs.id_proof} label={`${ID_LABEL[k.identity.id_type]} back`} testid={`kyc-review-id-back-${k.owner_id}`} />
             <DocLink id={k.docs.pan_card} label="PAN card" testid={`kyc-review-pan-${k.owner_id}`} />
             <DocLink id={k.docs.business_doc} label="GST / licence" testid={`kyc-review-business-${k.owner_id}`} />
           </div>
