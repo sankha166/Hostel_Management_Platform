@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowLeft, ArrowRight, BadgeCheck, Building2, Check, CheckCircle2, Clock, FileCheck2, Lock, Pencil, Plus, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, BadgeCheck, Building2, Check, CheckCircle2, Clock, FileCheck2, Lock, Pencil, Plus, ShieldCheck, Camera, MapPin, UserRound, BriefcaseBusiness, CreditCard, Save, Info } from "lucide-react";
 import { apiBlobUrl, apiGet, apiPost, apiPut, errMsg } from "@/lib/api";
 import type { Kyc, KycIn, OwnerProperty } from "@/lib/types";
 import { DocLink, DocUpload } from "@/components/uploads";
@@ -12,7 +12,7 @@ import { INDIA, PAN_RE, PHONE_RE, PIN_RE, STATES, GSTIN_RE, cityFromDistrict } f
 import { queryClient } from "@/lib/queryClient";
 import { useMe } from "@/lib/useMe";
 
-const input="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-[#1765C0] focus:ring-2 focus:ring-blue-100 disabled:bg-slate-50";
+const input="w-full min-w-0 rounded-lg border border-line bg-white px-3.5 py-3 text-sm text-ink outline-none transition focus:border-violet-brand focus:ring-2 focus:ring-violet-brand/10 disabled:bg-lav-3 disabled:text-ink-2";
 const ID_LABEL={aadhaar:"Aadhaar",passport:"Passport",driving_license:"Driving Licence",voter_id:"Voter ID"} as const;
 const EMPTY:KycIn={
  personal:{full_name:"",dob:"",gender:"",phone:"",alt_phone:"",email:""},
@@ -21,9 +21,10 @@ const EMPTY:KycIn={
  identity:{id_type:"aadhaar",id_number:"",pan_number:""},
  docs:{photo:"",id_proof:"",id_proof_front:"",id_proof_back:"",pan_card:"",business_doc:""}
 };
-const STEPS=["Personal details","Host information","Identity documents","Review & submit"];
+const STEPS=["Personal information","Host & business info","Identity & documents","Review & submit"];
+const STEP_HINTS=["Identity and contact details","Host type, name and GST details","Upload ID and PAN documents","Check and submit for approval"];
 function Field({label,children,hint,required}:{label:string;children:React.ReactNode;hint?:string;required?:boolean}){
- return <label className="block text-sm font-medium text-[#26384B]">{label}{required&&<span className="text-red-600"> *</span>}<div className="mt-1.5">{children}</div>{hint&&<span className="mt-1 block text-xs font-normal text-slate-500">{hint}</span>}</label>;
+ return <label className="block min-w-0 text-[13px] font-semibold text-ink">{label}{required&&<span className="text-red-600"> *</span>}<div className="mt-2">{children}</div>{hint&&<span className="mt-1.5 block text-xs font-normal leading-5 text-ink-2">{hint}</span>}</label>;
 }
 function Summary({label,value}:{label:string;value:React.ReactNode}){
  return <div className="flex flex-wrap justify-between gap-2 border-b border-slate-100 py-2.5 last:border-0"><span className="text-xs text-slate-500">{label}</span><span className="max-w-[68%] text-right text-sm font-medium text-[#26384B]">{value||"—"}</span></div>;
@@ -41,7 +42,7 @@ function errors(k:KycIn){
  if(k.personal.full_name.trim().length<3)e.push("Full legal name");
  if(!k.personal.dob)e.push("Date of birth");
  if(!PHONE_RE.test(k.personal.phone.trim()))e.push("Valid mobile number");
- if(!k.personal.email.trim())e.push("Email address");
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(k.personal.email.trim()))e.push("Email address");
  if(!k.address.line1.trim()||!k.address.state||!k.address.city.trim())e.push("Complete residential address");
  if(!PIN_RE.test(k.address.pincode.trim()))e.push("6-digit PIN code");
  if(!k.business.brand_name.trim())e.push("Hostel / PG brand name");
@@ -72,7 +73,8 @@ export function OwnerProfilePage(){
  },[q.data]);
  const status=q.data?.status||"draft";
  const locked=status==="pending"||status==="verified";
- const dashboard=status==="pending"||status==="verified"||(status==="rejected"&&!editRejected);
+ const completedPercent=step===3&&errors(k).length===0?100:Math.round(step*25);
+  const dashboard=status==="pending"||status==="verified"||(status==="rejected"&&!editRejected);
  const photo=usePrivateImage(k.docs.photo);
  const patch=<S extends keyof KycIn>(section:S,value:Partial<KycIn[S]>)=>setK(old=>({...old,[section]:{...old[section],...value}}));
  const refresh=()=>["owner-kyc","me","notifications","owner-props"].forEach(key=>queryClient.invalidateQueries({queryKey:[key]}));
