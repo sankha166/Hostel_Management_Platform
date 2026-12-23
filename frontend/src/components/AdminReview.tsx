@@ -29,7 +29,11 @@ function RejectDialog({ open, title, onClose, onConfirm, pending }: { open: bool
   );
 }
 
+function useManualReview(){
+  return useQuery({queryKey:["registration-policy"],queryFn:()=>apiGet<{mode:string}>("/registration/requirements")}).data?.mode==="manual";
+}
 export function KycQueue() {
+  const manual = useManualReview();
   const [filter, setFilter] = useState("pending");
   const q = useQuery({ queryKey: ["admin-kyc", filter], queryFn: () => apiGet<Kyc[]>(`/admin/kyc?status=${filter}`) });
   const [rejecting, setRejecting] = useState<string | null>(null);
@@ -58,7 +62,7 @@ export function KycQueue() {
             <DocLink id={k.docs.business_doc} label="GST / licence" testid={`kyc-review-business-${k.owner_id}`} />
           </div>
           {k.rejection_reason && <p className="mt-3 text-xs text-[#B91C1C]">Last rejection: {k.rejection_reason}</p>}
-          {k.status === "pending" && <div className="mt-4 flex justify-end gap-2">
+          {manual && k.status === "pending" && <div className="mt-4 flex justify-end gap-2">
             <button onClick={() => setRejecting(k.owner_id)} className="inline-flex items-center gap-1.5 rounded-full border border-[#FCA5A5] bg-white px-4 py-2 text-sm font-semibold text-[#B91C1C]" data-testid={`kyc-reject-${k.owner_id}`}><XCircle className="h-4 w-4" />Reject</button>
             <button disabled={verify.isPending} onClick={() => verify.mutate(k.owner_id)} className="inline-flex items-center gap-1.5 rounded-full bg-[#16A34A] px-4 py-2 text-sm font-semibold text-white" data-testid={`kyc-verify-${k.owner_id}`}><BadgeCheck className="h-4 w-4" />Verify owner</button>
           </div>}
@@ -69,6 +73,7 @@ export function KycQueue() {
 }
 
 export function PropertyReview() {
+  const manual = useManualReview();
   const props = useQuery({ queryKey: ["admin-props"], queryFn: () => apiGet<AdminProperty[]>("/admin/properties") });
   const [rejecting, setRejecting] = useState<string | null>(null);
   const done = () => { inv("admin-props", "admin-stats"); setRejecting(null); };
@@ -97,7 +102,7 @@ export function PropertyReview() {
               {p.docs.noc_doc && <DocLink id={p.docs.noc_doc} label="NOC" testid={`property-review-noc-${p.id}`} />}
               {p.lat != null && <a href={p.maps_url || `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-violet-brand" data-testid={`property-review-map-${p.id}`}><MapPin className="h-3.5 w-3.5" />Check location<ExternalLink className="h-3 w-3" /></a>}
             </div>
-            <div className="mt-4 flex justify-end gap-2">
+            <div hidden={!manual} className={manual?"mt-4 flex justify-end gap-2":"hidden"}>
               <button onClick={() => setRejecting(p.id)} className="inline-flex items-center gap-1.5 rounded-full border border-[#FCA5A5] bg-white px-4 py-2 text-sm font-semibold text-[#B91C1C]" data-testid={`property-reject-${p.id}`}><XCircle className="h-4 w-4" />Reject</button>
               <button disabled={approve.isPending} onClick={() => approve.mutate(p.id)} className="inline-flex items-center gap-1.5 rounded-full bg-[#16A34A] px-4 py-2 text-sm font-semibold text-white" data-testid={`property-approve-${p.id}`}><BadgeCheck className="h-4 w-4" />Approve & publish</button>
             </div>

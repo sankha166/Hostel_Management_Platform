@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   BadgeCheck, Building2, CreditCard, Heart, Home, LayoutDashboard, LogOut, Menu, MessageSquare,
-  PlusSquare, Search, Settings, ShieldCheck, Sparkles, User, Utensils, Wallet, Star, MapPin, ArrowRight,
+  PlusSquare, Search, Settings, ShieldCheck, Sparkles, User, Utensils, Wallet, Star, MapPin,
  Users,
  ChevronRight,
 } from "lucide-react";
@@ -203,6 +203,7 @@ export function PropertyCardView({ p, wished, onWish, testid }: { p: PropertyCar
 type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean };
 const NAV: Record<Role, NavItem[]> = {
   student: [
+    { to: "/student/reservations", label: "Reservations", icon: <Home className="h-4 w-4" /> },
     { to: "/student", label: "Dashboard", icon: <LayoutDashboard className="h-4 w-4" />, end: true },
     { to: "/explore", label: "Explore Hostels", icon: <Search className="h-4 w-4" /> },
     { to: "/student/stay", label: "My Stay", icon: <Home className="h-2 w-10" /> },
@@ -216,6 +217,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/settings", label: "Settings", icon: <Settings className="h-4 w-4" /> },
   ],
   owner: [
+    { to: "/owner/reservations", label: "Reservations & pricing", icon: <Home className="h-4 w-4" /> },
     { to: "/owner", label: "Overview", icon: <LayoutDashboard className="h-4 w-4" />, end: true },
     { to: "/owner/properties", label: "My Properties", icon: <Building2 className="h-4 w-4" /> },
     { to: "/owner/properties/new", label: "Add Property", icon: <PlusSquare className="h-4 w-4" /> },
@@ -225,6 +227,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/settings", label: "Settings", icon: <Settings className="h-4 w-4" /> },
   ],
   admin: [
+    { to: "/admin/reservations", label: "Operations", icon: <Home className="h-4 w-4" /> },
     { to: "/admin", label: "Control Center", icon: <ShieldCheck className="h-4 w-4" />, end: true },
     { to: "/owner", label: "Owner View", icon: <Building2 className="h-4 w-4" /> },
     { to: "/explore", label: "Explore Hostels", icon: <Search className="h-4 w-4" /> },

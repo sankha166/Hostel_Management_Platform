@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import {
-  ArrowRight, BadgeCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Cpu, GraduationCap, Headphones, Home as HomeIcon,
+  ArrowRight, BadgeCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Cpu, Headphones, Home as HomeIcon,
   Heart, List, Map as MapIcon, MapPin, Search, ShieldCheck, SlidersHorizontal, Star, Users, Zap, ChefHat, BedDouble, Building, Landmark, Castle, Mountain, Waves,
 } from "lucide-react";
 import { apiGet, apiPost, errMsg } from "@/lib/api";
@@ -661,6 +661,7 @@ export function PropertyPage() {
                   : !me ? <AuthModalLink to={`/login?redirect=${encodeURIComponent(`/property/${id}`)}`} className="btn-pill mt-3 w-full" data-testid="booking-login-button">Sign in to book</AuthModalLink>
                   : me.profile.role !== "student" ? <p className="mt-3 rounded-xl bg-lav-3 p-3 text-xs text-ink-2" data-testid="booking-role-note">Booking requests are made from a student account.</p>
                   : <button onClick={() => book.mutate()} disabled={book.isPending} className="btn-pill mt-3 w-full" data-testid="booking-submit-button">{book.isPending ? "Sending…" : "Request to Book"}</button>}
+                {me?.profile.role === "student" && <Link to={`/student/reservations?property=${p.id}`} className="btn-soft mt-2 w-full">Check instant availability</Link>}
                 {me?.profile.role === "student" && <Link to={`/student/smart-match?property=${p.id}`} className="btn-soft mt-2 w-full" data-testid="property-smart-match-button">See my best-match room</Link>}
               </div>
             </aside>

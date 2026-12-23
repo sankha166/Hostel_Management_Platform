@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Bell, Check, ChevronRight, Lock, MessageSquare, Palette, Send, User, Users, Building2, CreditCard, AlertTriangle, CalendarDays } from "lucide-react";
 import { apiGet, apiPatch, apiPost, errMsg } from "@/lib/api";
-import type { AdminProperty, AdminStats, AdminUser, Booking, Complaint, ConversationView, Message, Payment, Profile } from "@/lib/types";
+import type { AdminStats, AdminUser, Booking, Complaint, ConversationView, Message, Payment, Profile } from "@/lib/types";
 import { Empty, PageHeader, Pill, StatCard, statusTone } from "@/components/shell";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RevenueChart, OccupancyDonut } from "@/pages/Owner";

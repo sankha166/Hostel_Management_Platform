@@ -24,7 +24,7 @@ from lib.db import db
 async def lifespan(app: FastAPI):
     await db.open()
     try:
-        if os.environ.get("SEED_DEMO_DATA", "false").lower() == "true" \
+        if os.getenv("APP_ENV") in ("development","test") and os.environ.get("SEED_DEMO_DATA", "false").lower() == "true" \
                 and await db.properties.count_documents({"seed": True}) == 0:
             from seed import main as seed_demo_data
             await seed_demo_data()
@@ -71,6 +71,8 @@ from routers import (admin, auth, cron, kyc, notifications, roommates, bookings,
                      messages, payments, properties, rooms, smart_match,
                      stays, wallet, wishlist)
 
+from routers import reservations
+api_router.include_router(reservations.router)
 api_router.include_router(auth.router)
 api_router.include_router(me.router)
 api_router.include_router(properties.router)

@@ -1,5 +1,10 @@
 """PostgreSQL JSONB persistence and the small document API used by the routers."""
 
+import asyncio
+from contextvars import ContextVar
+from contextlib import asynccontextmanager
+from functools import wraps
+
 import json
 import os
 from dataclasses import dataclass
@@ -32,7 +37,35 @@ class WriteResult:
     upserted_id: str | None = None
 
 
+_current = ContextVar("marketplace_transaction", default=None)
+
+
+def atomic(fn):
+    """Serialize short inventory and ledger mutations across API and worker processes."""
+    @wraps(fn)
+    async def wrapped(*args, **kwargs):
+        if _current.get() and _current.get()[0] is asyncio.current_task():
+            return await fn(*args, **kwargs)
+        async with db._pool.connection() as conn, conn.transaction():
+            await conn.execute("SELECT pg_advisory_xact_lock(732018)")
+            token = _current.set((asyncio.current_task(), conn))
+            try:
+                return await fn(*args, **kwargs)
+            finally:
+                _current.reset(token)
+    return wrapped
+
+
 class PostgresDatabase:
+    @asynccontextmanager
+    async def connection(self):
+        state = _current.get()
+        if state and state[0] is asyncio.current_task():
+            yield state[1]
+        else:
+            async with self._pool.connection() as conn:
+                yield conn
+
     def __init__(self, dsn: str) -> None:
         self._pool = AsyncConnectionPool(
             dsn,
@@ -222,14 +255,14 @@ class PostgresCollection:
     def find(self, query: dict | None = None, projection: dict | None = None) -> "DocumentCursor":
         return DocumentCursor(self, query or {}, projection)
 
-    async def find_one(self, query: dict | None = None, projection: dict | None = None) -> dict | None:
-        rows = await self._fetch(query or {}, projection, limit=1)
+    async def find_one(self, query: dict | None = None, projection: dict | None = None, sort=None) -> dict | None:
+        rows = await self._fetch(query or {}, projection, limit=1, sort=sort)
         return rows[0] if rows else None
 
     async def insert_one(self, document: dict) -> WriteResult:
         key = _record_key(self.name, document)
         try:
-            async with self._database._pool.connection() as conn:
+            async with self._database.connection() as conn:
                 await conn.execute(
                     "INSERT INTO rn_documents (collection, record_key, document) VALUES (%s, %s, %s)",
                     (self.name, key, _jsonb(document)),
@@ -241,7 +274,7 @@ class PostgresCollection:
     async def insert_many(self, documents: list[dict]) -> WriteResult:
         values = [(self.name, _record_key(self.name, doc), _jsonb(doc)) for doc in documents]
         try:
-            async with self._database._pool.connection() as conn:
+            async with self._database.connection() as conn:
                 async with conn.transaction():
                     async with conn.cursor() as cursor:
                         await cursor.executemany(
@@ -254,7 +287,7 @@ class PostgresCollection:
 
     async def count_documents(self, query: dict | None = None) -> int:
         where, params = _compile_filter(query or {})
-        async with self._database._pool.connection() as conn:
+        async with self._database.connection() as conn:
             row = await (await conn.execute(
                 f"SELECT COUNT(*) FROM rn_documents WHERE collection = %s AND {where}",
                 (self.name, *params),
@@ -307,14 +340,14 @@ class PostgresCollection:
         if limit is not None:
             sql += " LIMIT %s"
             values.append(limit)
-        async with self._database._pool.connection() as conn:
+        async with self._database.connection() as conn:
             rows = await (await conn.execute(sql, values)).fetchall()
         return [_project(row[1], projection) for row in rows]
 
     async def _update(self, query: dict, update: dict, *, upsert: bool, many: bool) -> WriteResult:
         where, params = _compile_filter(query)
         result = WriteResult()
-        async with self._database._pool.connection() as conn:
+        async with self._database.connection() as conn:
             async with conn.transaction():
                 sql = f"SELECT record_key, document FROM rn_documents WHERE collection = %s AND {where} FOR UPDATE"
                 rows = await (await conn.execute(sql, (self.name, *params))).fetchall()
@@ -348,7 +381,7 @@ class PostgresCollection:
         if not many:
             sql += f" AND record_key = (SELECT record_key FROM rn_documents WHERE collection = %s AND {where} LIMIT 1)"
             params = [*params, self.name, *params]
-        async with self._database._pool.connection() as conn:
+        async with self._database.connection() as conn:
             cursor = await conn.execute(sql, (self.name, *params))
         return WriteResult(deleted_count=max(0, cursor.rowcount))
 

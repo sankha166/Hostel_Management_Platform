@@ -1,12 +1,14 @@
 """Properties: public marketplace listing/detail + owner CRUD."""
 
 import re
+from lib.verification import public_filter, automatic, enqueue
+from lib.inventory import remaining, unlocked
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from lib.authz import current_member, not_found, owner_member
-from lib.db import db
+from lib.db import db, atomic
 from lib.notify import notify, notify_admins
 from lib.util import now_iso
 from models.nexus import Property, PropertyIn, Room
@@ -58,8 +60,9 @@ async def attach_price_from(props: list[dict]) -> list[dict]:
     ids = [p["id"] for p in props]
     rooms = await db.rooms.find(
         {"property_id": {"$in": ids}, "status": "active"},
-        {"_id": 0, "property_id": 1, "rent_amount": 1, "room_type": 1, "beds_total": 1, "beds_occupied": 1, "amenities": 1},
+        {"_id": 0, "id":1, "property_id": 1, "rent_amount": 1, "room_type": 1, "beds_total": 1, "beds_occupied": 1, "amenities": 1},
     ).to_list(2000)
+    await remaining(rooms)
     min_rent: dict[str, float] = {}
     room_types: dict[str, set[str]] = {}
     available_beds: dict[str, int] = {}
@@ -69,7 +72,7 @@ async def attach_price_from(props: list[dict]) -> list[dict]:
         min_rent[pid] = min(min_rent.get(pid, float("inf")), float(r.get("rent_amount") or 0))
         if r.get("room_type"):
             room_types.setdefault(pid, set()).add(r["room_type"])
-        available_beds[pid] = available_beds.get(pid, 0) + max(0, int(r.get("beds_total", 0)) - int(r.get("beds_occupied", 0)))
+        available_beds[pid] = available_beds.get(pid, 0) + r["beds_left"]
         room_amenities.setdefault(pid, set()).update(a for a in r.get("amenities", []) if a)
     for p in props:
         cheapest = min_rent.get(p["id"])
@@ -83,7 +86,7 @@ async def attach_price_from(props: list[dict]) -> list[dict]:
 @router.get("/properties/facets")
 async def property_search_facets():
     """Return filter options derived from active listings and their live rooms."""
-    props = await db.properties.find({"status": "active"}, {"_id": 0}).to_list(5000)
+    props = await db.properties.find(public_filter(), {"_id": 0}).to_list(5000)
     props = await attach_price_from(props)
     cities = {p.get("city", "").strip() for p in props if p.get("city", "").strip()}
     return {
@@ -114,7 +117,7 @@ async def search_properties(
     """Search active listings using real property and room inventory data."""
     if min_price is not None and max_price is not None and min_price > max_price:
         raise HTTPException(status_code=422, detail="Minimum price cannot exceed maximum price")
-    clauses: list[dict] = [{"status": "active"}]
+    clauses: list[dict] = [public_filter()]
     if city and city.strip():
         clauses.append({"city": {"$regex": re.escape(city.strip()), "$options": "i"}})
     if area and area.strip():
@@ -165,7 +168,7 @@ async def list_properties(
     search: str | None = None,
     limit: int = Query(default=24, le=100),
 ):
-    q: dict = {"status": "active"}
+    q: dict = public_filter()
     if city and city != "All Cities":
         q["city"] = city
     if search:
@@ -178,21 +181,20 @@ async def list_properties(
 
 @router.get("/properties/cities")
 async def list_cities():
-    used = await db.properties.distinct("city", {"status": "active"})
+    used = await db.properties.distinct("city", public_filter())
     ordered = [c for c in CITIES if c in used] + [c for c in used if c not in CITIES]
     return ordered
 
 
 @router.get("/properties/{property_id}")
 async def property_detail(property_id: str):
-    p = await db.properties.find_one({"id": property_id, "status": "active"}, {"_id": 0})
+    p = await db.properties.find_one({"id": property_id, **public_filter()}, {"_id": 0})
     if not p:
         raise not_found()
     rooms = await db.rooms.find(
         {"property_id": property_id, "status": "active"}, {"_id": 0}
     ).sort([("floor", 1), ("room_number", 1)]).to_list(500)
-    for r in rooms:
-        r["beds_left"] = max(0, r.get("beds_total", 0) - r.get("beds_occupied", 0))
+    await remaining(rooms)
     p = (await attach_price_from([p]))[0]
     total_beds = sum(r.get("beds_total", 0) for r in rooms)
     occupied = sum(r.get("beds_occupied", 0) for r in rooms)
@@ -247,6 +249,11 @@ def _validate(body: PropertyIn, creating: bool) -> None:
 
 
 async def _check_files(member: dict, body: PropertyIn) -> None:
+    if automatic():
+        if not await db.owner_kyc.find_one({"owner_id":member["user_id"],"status":"verified","verified_until":{"$gt":now_iso()}}):
+            raise HTTPException(409,"Verify your current operator identity first")
+        if not body.docs.ownership_doc or not body.docs.business_doc:
+            raise HTTPException(422,"Attach operating authority and business evidence")
     d = body.docs
     await assert_own_files(member["user_id"], [d.ownership_doc, d.business_doc, d.noc_doc], {"property_doc"})
     img_ids = [u.rsplit("/", 1)[-1] for u in body.images if u.startswith("/api/public/images/")]
@@ -264,26 +271,31 @@ def _generate_rooms(property_id: str, configs) -> list[dict]:
 
 
 @router.post("/owner/properties", response_model=Property)
-async def create_property(body: PropertyIn, member: dict = Depends(owner_member)):
+@atomic
+async def create_property(body: PropertyIn, consent: bool = False, member: dict = Depends(owner_member)):
     if member["role"] != "admin" and member.get("kyc_status") != "verified":
         raise HTTPException(status_code=403, detail="Complete your profile verification before adding a property")
     _validate(body, creating=True)
+    if automatic() and not consent:
+        raise HTTPException(422,"Authorize property verification first")
     await _check_files(member, body)
     prop = Property(
         **{**body.model_dump(), "base_price": min(rc.price for rc in body.room_configs)},
         owner_id=member["user_id"],
         owner_name=member.get("full_name") or "Property Owner",
-        status="active" if member["role"] == "admin" else "pending_review",
+        status="active" if not automatic() and member["role"] == "admin" else "pending_review",
         created_at=now_iso(), submitted_at=now_iso(),
     )
     await db.properties.insert_one(prop.model_dump())
     rooms = _generate_rooms(prop.id, body.room_configs)
     if rooms:
         await db.rooms.insert_many(rooms)
+    await enqueue("property",prop.id,prop.owner_id)
     if prop.status == "pending_review":
-        await notify(member["user_id"], "Property submitted for review", f"{prop.name} will go live once our team verifies its documents.",
+        await notify(member["user_id"], "Property submitted for review", f"{prop.name} will go live once document checks pass.",
                      f"/owner/properties/{prop.id}", "info")
-        await notify_admins("New property to review", f"{prop.name}, {prop.city} by {prop.owner_name}", "/admin?tab=properties")
+        if not automatic():
+            await notify_admins("New property to review", f"{prop.name}, {prop.city} by {prop.owner_name}", "/admin?tab=properties")
     return prop
 
 
@@ -312,22 +324,33 @@ async def owner_property_detail(property_id: str, member: dict = Depends(owner_m
 
 
 @router.patch("/owner/properties/{property_id}", response_model=Property)
-async def update_property(property_id: str, body: PropertyIn, member: dict = Depends(owner_member)):
+@atomic
+async def update_property(property_id: str, body: PropertyIn, consent: bool = False, member: dict = Depends(owner_member)):
     cur = await _own_property(member, property_id)
+    await unlocked(property_id=property_id)
+    if automatic() and (cur["status"]=="suspended" or cur["owner_id"]!=member["user_id"]):
+        raise HTTPException(409,"Only the original operator can resubmit an unsuspended listing")
     _validate(body, creating=False)
+    if automatic() and not consent:
+        raise HTTPException(422,"Authorize property verification first")
     await _check_files(member, body)
     upd = {**body.model_dump(exclude={"room_configs"}), "owner_name": member.get("full_name") or "Property Owner"}
-    if cur.get("status") == "rejected":  # editing a rejected listing re-submits it
+    if automatic():
+        upd.update(status="pending_review",submitted_at=now_iso())
+    elif cur.get("status") == "rejected":  # editing a rejected listing re-submits it
         upd.update(status="pending_review", submitted_at=now_iso())
         await notify_admins("Property re-submitted", f"{body.name} was updated after rejection", "/admin?tab=properties")
     await db.properties.update_one({"id": property_id}, {"$set": upd})
+    await enqueue("property",property_id,cur["owner_id"])
     doc = await db.properties.find_one({"id": property_id}, {"_id": 0})
     return Property(**doc)
 
 
 @router.delete("/owner/properties/{property_id}")
+@atomic
 async def delete_property(property_id: str, member: dict = Depends(owner_member)):
     await _own_property(member, property_id)
+    await unlocked(property_id=property_id)
     active = await db.stays.count_documents({"property_id": property_id, "status": "active"})
     if active:
         raise HTTPException(status_code=409, detail="Property has active tenants — move them out first")
