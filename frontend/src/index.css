@@ -1,6 +1,5 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "@fontsource-variable/jetbrains-mono";
 @import "@fontsource-variable/plus-jakarta-sans";
 
 @custom-variant dark (&:is(.dark *));
@@ -8,7 +7,7 @@
 @theme inline {
     --font-heading: 'Plus Jakarta Sans Variable', sans-serif;
     --font-sans: 'Plus Jakarta Sans Variable', sans-serif;
-    --font-mono: 'JetBrains Mono Variable', monospace;
+    --font-mono: 'Plus Jakarta Sans Variable', sans-serif;
     /* Brand colours — overridden at runtime by ThemeProvider via CSS custom props */
     --color-violet-brand: var(--color-brand, #1765E8);
     --color-violet-deep:  var(--color-brand-deep, #1252C0);

@@ -145,8 +145,8 @@ export function Landing() {
   }, [location.hash, location.pathname]);
 
   return (
-    <div className="app-page-background min-h-screen bg-[#F8F5F2]">
-      <PublicHeader />
+    <div className="app-page-background relative min-h-screen bg-[#F8F5F2]">
+      <PublicHeader overlay />
       {/* HERO */}
       <section className="relative bg-white" data-testid="landing-hero">
         <img
@@ -155,8 +155,9 @@ export function Landing() {
   className="absolute inset-0 h-full w-full object-cover"
   fetchPriority="high"
 />
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-28 bg-gradient-to-b from-[#07182B]/70 via-[#07182B]/35 to-transparent" aria-hidden="true" />
                 <div className="absolute inset-0 hidden bg-gradient-to-r from-[#02050A]/95 via-[#040912]/82 to-[#02050A]/35 dark:block" aria-hidden="true" />
-        <div className="relative z-10 px-4 flex min-h-[300px] flex-col justify-center animate-fade-up">
+        <div className="relative z-10 px-4 flex min-h-[350px] flex-col justify-center animate-fade-up">
 
             <h1 className="max-w-[1020px]  text-4xl font-extrabold leading-[1.02] tracking-tight text-[#30599b] sm:text-5xl lg:text-[50px]" data-testid="hero-title">
               Find Your Perfect  Student Hostel<br /><span className="text-grad">Smarter with AI</span>

@@ -25,7 +25,7 @@ function SignedInActions({ data }: { data: MeResponse }) {
   const profilePath = profile.role === "owner" ? "/owner/profile" : "/profile";
   return (
     <>
-      <Link to={homeFor(profile.role)} className="inline-flex h-8.5 min-w-[100px] items-center justify-between gap-3 rounded-lg bg-[#1765E8]/15 px-4 text-sm font-semibold text-[#1765E8] transition-colors hover:bg-[#1765E8]/30 dark:bg-[#60A5FA]/30 dark:text-[#BFDBFE] dark:hover:bg-[#60A5FA]/35" data-testid="header-dashboard-button">
+      <Link to={homeFor(profile.role)} className="inline-flex h-8.5 min-w-[100px] items-center justify-between gap-3 rounded-lg bg-white/25 px-4 text-sm font-semibold text-[#fffff] transition-colors hover:bg-white/35 dark:bg-[#60A5FA]/30 dark:text-[#BFDBFE] dark:hover:bg-[#60A5FA]/35" data-testid="header-dashboard-button">
         {portalLabel}
       </Link>
       <Link to={profilePath} className=" ml-3 flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#D6E4F5] bg-white p-0.5 shadow-sm transition-all hover:border-[#1765E8] hover:shadow-md dark:border-[#263A54] dark:bg-[#0B1420] dark:hover:border-[#60A5FA]" data-testid="header-profile-button" aria-label="Open profile" title={profile.full_name}>
@@ -37,7 +37,7 @@ function SignedInActions({ data }: { data: MeResponse }) {
   );
 }
 
-export function PublicHeader() {
+export function PublicHeader({ overlay = false }: { overlay?: boolean }) {
   const [open, setOpen] = useState(false);
   const { data } = useMe();
   const location = useLocation();
@@ -49,14 +49,22 @@ export function PublicHeader() {
   const navLinkClass = (active: boolean) => cn(
     "inline-flex items-center whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors",
     active
-      ? "bg-[#1765E8]/10 font-semibold text-[#1765E8] dark:bg-[#60A5FA]/15 dark:text-[#BFDBFE]"
-      : "text-ink-2 hover:bg-[#1765E8]/5 hover:text-[#1765E8] dark:hover:bg-[#60A5FA]/10 dark:hover:text-[#BFDBFE]",
+      ? overlay
+        ? "bg-white/15 font-semibold text-white"
+        : "bg-[#1765E8]/10 font-semibold text-[#1765E8] dark:bg-[#60A5FA]/15 dark:text-[#BFDBFE]"
+      : overlay
+        ? "text-white/90 hover:bg-white/10 hover:text-white"
+        : "text-ink-2 hover:bg-[#1765E8]/5 hover:text-[#1765E8] dark:hover:bg-[#60A5FA]/10 dark:hover:text-[#BFDBFE]",
   );
   return (
-    <header className="sticky top-0 z-40 border-b border-white/60 bg-white/85 backdrop-blur-md">
+    <header className={cn(
+      overlay
+        ? "absolute inset-x-0 top-0 z-40 text-white"
+        : "sticky top-0 z-40 border-b border-white/40 bg-white/55 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-[#070C13]/55",
+    )}>
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-5">
-          <Logo />
+          <Logo light={overlay} blueBrand={overlay} />
           <nav className="hidden items-center gap-1 lg:flex" aria-label="Main navigation">
             {LINKS.map((l) => {
               const active = isLinkActive(l.to);
@@ -72,17 +80,32 @@ export function PublicHeader() {
           {data
             ? <SignedInActions data={data} />
             : <>
-                <AuthModalLink to="/login" className="rounded-lg border border-ink/15 px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-violet-brand hover:text-violet-brand" data-testid="header-login-button">Login</AuthModalLink>
-                <AuthModalLink to="/register" className="btn-pill rounded-lg !py-2" data-testid="header-register-button">Register</AuthModalLink>
+                <AuthModalLink to="/login" className={cn(
+                  "rounded-lg px-4 py-2 text-sm font-semibold transition-colors",
+                  overlay
+                    ? "border border-white/45 text-white hover:border-white hover:bg-white/10"
+                    : "border border-ink/15 text-ink hover:border-violet-brand hover:text-violet-brand",
+                )} data-testid="header-login-button">Login</AuthModalLink>
+                <AuthModalLink to="/register" className={cn(
+                  "rounded-lg !py-2",
+                  overlay
+                    ? "bg-white/60 px-3 text-[#17375F] hover:bg-white/90"
+                    : "btn-pill",
+                )} data-testid="header-register-button">Register</AuthModalLink>
               </>}
         </div>
         <div className="flex items-center gap-2 lg:hidden">
           {data && <SignedInActions data={data} />}
-          <button className="rounded-xl p-2" onClick={() => setOpen((o) => !o)} data-testid="public-mobile-menu-button" aria-label="Menu">{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
+          <button className={cn("rounded-xl p-2", overlay && "text-white")} onClick={() => setOpen((o) => !o)} data-testid="public-mobile-menu-button" aria-label="Menu">{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
         </div>
       </div>
       {open && (
-        <div className="border-t border-line bg-white px-4 pb-4 lg:hidden" data-testid="public-mobile-menu">
+        <div className={cn(
+          "border-t px-4 pb-4 lg:hidden",
+          overlay
+            ? "border-white/15 bg-[#02050A]/80 text-white backdrop-blur-md"
+            : "border-white/40 bg-white/75 backdrop-blur-xl dark:border-white/10 dark:bg-[#070C13]/80",
+        )} data-testid="public-mobile-menu">
           <nav aria-label="Main navigation" className="flex flex-col gap-1 pt-3">
             {LINKS.map((l) => {
               const active = isLinkActive(l.to);
@@ -90,8 +113,18 @@ export function PublicHeader() {
             })}
           </nav>
           {!data && <div className="mt-2 flex gap-2">
-              <AuthModalLink to="/login" className="btn-outline flex-1" onClick={() => setOpen(false)}>Login</AuthModalLink>
-              <AuthModalLink to="/register" className="btn-pill flex-1" onClick={() => setOpen(false)}>Register</AuthModalLink>
+              <AuthModalLink to="/login" className={cn(
+                "flex-1 rounded-lg px-4 py-2 text-sm font-semibold",
+                overlay
+                  ? "border border-white/45 text-white hover:bg-white/10"
+                  : "btn-outline",
+              )} onClick={() => setOpen(false)}>Login</AuthModalLink>
+              <AuthModalLink to="/register" className={cn(
+                "flex-1 rounded-lg",
+                overlay
+                  ? "bg-white px-4 py-2 text-sm font-semibold text-[#17375F] hover:bg-white/90"
+                  : "btn-pill",
+              )} onClick={() => setOpen(false)}>Register</AuthModalLink>
           </div>}
         </div>
       )}

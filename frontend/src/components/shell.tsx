@@ -16,16 +16,39 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { ApiError, apiPost } from "@/lib/api";
 import { toast } from "sonner";
 
-export function Logo({ light = false, size = "md" }: { light?: boolean; size?: "sm" | "md" }) {
+export function Logo({
+  light = false,
+  blueBrand = false,
+  size = "md",
+}: {
+  light?: boolean;
+  blueBrand?: boolean;
+  size?: "sm" | "md";
+}) {
+  const iconClass = size === "sm" ? "h-6 w-6" : "h-8 w-8";
+
   return (
-    <Link to="/" className="flex items-center gap-2" data-testid="brand-logo-link">
-      <svg viewBox="0 0 40 40" className={size === "sm" ? "h-8 w-8" : "h-9 w-9"} aria-hidden>
-        <path d="M5 19 20 6l15 13" fill="none" stroke={light ? "#fff" : "var(--color-brand)"} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M10 17v16h20V17" fill="none" stroke={light ? "#fff" : "var(--color-brand)"} strokeWidth="3.4" strokeLinejoin="round" />
-        <path d="M16 33v-9h8v9" fill="none" stroke={light ? "#DBEAFE" : "var(--color-brand-deep)"} strokeWidth="3" strokeLinejoin="round" />
-      </svg>
-      <span className={cn("font-extrabold leading-[1.05] tracking-tight", size === "sm" ? "text-sm" : "text-[15px]", light ? "text-white" : "text-ink")}>
-        Residential <span className={light ? "text-[#DBEAFE]" : "text-violet-brand"}>Nexus</span>
+    <Link
+      to="/"
+      className="flex items-center gap-2"
+      data-testid="brand-logo-link"
+    >
+      <img
+        src="/favicon.png"
+        alt="Residential Nexus logo"
+        className={`${iconClass} shrink-0 rounded-md object-contain`}
+      />
+      <span
+        className={cn(
+          "font-extrabold leading-[1.05] tracking-tight",
+          size === "sm" ? "text-base" : "text-xl",
+          blueBrand && "text-[#152338]",
+        )}
+      >
+        Residential{" "}
+        <span className={blueBrand ? "text-[#1765C0]" : light ? "text-[#DBEAFE]" : "text-violet-brand"}>
+          Nexus
+        </span>
       </span>
     </Link>
   );

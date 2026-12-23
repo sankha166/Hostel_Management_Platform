@@ -97,7 +97,7 @@ function ThemeSwitcher() {
           ].map((c) => (
             <div key={c.hex} className="flex items-center gap-3 rounded-xl border border-line bg-white p-3">
               <span className="h-9 w-9 shrink-0 rounded-lg border border-black/5 shadow-sm" style={{ background: c.hex }} />
-              <div><p className="text-xs font-bold text-ink">{c.name}</p><p className="text-[11px] text-ink-2 font-mono">{c.hex}</p></div>
+              <div><p className="text-xs font-bold text-ink">{c.name}</p><p className="text-[11px] text-ink-2">{c.hex}</p></div>
             </div>
           ))}
         </div>
