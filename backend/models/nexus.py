@@ -205,7 +205,8 @@ class KycDocs(BaseModel):
     id_proof_front: str = ""
     id_proof_back: str = ""
     pan_card: str = ""
-    business_doc: str = ""  # optional GST certificate / trade licence
+    business_doc: str = ""  # GST certificate (legacy: GST / licence)
+    trade_license_doc: str = ""  # optional trade licence / registration proof
 
 
 class KycIn(BaseModel):
@@ -224,6 +225,7 @@ class Kyc(KycIn):
     submitted_at: str | None = None
     reviewed_at: str | None = None
     updated_at: str | None = None
+    consented_at: str | None = None
 
 
 class FileRef(BaseModel):

@@ -2,14 +2,14 @@
 
 import asyncio
 import random
-import re
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 
 from lib.authz import current_member, not_found, owner_member, require_role
 from lib.db import db
+from lib.kyc_validation import normalize_kyc, validate_kyc
 from lib.notify import decision_email, notify, notify_admins
 from lib.storage import APP_NAME, get_object, put_object
 from lib.util import now_iso
@@ -21,17 +21,6 @@ IMAGE_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 DOC_TYPES = {**IMAGE_TYPES, "application/pdf": "pdf"}
 PURPOSES = {"kyc_doc": DOC_TYPES, "property_doc": DOC_TYPES, "property_image": IMAGE_TYPES, "avatar": IMAGE_TYPES}
 MAX_BYTES = 8 * 1024 * 1024
-
-PAN_RE = re.compile(r"^[A-Z]{5}[0-9]{4}[A-Z]$")
-GSTIN_RE = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
-PIN_RE = re.compile(r"^[1-9][0-9]{5}$")
-PHONE_RE = re.compile(r"^(\+91[\s-]?)?[6-9][0-9]{4}[\s-]?[0-9]{5}$")
-ID_RULES = {
-    "aadhaar": (re.compile(r"^[2-9][0-9]{3}\s?[0-9]{4}\s?[0-9]{4}$"), "Aadhaar must be 12 digits"),
-    "passport": (re.compile(r"^[A-Z][0-9]{7}$"), "Passport number looks like A1234567"),
-    "driving_license": (re.compile(r"^[A-Z]{2}[0-9]{2}[\s-]?[0-9]{4,11}$"), "Driving licence looks like WB0120231234567"),
-    "voter_id": (re.compile(r"^[A-Z]{3}[0-9]{7}$"), "Voter ID looks like ABC1234567"),
-}
 
 
 def file_url(fid: str, purpose: str) -> str:
@@ -111,6 +100,7 @@ async def _get_kyc(owner_id: str) -> dict | None:
 async def my_kyc(member: dict = Depends(owner_member)):
     doc = await _get_kyc(member["user_id"])
     if doc:
+        doc["personal"]["email"] = member["email"]
         return Kyc(**doc)
     return Kyc(owner_id=member["user_id"], personal={"full_name": member.get("full_name", ""),
                "email": member.get("email", ""), "phone": member.get("phone", "")})
@@ -121,8 +111,9 @@ async def save_kyc(body: KycIn, member: dict = Depends(owner_member)):
     cur = await _get_kyc(member["user_id"])
     if cur and cur["status"] in ("pending", "verified"):
         raise HTTPException(status_code=409, detail="Profile is " + ("under review" if cur["status"] == "pending" else "verified") + " — it can't be edited now")
+    body = normalize_kyc(body, member["email"])
     d = body.docs
-    await assert_own_files(member["user_id"], [d.photo, d.id_proof, d.id_proof_front, d.id_proof_back, d.pan_card, d.business_doc], {"kyc_doc"})
+    await assert_own_files(member["user_id"], [d.photo, d.id_proof, d.id_proof_front, d.id_proof_back, d.pan_card, d.business_doc, d.trade_license_doc], {"kyc_doc"})
     status = (cur or {}).get("status", "draft")
     kyc = Kyc(**body.model_dump(), owner_id=member["user_id"], status=status,
               rejection_reason=(cur or {}).get("rejection_reason", ""), updated_at=now_iso(),
@@ -133,48 +124,34 @@ async def save_kyc(body: KycIn, member: dict = Depends(owner_member)):
     return kyc
 
 
-def validate_kyc(k: dict) -> list[str]:
-    p, a, b, i, d = k["personal"], k["address"], k["business"], k["identity"], k["docs"]
-    errs = []
-    if len(p["full_name"].strip()) < 3: errs.append("Full name")
-    if not p["dob"]: errs.append("Date of birth")
-    if not PHONE_RE.match(p["phone"].strip()): errs.append("Valid mobile number")
-    if not a["line1"].strip() or not a["state"] or not a["city"].strip(): errs.append("Full address (line, state, city)")
-    if not PIN_RE.match(a["pincode"].strip()): errs.append("6-digit PIN code")
-    rule, msg = ID_RULES[i["id_type"]]
-    if not rule.match(i["id_number"].strip().upper()): errs.append(msg)
-    if not PAN_RE.match(i["pan_number"].strip().upper()): errs.append("PAN must look like ABCDE1234F")
-    if b["gstin"] and not GSTIN_RE.match(b["gstin"].strip().upper()): errs.append("GSTIN must be 15 characters (e.g. 19AACCG4820K1Z2)")
-    if b.get("host_type", "individual") == "registered_business" and not b["legal_name"].strip(): errs.append("Registered legal business name")
-    if b.get("gst_registered") and not b["gstin"].strip(): errs.append("GSTIN")
-    if not d["photo"]: errs.append("Your photograph")
-    if not (d.get("id_proof_front") or d["id_proof"]): errs.append("Identity document front upload")
-    if not (d.get("id_proof_back") or d["id_proof"]): errs.append("Identity document back upload")
-    if b.get("gst_registered") and not d["business_doc"]: errs.append("GST certificate upload")
-    if not d["pan_card"]: errs.append("PAN card upload")
-    return errs
-
-
 @router.post("/owner/kyc/submit", response_model=Kyc)
-async def submit_kyc(member: dict = Depends(owner_member)):
+async def submit_kyc(consent: bool = Body(False, embed=True), member: dict = Depends(owner_member)):
+    if not consent:
+        raise HTTPException(status_code=422, detail="Confirm the verification consent before submitting")
     cur = await _get_kyc(member["user_id"])
     if not cur:
         raise HTTPException(status_code=422, detail="Save your profile details first")
     if cur["status"] in ("pending", "verified"):
         raise HTTPException(status_code=409, detail="Already " + cur["status"])
-    errs = validate_kyc(cur)
+    body = normalize_kyc(KycIn.model_validate(cur), member["email"])
+    errs = validate_kyc(body.model_dump())
     if errs:
         raise HTTPException(status_code=422, detail="Please complete: " + "; ".join(errs))
-    upd = {"status": "pending", "submitted_at": now_iso(), "reviewed_at": None, "rejection_reason": "",
-           "identity.pan_number": cur["identity"]["pan_number"].strip().upper(),
-           "business.gstin": cur["business"]["gstin"].strip().upper()}
+    docs = body.docs
+    await assert_own_files(member["user_id"], [docs.photo, docs.id_proof_front, docs.id_proof_back, docs.pan_card, docs.business_doc, docs.trade_license_doc], {"kyc_doc"})
+    now = now_iso()
+    body.identity.pan_number = body.identity.pan_number.strip().upper()
+    body.identity.id_number = body.identity.id_number.strip().upper()
+    body.business.gstin = body.business.gstin.strip().upper()
+    upd = {**body.model_dump(), "status": "pending", "submitted_at": now, "consented_at": now,
+           "reviewed_at": None, "rejection_reason": "", "updated_at": now}
     await db.owner_kyc.update_one({"owner_id": member["user_id"]}, {"$set": upd})
     await db.users.update_one({"user_id": member["user_id"]}, {"$set": {"kyc_status": "pending",
                               "full_name": cur["personal"]["full_name"].strip() or member.get("full_name", "")}})
     await notify(member["user_id"], "Profile submitted for verification",
                  "Our team is reviewing your documents. This usually takes under 24 hours.", "/owner/profile", "info")
     await notify_admins("New owner verification", f"{cur['personal']['full_name']} submitted KYC documents.", "/admin?tab=verifications")
-    return Kyc(**{**cur, **{k: v for k, v in upd.items() if "." not in k}})
+    return Kyc(**{**cur, **upd})
 
 
 # ---- admin review -------------------------------------------------------------------

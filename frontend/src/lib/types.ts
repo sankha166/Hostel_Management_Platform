@@ -61,7 +61,7 @@ export interface KycIn {
   address: { line1: string; state: string; district: string; city: string; pincode: string };
   business: { host_type?: "individual" | "registered_business"; gst_registered?: boolean; legal_name: string; brand_name: string; gstin: string; trade_license: string; business_email: string; operating_since: string; description: string };
   identity: { id_type: "aadhaar" | "passport" | "driving_license" | "voter_id"; id_number: string; pan_number: string };
-  docs: { photo: string; id_proof: string; id_proof_front?: string; id_proof_back?: string; pan_card: string; business_doc: string };
+  docs: { photo: string; id_proof: string; id_proof_front?: string; id_proof_back?: string; pan_card: string; business_doc: string; trade_license_doc?: string };
 }
 
 export interface Kyc extends KycIn {
@@ -72,6 +72,7 @@ export interface Kyc extends KycIn {
   submitted_at: string | null;
   reviewed_at: string | null;
   updated_at: string | null;
+  consented_at?: string | null;
 }
 
 export interface AppNotification {

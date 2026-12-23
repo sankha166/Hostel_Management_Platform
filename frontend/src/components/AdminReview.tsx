@@ -56,7 +56,8 @@ export function KycQueue() {
             <DocLink id={k.docs.id_proof_front || k.docs.id_proof} label={`${ID_LABEL[k.identity.id_type]} front`} testid={`kyc-review-id-front-${k.owner_id}`} />
             <DocLink id={k.docs.id_proof_back || k.docs.id_proof} label={`${ID_LABEL[k.identity.id_type]} back`} testid={`kyc-review-id-back-${k.owner_id}`} />
             <DocLink id={k.docs.pan_card} label="PAN card" testid={`kyc-review-pan-${k.owner_id}`} />
-            <DocLink id={k.docs.business_doc} label="GST / licence" testid={`kyc-review-business-${k.owner_id}`} />
+            <DocLink id={k.docs.business_doc} label={k.business.gst_registered?"GST certificate":"Business proof"} testid={`kyc-review-business-${k.owner_id}`} />
+            {k.docs.trade_license_doc&&<DocLink id={k.docs.trade_license_doc} label="Trade licence / registration proof" testid={`kyc-review-trade-${k.owner_id}`} />}
           </div>
           {k.rejection_reason && <p className="mt-3 text-xs text-[#B91C1C]">Last rejection: {k.rejection_reason}</p>}
           {k.status === "pending" && <div className="mt-4 flex justify-end gap-2">

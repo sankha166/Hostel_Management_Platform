@@ -30,31 +30,36 @@ export function DocLink({ id, label, testid }: { id: string; label: string; test
 }
 
 /** Single document slot: drop or browse, shows status + view link. */
-export function DocUpload({ label, hint, value, onChange, purpose, required, disabled, testid, imageOnly }: {
-  label: string; hint?: string; value: string; onChange: (id: string) => void; purpose: Purpose; required?: boolean; disabled?: boolean; testid: string; imageOnly?: boolean;
+export function DocUpload({ label, hint, value, onChange, purpose, required, disabled, testid, imageOnly, onBusyChange }: {
+  label: string; hint?: string; value: string; onChange: (id: string) => void; purpose: Purpose; required?: boolean; disabled?: boolean; testid: string; imageOnly?: boolean; onBusyChange?: (busy: boolean) => void;
 }) {
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
   const [drag, setDrag] = useState(false);
   async function take(f?: File) {
-    if (!f || disabled) return;
+    if (!f || disabled || busy) return;
     setBusy(true);
-    const r = await uploadOne(f, purpose, !!imageOnly);
-    setBusy(false);
-    if (r) { onChange(r.id); setName(f.name); toast.success(`${label} uploaded`); }
-    if (ref.current) ref.current.value = "";
+    onBusyChange?.(true);
+    try {
+      const r = await uploadOne(f, purpose, !!imageOnly);
+      if (r) { onChange(r.id); setName(f.name); toast.success(`${label} uploaded`); }
+    } finally {
+      setBusy(false);
+      onBusyChange?.(false);
+      if (ref.current) ref.current.value = "";
+    }
   }
   const onDrop = (e: DragEvent) => { e.preventDefault(); setDrag(false); void take(e.dataTransfer.files[0]); };
   return (
     <div onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={onDrop}
       className={cn("rounded-xl border-2 border-dashed p-3 transition-colors", drag ? "border-violet-brand bg-lav-3" : value ? "border-[#86EFAC] bg-[#F0FDF4]" : "border-line bg-white")} data-testid={testid}>
       <input ref={ref} type="file" hidden accept={imageOnly ? IMG_ACCEPT : DOC_ACCEPT} onChange={(e) => void take(e.target.files?.[0])} data-testid={`${testid}-input`} />
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2.5">
         <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-lg", value ? "bg-[#DCFCE7] text-[#15803D]" : "bg-lav-3 text-violet-brand")}>
           {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : value ? <CheckCircle2 className="h-5 w-5" /> : <UploadCloud className="h-5 w-5" />}
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[100px] flex-1">
           <p className="text-sm font-semibold text-ink">{label}{required && <span className="text-[#B91C1C]"> *</span>}</p>
           <p className="truncate text-[11px] text-ink-2">{value ? (name || "Uploaded") : hint || (imageOnly ? "JPG / PNG, max 8 MB" : "PDF or photo, max 8 MB")}</p>
         </div>
