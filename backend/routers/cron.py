@@ -33,6 +33,9 @@ async def run_rent_reminders() -> dict:
                                    "due_date": {"$in": list(stages)}}, {"_id": 0}).to_list(5000)
     sent = 0
     for p in pays:
+        prop=await db.properties.find_one({"id":p.get("property_id")})
+        if not (prop or {}).get("rules",{}).get("reminders",True):
+            continue
         user = await db.users.find_one({"user_id": p["student_id"]}, {"_id": 0, "email": 1, "full_name": 1})
         if not user or not user.get("email"):
             continue

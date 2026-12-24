@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from lib.authz import current_member, not_found, owner_member
 from lib.db import db
+from lib.inventory import quote, bed_map, reserved
 from lib.kyc_validation import PHONE_RE, PIN_RE
 from lib.notify import notify, notify_admins
 from lib.util import now_iso
@@ -47,9 +48,23 @@ def card_view(p: dict) -> dict:
 
 def full_view(p: dict) -> dict:
     """Listing detail incl. location + contact (documents never included)."""
-    return {**card_view(p), **{k: p.get(k, d) for k, d in (
-        ("description", ""), ("landmark", ""), ("lat", None), ("lng", None), ("maps_url", ""),
-        ("contact_name", ""), ("contact_phone", ""), ("contact_email", ""), ("room_configs", []))}}
+    return {
+        **card_view(p),
+        **{
+            k: p.get(k, d)
+            for k, d in (
+                ("description", ""),
+                ("landmark", ""),
+                ("lat", None),
+                ("lng", None),
+                ("maps_url", ""),
+                ("contact_name", ""),
+                ("contact_phone", ""),
+                ("contact_email", ""),
+                ("room_configs", []),
+            )
+        },
+    }
 
 
 async def attach_price_from(props: list[dict]) -> list[dict]:
@@ -59,32 +74,48 @@ async def attach_price_from(props: list[dict]) -> list[dict]:
     ids = [p["id"] for p in props]
     rooms = await db.rooms.find(
         {"property_id": {"$in": ids}, "status": "active"},
-        {"_id": 0, "property_id": 1, "rent_amount": 1, "room_type": 1, "beds_total": 1, "beds_occupied": 1, "amenities": 1},
-    ).to_list(2000)
+        {
+            "_id": 0,
+            "id": 1,
+            "property_id": 1,
+            "rent_amount": 1,
+            "label": 1,
+            "room_type": 1,
+            "beds_total": 1,
+            "beds_occupied": 1,
+            "amenities": 1,
+        },
+    ).to_list(None)
     min_rent: dict[str, float] = {}
     room_types: dict[str, set[str]] = {}
     available_beds: dict[str, int] = {}
     room_amenities: dict[str, set[str]] = {}
+    holds = await reserved(ids, db)
+    by_id = {p["id"]: p for p in props}
     for r in rooms:
         pid = r["property_id"]
-        min_rent[pid] = min(min_rent.get(pid, float("inf")), float(r.get("rent_amount") or 0))
+        min_rent[pid] = min(min_rent.get(pid, float("inf")), quote(by_id[pid], r)["rent_amount"])
         if r.get("room_type"):
             room_types.setdefault(pid, set()).add(r["room_type"])
-        available_beds[pid] = available_beds.get(pid, 0) + max(0, int(r.get("beds_total", 0)) - int(r.get("beds_occupied", 0)))
+        available_beds[pid] = available_beds.get(pid, 0) + max(
+            0, int(r.get("beds_total", 0)) - int(r.get("beds_occupied", 0)) - holds[r["id"]]
+        )
         room_amenities.setdefault(pid, set()).update(a for a in r.get("amenities", []) if a)
     for p in props:
         cheapest = min_rent.get(p["id"])
         p["price_from"] = round(cheapest, 2) if cheapest else (p.get("base_price") or 0)
         p["occupancy_types"] = sorted(room_types.get(p["id"], set()))
         p["beds_available"] = available_beds.get(p["id"], 0)
-        p["amenities"] = sorted(set(p.get("amenities", [])) | room_amenities.get(p["id"], set()), key=str.casefold)
+        p["amenities"] = sorted(
+            set(p.get("amenities", [])) | room_amenities.get(p["id"], set()), key=str.casefold
+        )
     return props
 
 
 @router.get("/properties/facets")
 async def property_search_facets():
     """Return filter options derived from active listings and their live rooms."""
-    props = await db.properties.find({"status": "active"}, {"_id": 0}).to_list(5000)
+    props = await db.properties.find({"status": "active", "listed": {"$ne": False}}, {"_id": 0}).to_list(5000)
     props = await attach_price_from(props)
     cities = {p.get("city", "").strip() for p in props if p.get("city", "").strip()}
     return {
@@ -115,7 +146,7 @@ async def search_properties(
     """Search active listings using real property and room inventory data."""
     if min_price is not None and max_price is not None and min_price > max_price:
         raise HTTPException(status_code=422, detail="Minimum price cannot exceed maximum price")
-    clauses: list[dict] = [{"status": "active"}]
+    clauses: list[dict] = [{"status": "active", "listed": {"$ne": False}}]
     if city and city.strip():
         clauses.append({"city": {"$regex": re.escape(city.strip()), "$options": "i"}})
     if area and area.strip():
@@ -125,7 +156,9 @@ async def search_properties(
         clauses.append({"pincode": {"$regex": f"^{re.escape(pincode.strip())}"}})
     if search and search.strip():
         rx = {"$regex": re.escape(search.strip()), "$options": "i"}
-        clauses.append({"$or": [{"name": rx}, {"city": rx}, {"address": rx}, {"landmark": rx}, {"description": rx}]})
+        clauses.append(
+            {"$or": [{"name": rx}, {"city": rx}, {"address": rx}, {"landmark": rx}, {"description": rx}]}
+        )
     if property_type:
         clauses.append({"type": property_type})
     if gender_policy in {"male", "female"}:
@@ -140,7 +173,8 @@ async def search_properties(
     props = await attach_price_from(props)
     required_amenities = {a.casefold() for a in amenities if a.strip()}
     props = [
-        p for p in props
+        p
+        for p in props
         if (min_price is None or p["price_from"] >= min_price)
         and (max_price is None or p["price_from"] <= max_price)
         and required_amenities.issubset({a.casefold() for a in p["amenities"]})
@@ -152,11 +186,15 @@ async def search_properties(
     elif sort == "price-high":
         props.sort(key=lambda p: (-p["price_from"], -p.get("rating", 0), p.get("name", "").casefold()))
     elif sort == "rating":
-        props.sort(key=lambda p: (-p.get("rating", 0), -p.get("reviews_count", 0), p.get("name", "").casefold()))
+        props.sort(
+            key=lambda p: (-p.get("rating", 0), -p.get("reviews_count", 0), p.get("name", "").casefold())
+        )
     else:
-        props.sort(key=lambda p: (-p.get("rating", 0), -p.get("reviews_count", 0), p.get("name", "").casefold()))
+        props.sort(
+            key=lambda p: (-p.get("rating", 0), -p.get("reviews_count", 0), p.get("name", "").casefold())
+        )
     total = len(props)
-    items = props[offset:offset + limit]
+    items = props[offset : offset + limit]
     return {"items": [card_view(p) for p in items], "total": total}
 
 
@@ -166,7 +204,7 @@ async def list_properties(
     search: str | None = None,
     limit: int = Query(default=24, le=100),
 ):
-    q: dict = {"status": "active"}
+    q: dict = {"status": "active", "listed": {"$ne": False}}
     if city and city != "All Cities":
         q["city"] = city
     if search:
@@ -179,30 +217,42 @@ async def list_properties(
 
 @router.get("/properties/cities")
 async def list_cities():
-    used = await db.properties.distinct("city", {"status": "active"})
+    used = await db.properties.distinct("city", {"status": "active", "listed": {"$ne": False}})
     ordered = [c for c in CITIES if c in used] + [c for c in used if c not in CITIES]
     return ordered
 
 
 @router.get("/properties/{property_id}")
 async def property_detail(property_id: str):
-    p = await db.properties.find_one({"id": property_id, "status": "active"}, {"_id": 0})
+    p = await db.properties.find_one(
+        {"id": property_id, "status": "active", "listed": {"$ne": False}}, {"_id": 0}
+    )
     if not p:
         raise not_found()
-    rooms = await db.rooms.find(
-        {"property_id": property_id, "status": "active"}, {"_id": 0}
-    ).sort([("floor", 1), ("room_number", 1)]).to_list(500)
+    rooms = (
+        await db.rooms.find({"property_id": property_id, "status": "active"}, {"_id": 0})
+        .sort([("floor", 1), ("room_number", 1)])
+        .to_list(None)
+    )
+    holds = await reserved([property_id], db)
     for r in rooms:
-        r["beds_left"] = max(0, r.get("beds_total", 0) - r.get("beds_occupied", 0))
+        r.update(quote(p, r))
+        r["beds_left"] = max(0, r.get("beds_total", 0) - r.get("beds_occupied", 0) - holds[r["id"]])
     p = (await attach_price_from([p]))[0]
     total_beds = sum(r.get("beds_total", 0) for r in rooms)
     occupied = sum(r.get("beds_occupied", 0) for r in rooms)
-    return {**full_view(p), "rooms": rooms,
-            "occupancy": round(occupied / total_beds * 100) if total_beds else 0,
-            "owner_name": p.get("owner_name", ""), "owner_id": p.get("owner_id", "")}
+    return {
+        **full_view(p),
+        "rooms": rooms,
+        "quick": p.get("rules", {}).get("quick", False),
+        "occupancy": round(occupied / total_beds * 100) if total_beds else 0,
+        "owner_name": p.get("owner_name", ""),
+        "owner_id": p.get("owner_id", ""),
+    }
 
 
 # ---- owner ------------------------------------------------------------------
+
 
 @router.get("/owner/properties")
 async def my_properties(member: dict = Depends(owner_member)):
@@ -213,12 +263,23 @@ async def my_properties(member: dict = Depends(owner_member)):
     docs = await attach_price_from(docs)
     out = []
     for p in docs:
-        rooms = await db.rooms.find({"property_id": p["id"]}, {"_id": 0}).to_list(500)
+        rooms = await db.rooms.find({"property_id": p["id"]}, {"_id": 0}).to_list(None)
         total = sum(r.get("beds_total", 0) for r in rooms)
         occ = sum(r.get("beds_occupied", 0) for r in rooms)
-        out.append({**full_view(p), "review_note": p.get("review_note", ""),
-                    "rooms_count": len(rooms), "beds_total": total, "beds_occupied": occ,
-                    "occupancy": round(occ / total * 100) if total else 0})
+        ledger = await db.payments.find({"property_id": p["id"]}, {"status": 1, "amount": 1}).to_list(None)
+        out.append(
+            {
+                **full_view(p),
+                "listed": p.get("listed", True),
+                "collected": sum(x["amount"] for x in ledger if x["status"] == "paid"),
+                "due": sum(x["amount"] for x in ledger if x["status"] in ("pending", "overdue")),
+                "review_note": p.get("review_note", ""),
+                "rooms_count": len(rooms),
+                "beds_total": total,
+                "beds_occupied": occ,
+                "occupancy": round(occ / total * 100) if total else 0,
+            }
+        )
     return out
 
 
@@ -258,16 +319,27 @@ def _generate_rooms(property_id: str, configs) -> list[dict]:
     rooms = []
     for floor, rc in enumerate(configs, start=1):
         for n in range(1, rc.rooms_count + 1):
-            rooms.append(Room(property_id=property_id, room_number=f"{floor}{n:02d}", room_type=rc.room_type,
-                              floor=floor, beds_total=rc.beds_per_room, rent_amount=rc.price,
-                              created_at=now_iso()).model_dump())
+            rooms.append(
+                Room(
+                    property_id=property_id,
+                    room_number=f"{floor}{n:02d}",
+                    room_type=rc.room_type,
+                    label=rc.label,
+                    floor=floor,
+                    beds_total=rc.beds_per_room,
+                    rent_amount=rc.price,
+                    created_at=now_iso(),
+                ).model_dump()
+            )
     return rooms
 
 
 @router.post("/owner/properties", response_model=Property)
 async def create_property(body: PropertyIn, member: dict = Depends(owner_member)):
     if member["role"] != "admin" and member.get("kyc_status") != "verified":
-        raise HTTPException(status_code=403, detail="Complete your profile verification before adding a property")
+        raise HTTPException(
+            status_code=403, detail="Complete your profile verification before adding a property"
+        )
     _validate(body, creating=True)
     await _check_files(member, body)
     prop = Property(
@@ -275,16 +347,24 @@ async def create_property(body: PropertyIn, member: dict = Depends(owner_member)
         owner_id=member["user_id"],
         owner_name=member.get("full_name") or "Property Owner",
         status="active" if member["role"] == "admin" else "pending_review",
-        created_at=now_iso(), submitted_at=now_iso(),
+        created_at=now_iso(),
+        submitted_at=now_iso(),
     )
     await db.properties.insert_one(prop.model_dump())
     rooms = _generate_rooms(prop.id, body.room_configs)
     if rooms:
         await db.rooms.insert_many(rooms)
     if prop.status == "pending_review":
-        await notify(member["user_id"], "Property submitted for review", f"{prop.name} will go live once our team verifies its documents.",
-                     f"/owner/properties/{prop.id}", "info")
-        await notify_admins("New property to review", f"{prop.name}, {prop.city} by {prop.owner_name}", "/admin?tab=properties")
+        await notify(
+            member["user_id"],
+            "Property submitted for review",
+            f"{prop.name} will go live once our team verifies its documents.",
+            f"/owner/properties/{prop.id}",
+            "info",
+        )
+        await notify_admins(
+            "New property to review", f"{prop.name}, {prop.city} by {prop.owner_name}", "/admin?tab=properties"
+        )
     return prop
 
 
@@ -301,37 +381,83 @@ async def _own_property(member: dict, property_id: str) -> dict:
 @router.get("/owner/properties/{property_id}")
 async def owner_property_detail(property_id: str, member: dict = Depends(owner_member)):
     p = await _own_property(member, property_id)
-    rooms = await db.rooms.find({"property_id": property_id}, {"_id": 0}).sort(
-        [("floor", 1), ("room_number", 1)]).to_list(500)
+    rooms = (
+        await db.rooms.find({"property_id": property_id}, {"_id": 0})
+        .sort([("floor", 1), ("room_number", 1)])
+        .to_list(None)
+    )
     total = sum(r.get("beds_total", 0) for r in rooms)
     occ = sum(r.get("beds_occupied", 0) for r in rooms)
-    stays = await db.stays.find({"property_id": property_id, "status": "active"}, {"_id": 0}).to_list(200)
-    return {**full_view(p), "docs": p.get("docs", {}), "review_note": p.get("review_note", ""),
-            "rooms": rooms, "rooms_count": len(rooms), "beds_total": total, "beds_occupied": occ,
-            "occupancy": round(occ / total * 100) if total else 0,
-            "tenants_count": len(stays), "owner_id": p.get("owner_id")}
+    stays = await db.stays.find({"property_id": property_id, "status": {"$ne": "checked_out"}}).to_list(None)
+    holds = await reserved([property_id], db)
+    for r in rooms:
+        r["beds_left"] = max(0, r["beds_total"] - r["beds_occupied"] - holds[r["id"]])
+        r["beds"] = bed_map(r, stays)
+        r["quote"] = quote(p, r)
+    p["price_from"] = min((r["quote"]["rent_amount"] for r in rooms if r["status"] == "active"), default=0)
+    return {
+        **full_view(p),
+        "listed": p.get("listed", True),
+        "rules": p.get("rules", {}),
+        "docs": p.get("docs", {}),
+        "review_note": p.get("review_note", ""),
+        "rooms": rooms,
+        "rooms_count": len(rooms),
+        "beds_total": total,
+        "beds_occupied": occ,
+        "occupancy": round(occ / total * 100) if total else 0,
+        "tenants_count": len(stays),
+        "owner_id": p.get("owner_id"),
+    }
 
 
 @router.patch("/owner/properties/{property_id}", response_model=Property)
 async def update_property(property_id: str, body: PropertyIn, member: dict = Depends(owner_member)):
-    cur = await _own_property(member, property_id)
-    _validate(body, creating=False)
-    await _check_files(member, body)
-    upd = {**body.model_dump(exclude={"room_configs"}), "owner_name": member.get("full_name") or "Property Owner"}
-    if cur.get("status") == "rejected":  # editing a rejected listing re-submits it
-        upd.update(status="pending_review", submitted_at=now_iso())
-        await notify_admins("Property re-submitted", f"{body.name} was updated after rejection", "/admin?tab=properties")
-    await db.properties.update_one({"id": property_id}, {"$set": upd})
-    doc = await db.properties.find_one({"id": property_id}, {"_id": 0})
-    return Property(**doc)
+    async with db.atomic(property_id):
+        cur = await _own_property(member, property_id)
+        _validate(body, creating=False)
+        await _check_files(member, body)
+        upd = {
+            **body.model_dump(exclude={"room_configs", "base_price"}),
+            "owner_name": member.get("full_name") or "Property Owner",
+        }
+        if cur.get("status") == "rejected":  # editing a rejected listing re-submits it
+            upd.update(status="pending_review", submitted_at=now_iso())
+            await notify_admins(
+                "Property re-submitted", f"{body.name} was updated after rejection", "/admin?tab=properties"
+            )
+        await db.properties.update_one({"id": property_id}, {"$set": upd})
+        for collection in (db.stays, db.bookings, db.conversations, db.payments):
+            await collection.update_many(
+                {"property_id": property_id, "status": {"$ne": "paid"}}, {"$set": {"property_name": body.name}}
+            )
+        doc = await db.properties.find_one({"id": property_id}, {"_id": 0})
+        return Property(**doc)
 
 
 @router.delete("/owner/properties/{property_id}")
 async def delete_property(property_id: str, member: dict = Depends(owner_member)):
-    await _own_property(member, property_id)
-    active = await db.stays.count_documents({"property_id": property_id, "status": "active"})
-    if active:
-        raise HTTPException(status_code=409, detail="Property has active tenants — move them out first")
-    await db.rooms.delete_many({"property_id": property_id})
-    await db.properties.delete_one({"id": property_id})
-    return {"ok": True}
+    async with db.atomic(property_id):
+        await _own_property(member, property_id)
+        active = await db.stays.count_documents({"property_id": property_id, "status": "active"})
+        if await db.payments.find_one(
+            {"property_id": property_id, "manual": True, "receipt_file": {"$exists": False}}
+        ) or await db.complaints.find_one(
+            {"property_id": property_id, "status": {"$in": ["open", "in_progress"]}}
+        ):
+            raise HTTPException(409, "Resolve maintenance tickets and issue missing receipts first.")
+        if await db.bookings.find_one(
+            {"property_id": property_id, "status": {"$in": ["new", "invited"]}}
+        ) or await db.payments.find_one(
+            {"property_id": property_id, "status": {"$in": ["pending", "overdue"]}}
+        ):
+            raise HTTPException(409, "Resolve open bookings, invitations and unpaid charges before deletion.")
+        if (
+            active
+            or await db.stays.find_one({"property_id": property_id, "status": "notice_given"})
+            or await db.rooms.find_one({"property_id": property_id, "beds_occupied": {"$gt": 0}})
+        ):
+            raise HTTPException(status_code=409, detail="Property has active tenants — move them out first")
+        await db.rooms.delete_many({"property_id": property_id})
+        await db.properties.delete_one({"id": property_id})
+        return {"ok": True}

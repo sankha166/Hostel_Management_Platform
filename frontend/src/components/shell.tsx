@@ -1,3 +1,4 @@
+import {PropertyNav} from "./PropertyNav"
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -35,6 +36,7 @@ export function Logo({
     >
       <img
         src="/favicon.png"
+        onError={e=>{e.currentTarget.hidden=true}}
         alt="Residential Nexus logo"
         className={`${iconClass} shrink-0 rounded-md object-contain`}
       />
@@ -102,7 +104,7 @@ export function Empty({ icon, title, hint, action }: { icon?: ReactNode; title: 
 
 export function StatCard({ label, value, icon, testid, sub }: { label: string; value: ReactNode; icon?: ReactNode; testid: string; sub?: ReactNode }) {
   return (
-    <div className="card-soft p-4 sm:p-5" data-testid={testid}>
+    <div className="card-soft rn-stat p-4 sm:p-5" data-testid={testid}>
       <div className="flex items-center gap-2 text-xs font-medium text-ink-2">{icon}{label}</div>
       <div className="mt-2 text-xl font-extrabold tracking-tight text-ink sm:text-[26px]">{value}</div>
       {sub && <div className="mt-1 text-xs text-ink-2">{sub}</div>}
@@ -235,8 +237,10 @@ const NAV: Record<Role, NavItem[]> = {
 };
 
 function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void }) {
+  const selected=useLocation().pathname.match(/^\/owner\/properties\/([^/]+)(?:\/edit)?\/?$/)?.[1];
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  if(selected && selected!=="new")return <PropertyNav id={selected} close={onNavigate}/>;
   const logout = async () => {
     await apiPost("/auth/logout");
     queryClient.removeQueries({ queryKey: ["me"] });
@@ -281,7 +285,7 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
 export function DashboardLayout({ allow }: { allow?: Role[] }) {
   const { data, isLoading, error } = useMe();
   const location = useLocation();
-  if (isLoading) return <div className="app-page-background flex min-h-screen items-center justify-center bg-lav"><div className="h-10 w-10 animate-spin rounded-lg border-4 border-lav-2 border-t-violet-brand" /></div>;
+  if (isLoading) return <div className="app-page-background flex min-h-screen items-center justify-center bg-lav"><div role="status" aria-label="Loading dashboard" className="rn-loading h-2 w-48" /></div>;
   if (error && (!(error instanceof ApiError) || error.status !== 401)) {
     return <div className="app-page-background flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't reach your account.</p><button className="btn-pill" onClick={() => window.location.reload()}>Try again</button></div>;
   }
@@ -297,7 +301,7 @@ export function DashboardLayout({ allow }: { allow?: Role[] }) {
 function DashboardInner({ allow }: { allow?: Role[] }) {
   const { data, isLoading, isError } = useMe();
   const [open, setOpen] = useState(false);
-  if (isLoading) return <div className="app-page-background flex min-h-screen items-center justify-center bg-lav"><div className="h-10 w-10 animate-spin rounded-lg border-4 border-lav-2 border-t-violet-brand" /></div>;
+  if (isLoading) return <div className="app-page-background flex min-h-screen items-center justify-center bg-lav"><div role="status" aria-label="Loading dashboard" className="rn-loading h-2 w-48" /></div>;
   if (isError || !data) return <div className="app-page-background flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't load your account.</p><Link to="/" className="btn-pill">Back home</Link></div>;
   if (!data.bootstrapped) return <Navigate to="/app" replace />;
   const role = data.profile.role;

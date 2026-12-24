@@ -148,6 +148,7 @@ export interface PropertyFull extends PropertyCard {
 }
 
 export interface Room {
+  advance?:number;label?:string; beds?:Record<number,string>; quote?:Quote; deposit_amount?:number; discount?:number;
   id: string;
   property_id: string;
   room_number: string;
@@ -163,12 +164,14 @@ export interface Room {
 }
 
 export interface PropertyDetail extends PropertyFull {
+  quick?:boolean;
   rooms: Room[];
   occupancy: number;
   owner_id: string;
 }
 
 export interface OwnerProperty extends PropertyFull {
+  collected:number;due:number;listed:boolean; rules?:Partial<Rules>;
   review_note: string;
   rooms_count: number;
   beds_total: number;
@@ -219,6 +222,7 @@ export interface RoomIn {
 }
 
 export interface Booking {
+  bed?:number; quote?:Quote;
   id: string;
   property_id: string;
   property_name: string;
@@ -232,7 +236,7 @@ export interface Booking {
   room_type_pref: string;
   message: string;
   move_in_date: string | null;
-  status: "new" | "approved" | "rejected";
+  status: "new" | "approved" | "rejected" | "invited";
   created_at: string | null;
   decided_at: string | null;
 }
@@ -245,6 +249,7 @@ export interface OwnerLite {
 }
 
 export interface Stay {
+  advance?:number;bed?:number;signature?:string;resident?:{phone?:string;email?:string;avatar_url?:string;full_name?:string};
   id: string;
   student_id: string;
   student_name: string;
@@ -274,6 +279,7 @@ export interface StayView extends Stay {
 export type PaymentType = "rent" | "electricity" | "water" | "maintenance" | "deposit" | "mess" | "other";
 
 export interface Payment {
+  manual?:boolean;receipt_file?:string;cash_request?:string;signature?:string;
   id: string;
   student_id: string;
   student_name: string;
@@ -439,6 +445,7 @@ export interface FoodOrder {
 }
 
 export interface Recommendation {
+  advance:number;deposit_amount:number;quick:boolean;
   property_id: string;
   property_name: string;
   property_city: string;
@@ -526,6 +533,7 @@ export interface ActivityItem {
 export interface StudentDashboard {
   stay: (Stay & { property: PropertyCard | null; owner: OwnerLite }) | null;
   next_due: {
+    cash_request?: boolean;
     id: string;
     amount: number;
     due_date: string;
@@ -597,3 +605,7 @@ export interface AdminProperty {
   rooms_count: number;
   occupancy: number;
 }
+
+export interface Quote {advance:number;rent_amount:number; deposit_amount:number; discount:number}
+export interface ReceiptStyle {brand:string;gst:string;footer:string;color:string;method:boolean;category:boolean;logo:string;manual:boolean}
+export interface Rules {advances:Record<string,number>;quick:boolean;reminders:boolean;offers:Record<string,{start:string;end:string;percent:number}>;deposits:Record<string,number>;receipt:ReceiptStyle}

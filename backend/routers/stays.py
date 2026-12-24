@@ -7,62 +7,121 @@ from lib.authz import current_member, not_found, owner_member
 from lib.db import db
 from lib.pdfgen import agreement_pdf
 from lib.util import now_iso
-from models.nexus import Stay
+from pydantic import BaseModel, Field
 
 router = APIRouter()
 
 
 async def _stay_view(stay: dict) -> dict:
-    p = await db.properties.find_one({"id": stay.get("property_id")}, {"_id": 0}) if stay.get("property_id") else None
-    owner = await db.users.find_one({"user_id": stay.get("owner_id")}, {"_id": 0}) if stay.get("owner_id") else None
+    p = (
+        await db.properties.find_one({"id": stay.get("property_id")}, {"_id": 0})
+        if stay.get("property_id")
+        else None
+    )
+    owner = (
+        await db.users.find_one({"user_id": stay.get("owner_id")}, {"_id": 0}) if stay.get("owner_id") else None
+    )
     return {
         **stay,
-        "property": p,
-        "owner": {"name": (owner or {}).get("full_name", stay.get("owner_name", "Property Owner")),
-                  "phone": (owner or {}).get("phone", ""),
-                  "email": (owner or {}).get("email", ""),
-                  "avatar_url": (owner or {}).get("avatar_url", "")},
+        "property": {k: v for k, v in (p or {}).items() if k not in ("rules", "docs")},
+        "owner": {
+            "name": (owner or {}).get("full_name", stay.get("owner_name", "Property Owner")),
+            "phone": (owner or {}).get("phone", ""),
+            "email": (owner or {}).get("email", ""),
+            "avatar_url": (owner or {}).get("avatar_url", ""),
+        },
     }
 
 
 @router.get("/student/stay")
 async def my_stay(member: dict = Depends(current_member)):
     q = {} if member["role"] == "admin" else {"student_id": member["user_id"]}
-    stay = await db.stays.find_one({**q, "status": {"$in": ["active", "notice_given"]}},
-                                   {"_id": 0}, sort=[("created_at", -1)])
+    stay = await db.stays.find_one(
+        {**q, "status": {"$in": ["active", "notice_given"]}}, {"_id": 0}, sort=[("created_at", -1)]
+    )
     if not stay:
         return None
     return await _stay_view(stay)
 
 
 @router.get("/owner/tenants")
-async def owner_tenants(member: dict = Depends(owner_member)):
+async def owner_tenants(property_id: str | None = None, member: dict = Depends(owner_member)):
     q = {} if member["role"] == "admin" else {"owner_id": member["user_id"]}
-    stays = await db.stays.find(q, {"_id": 0}).sort("created_at", -1).to_list(500)
+    if property_id:
+        q.update(property_id=property_id, status={"$ne": "checked_out"})
+    stays = await db.stays.find(q, {"_id": 0}).sort("created_at", -1).to_list(None if property_id else 500)
+    if property_id:
+        from collections import Counter
+
+        p = await db.properties.find_one({"id": property_id}, {"city": 1})
+        pending = Counter(
+            x["stay_id"]
+            for x in await db.payments.find(
+                {**q, "status": {"$in": ["pending", "overdue"]}}, {"stay_id": 1}
+            ).to_list(None)
+            if x.get("stay_id")
+        )
+        missing = [x["student_id"] for x in stays if not x.get("resident")]
+        users = (
+            {
+                u["user_id"]: u
+                for u in await db.users.find(
+                    {"user_id": {"$in": missing}},
+                    {"user_id": 1, "full_name": 1, "phone": 1, "email": 1, "avatar_url": 1},
+                ).to_list(None)
+            }
+            if missing
+            else {}
+        )
+        return [
+            {
+                **s,
+                "resident": s.get("resident") or users.get(s["student_id"], {}),
+                "property_city": (p or {}).get("city", ""),
+                "pending_dues": pending[s["id"]],
+            }
+            for s in stays
+        ]
     out = []
     for s in stays:
         p = await db.properties.find_one({"id": s.get("property_id")}, {"_id": 0, "name": 1, "city": 1})
-        pending = await db.payments.count_documents({"stay_id": s.get("id"), "status": {"$in": ["pending", "overdue"]}})
-        out.append({**s, "property_city": (p or {}).get("city", ""), "pending_dues": pending})
+        pending = await db.payments.count_documents(
+            {"stay_id": s.get("id"), "status": {"$in": ["pending", "overdue"]}}
+        )
+        resident = (
+            s.get("resident")
+            or await db.users.find_one(
+                {"user_id": s["student_id"]}, {"phone": 1, "email": 1, "full_name": 1, "avatar_url": 1}
+            )
+            or {}
+        )
+        out.append(
+            {**s, "resident": resident, "property_city": (p or {}).get("city", ""), "pending_dues": pending}
+        )
     return out
 
 
 @router.post("/owner/stays/{stay_id}/checkout")
 async def checkout_stay(stay_id: str, member: dict = Depends(owner_member)):
-    stay = await db.stays.find_one({"id": stay_id}, {"_id": 0})
-    if not stay or (member["role"] != "admin" and stay["owner_id"] != member["user_id"]):
+    original = await db.stays.find_one({"id": stay_id})
+    if not original:
         raise not_found()
-    if stay["status"] == "checked_out":
-        raise HTTPException(status_code=409, detail="Stay already checked out")
-    await db.stays.update_one({"id": stay_id},
-                              {"$set": {"status": "checked_out", "expected_check_out": now_iso()[:10]}})
-    if stay.get("room_id"):
-        await db.rooms.update_one({"id": stay["room_id"], "beds_occupied": {"$gt": 0}},
-                                  {"$inc": {"beds_occupied": -1}})
-    # close pending dues as waived-out with the stay
-    await db.payments.update_many({"stay_id": stay_id, "status": {"$in": ["pending", "overdue"]}},
-                                  {"$set": {"status": "waived"}})
-    return {"ok": True}
+    async with db.atomic(original["property_id"]):
+        stay = await db.stays.find_one({"id": stay_id}, {"_id": 0})
+        if not stay or (member["role"] != "admin" and stay["owner_id"] != member["user_id"]):
+            raise not_found()
+        if stay["status"] == "checked_out":
+            raise HTTPException(status_code=409, detail="Stay already checked out")
+        if await db.payments.find_one({"stay_id": stay_id, "status": {"$in": ["pending", "overdue"]}}):
+            raise HTTPException(409, "Settle pending charges before checkout.")
+        await db.stays.update_one(
+            {"id": stay_id}, {"$set": {"status": "checked_out", "expected_check_out": now_iso()[:10]}}
+        )
+        if stay.get("room_id"):
+            await db.rooms.update_one(
+                {"id": stay["room_id"], "beds_occupied": {"$gt": 0}}, {"$inc": {"beds_occupied": -1}}
+            )
+        return {"ok": True}
 
 
 @router.get("/pdf/agreement/{stay_id}")
@@ -70,11 +129,40 @@ async def download_agreement(stay_id: str, member: dict = Depends(current_member
     stay = await db.stays.find_one({"id": stay_id}, {"_id": 0})
     if not stay:
         raise not_found()
-    allowed = member["role"] == "admin" or stay["student_id"] == member["user_id"] or stay["owner_id"] == member["user_id"]
+    allowed = (
+        member["role"] == "admin"
+        or stay["student_id"] == member["user_id"]
+        or stay["owner_id"] == member["user_id"]
+    )
     if not allowed:
         raise not_found()
     p = await db.properties.find_one({"id": stay.get("property_id")}, {"_id": 0})
     owner = await db.users.find_one({"user_id": stay.get("owner_id")}, {"_id": 0})
-    pdf = agreement_pdf(stay, p or {}, (owner or {}).get("full_name", "Property Owner"))
-    return Response(content=pdf, media_type="application/pdf",
-                    headers={"Content-Disposition": f'attachment; filename="agreement-{stay_id[:8]}.pdf"'})
+    pdf = agreement_pdf(stay, stay.get("location") or p or {}, (owner or {}).get("full_name", "Property Owner"))
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="agreement-{stay_id[:8]}.pdf"'},
+    )
+
+
+class Signature(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
+@router.post("/student/stays/{sid}/sign")
+async def sign_agreement(sid: str, body: Signature, member: dict = Depends(current_member)):
+    if not body.name.strip() or body.name.strip().casefold() != member["full_name"].strip().casefold():
+        raise HTTPException(422, "Sign with your registered name")
+    result = await db.stays.update_one(
+        {
+            "id": sid,
+            "student_id": member["user_id"],
+            "status": "active",
+            "$or": [{"agreement_signed": None}, {"agreement_signed": {"$exists": False}}],
+        },
+        {"$set": {"agreement_signed": now_iso(), "signature": body.name.strip()}},
+    )
+    if not result.modified_count:
+        raise HTTPException(409, "Agreement unavailable or already signed")
+    return {"ok": True}

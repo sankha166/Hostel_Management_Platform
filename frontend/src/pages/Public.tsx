@@ -602,7 +602,7 @@ export function PropertyPage() {
   const q = useQuery({ queryKey: ["property", id], queryFn: () => apiGet<PropertyDetail>(`/properties/${id}`) });
   const book = useMutation({
     mutationFn: () => apiPost<Booking>("/bookings", { property_id: id, room_id: roomId, message: msg }),
-    onSuccess: () => { toast.success("Booking request sent! The owner will respond in Messages."); setMsg(""); queryClient.invalidateQueries({ queryKey: ["my-bookings"] }); },
+    onSuccess: (b) => { toast.success(b.status==="approved"?"Allocated. Open My Stay for your agreement and payment.":"Booking request sent! The owner will respond in Messages.");queryClient.invalidateQueries(); setMsg(""); queryClient.invalidateQueries({ queryKey: ["my-bookings"] }); },
     onError: (e) => toast.error(errMsg(e)),
   });
   const p = q.data;
@@ -643,8 +643,8 @@ export function PropertyPage() {
                     return (
                       <button key={r.id} disabled={left === 0} onClick={() => setRoomId(r.id === roomId ? null : r.id)} data-testid={`room-option-${r.room_number}`}
                         className={cn("flex items-center justify-between rounded-xl border p-3 text-left transition-colors", roomId === r.id ? "border-violet-brand bg-lav-3" : "border-line bg-white hover:border-violet-brand/50", left === 0 && "opacity-50")}>
-                        <div><p className="flex items-center gap-1.5 text-sm font-bold text-ink"><BedDouble className="h-4 w-4 text-violet-brand" />Room {r.room_number} · {roomTypeLabel(r.room_type)}</p><p className="text-xs text-ink-2">Floor {r.floor} · {left} bed{left !== 1 ? "s" : ""} left</p></div>
-                        <p className="text-sm font-extrabold text-violet-brand">{inr(r.rent_amount)}</p>
+                        <div><p className="flex items-center gap-1.5 text-sm font-bold text-ink"><BedDouble className="h-4 w-4 text-violet-brand" />Room {r.room_number} · {r.label||roomTypeLabel(r.room_type)}</p><p className="text-xs text-ink-2">Floor {r.floor} · {left} bed{left !== 1 ? "s" : ""} left</p></div>
+                        <p className="text-sm font-extrabold text-violet-brand">{inr(r.rent_amount)}{!!r.discount&&<small className="block">{r.discount}% off</small>}<small className="block font-normal">Deposit {inr(r.deposit_amount??0)} · Advance {inr(r.advance??0)}</small></p>
                       </button>
                     );
                   })}
@@ -654,13 +654,13 @@ export function PropertyPage() {
             <aside className="lg:sticky lg:top-24 lg:self-start">
               <div className="card-soft p-5 sm:p-6" data-testid="booking-panel">
                 <p className="text-sm text-ink-2">Starting from</p>
-                <p className="text-3xl font-extrabold text-violet-brand">{inr(p.price_from)}<span className="text-sm font-medium text-ink-2"> / month</span></p>
-                <p className="mt-3 text-sm text-ink-2">{roomId ? <>Selected: <b className="text-ink">Room {p.rooms.find((r) => r.id === roomId)?.room_number}</b></> : "Pick a room, or let the owner assign the best bed."}</p>
+                <p className="text-3xl font-extrabold text-violet-brand">{inr(p.rooms.find(r=>r.id===roomId)?.rent_amount??p.price_from)}<span className="text-sm font-medium text-ink-2"> / month</span></p>
+                <p className="mt-3 text-sm text-ink-2">{roomId ? <>Selected: <b className="text-ink">Room {p.rooms.find((r) => r.id === roomId)?.room_number}</b></> : "Select a room to review its price and deposit."}</p>
                 <textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} placeholder="Introduce yourself — college, move-in date…" className="mt-3 w-full rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-violet-brand" data-testid="booking-message-input" />
                 {meLoading ? <div className="mt-3 h-11 animate-pulse rounded-full bg-lav-2" />
                   : !me ? <AuthModalLink to={`/login?redirect=${encodeURIComponent(`/property/${id}`)}`} className="btn-pill mt-3 w-full" data-testid="booking-login-button">Sign in to book</AuthModalLink>
                   : me.profile.role !== "student" ? <p className="mt-3 rounded-xl bg-lav-3 p-3 text-xs text-ink-2" data-testid="booking-role-note">Booking requests are made from a student account.</p>
-                  : <button onClick={() => book.mutate()} disabled={book.isPending} className="btn-pill mt-3 w-full" data-testid="booking-submit-button">{book.isPending ? "Sending…" : "Request to Book"}</button>}
+                  : <button onClick={() => book.mutate()} disabled={book.isPending||!roomId} className="btn-pill mt-3 w-full" data-testid="booking-submit-button">{book.isPending ? "Sending…" : p.quick?"Book now":"Request to Book"}</button>}
                 {me?.profile.role === "student" && <Link to={`/student/smart-match?property=${p.id}`} className="btn-soft mt-2 w-full" data-testid="property-smart-match-button">See my best-match room</Link>}
               </div>
             </aside>

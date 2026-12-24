@@ -6,7 +6,7 @@ from lib.authz import current_member, not_found
 from lib.db import db
 from lib.util import now_iso
 from models.nexus import WishItem, new_id
-from routers.properties import card_view
+from routers.properties import card_view,attach_price_from
 
 router = APIRouter()
 
@@ -17,15 +17,15 @@ async def my_wishlist(member: dict = Depends(current_member)):
     items = await db.wishlist.find(q, {"_id": 0}).sort("created_at", -1).to_list(100)
     out = []
     for it in items:
-        p = await db.properties.find_one({"id": it["property_id"], "status": "active"}, {"_id": 0})
+        p = await db.properties.find_one({"id": it["property_id"], "status": "active","listed":{"$ne":False}}, {"_id": 0})
         if p:
-            out.append(card_view(p))
-    return out
+            out.append(p)
+    return [card_view(p) for p in await attach_price_from(out)]
 
 
 @router.post("/wishlist/{property_id}")
 async def toggle_wishlist(property_id: str, member: dict = Depends(current_member)):
-    p = await db.properties.find_one({"id": property_id}, {"_id": 0})
+    p = await db.properties.find_one({"id": property_id,"status":"active","listed":{"$ne":False}}, {"_id": 0})
     if not p:
         raise not_found()
     existing = await db.wishlist.find_one({"student_id": member["user_id"], "property_id": property_id})

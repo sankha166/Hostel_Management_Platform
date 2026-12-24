@@ -1,3 +1,4 @@
+import {Metrics,Portfolio} from "@/components/PropertyPanels"
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -83,7 +84,7 @@ function RevenueBars({ data }: { data: { month: string; revenue: number }[] }) {
 function RequestRow({ b }: { b: Booking }) {
   const act = useMutation({
     mutationFn: (a: "approve" | "reject") => apiPost(`/owner/bookings/${b.id}/${a}`),
-    onSuccess: (_, a) => { toast.success(a === "approve" ? "Accepted — stay created and tenant notified" : "Request declined"); inv("owner-dash", "owner-bookings", "owner-tenants", "owner-prop", "owner-props"); },
+    onSuccess: (_, a) => { toast.success(a === "approve" ? "Accepted — stay created and tenant notified" : "Request declined"); queryClient.invalidateQueries(); },
     onError: (e) => toast.error(errMsg(e)),
   });
   return (
@@ -132,45 +133,8 @@ export function OwnerOverview() {
       </div>
       <KycBanner status={me?.profile.kyc_status ?? "none"} reason={kyc.data?.rejection_reason} />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="card-soft p-5" data-testid="overview-card-properties">
-          <div className="flex items-start justify-between"><p className="text-sm font-semibold text-ink-2">Total Properties</p><IconBubble><Building2 className="h-5 w-5" /></IconBubble></div>
-          <p className="-mt-2 text-3xl font-extrabold text-ink">{x?.total_properties ?? "—"}</p>
-          <p className="mt-1 text-xs text-ink-2">{x ? `${x.properties_active} Active · ${x.properties_pending} Under Review` : ""}</p>
-        </div>
-        <div className="card-soft p-5" data-testid="overview-card-occupancy">
-          <div className="flex items-start justify-between"><p className="text-sm font-semibold text-ink-2">Occupancy Rate</p><IconBubble><Bed className="h-5 w-5" /></IconBubble></div>
-          <p className="-mt-2 text-3xl font-extrabold text-ink">{x ? `${x.occupancy}%` : "—"}</p>
-          <div className="mt-2 flex items-center gap-3"><p className="whitespace-nowrap text-xs text-ink-2">{x ? `${x.beds_occupied}/${x.beds_total} Beds Occupied` : ""}</p><div className="h-2 flex-1 rounded-full bg-lav-2"><div className="h-2 rounded-full bg-gradient-to-r from-violet-brand to-[#A855F7] transition-[width] duration-700" style={{ width: `${x?.occupancy ?? 0}%` }} /></div></div>
-        </div>
-        <div className="card-soft p-5" data-testid="overview-card-monthly">
-          <div className="flex items-start justify-between"><p className="text-sm font-semibold text-ink-2">Monthly Revenue</p><IconBubble><IndianRupee className="h-5 w-5" /></IconBubble></div>
-          <p className="-mt-2 text-3xl font-extrabold text-ink">{x ? inr(x.monthly_revenue) : "—"}</p>
-          <p className="mt-1 text-xs text-ink-2">Expected this month: {x ? inr(x.expected_monthly) : "—"}</p>
-          {x && <div className="mt-2"><Trend v={x.revenue_growth} /></div>}
-        </div>
-        <div className="card-soft p-5" data-testid="overview-card-requests">
-          <div className="flex items-start justify-between"><p className="text-sm font-semibold text-ink-2">Pending Requests</p><IconBubble><AlertTriangle className="h-5 w-5" /></IconBubble></div>
-          <div className="-mt-2 flex items-center gap-2"><p className="text-3xl font-extrabold text-ink">{x?.pending_requests ?? "—"}</p>{!!x?.pending_requests && <span className="rounded-full bg-[#FEE2E2] px-2 py-0.5 text-[11px] font-semibold text-[#B91C1C]">Action required</span>}</div>
-          <p className="mt-1 text-xs text-ink-2">{x ? `${x.pending_requests} bookings · ${x.open_complaints} open complaints` : ""}</p>
-        </div>
-      </div>
-
-      <div className="mt-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
-        {[
-          { t: "Total Tenants", v: x?.total_tenants ?? "—", s: x ? `Across ${x.properties_active} active properties` : "", ic: <Users className="h-4 w-4" />, id: "tenants" },
-          { t: "Rooms & Beds", v: x ? `${x.total_rooms} rooms` : "—", s: x ? `${x.beds_total} beds · ${x.beds_occupied} occupied · ${x.beds_total - x.beds_occupied} vacant` : "", ic: <Bed className="h-4 w-4" />, id: "rooms" },
-          { t: "Total Revenue", v: x ? inr(x.total_revenue) : "—", s: "All-time rent & bills collected", ic: <Wallet className="h-4 w-4" />, id: "total-revenue" },
-          { t: "Due Revenue", v: x ? inr(x.due_revenue) : "—", s: x ? `${inr(x.overdue_revenue)} overdue` : "", ic: <Clock className="h-4 w-4" />, id: "due-revenue" },
-        ].map((c) => (
-          <div key={c.id} className="card-soft p-4" data-testid={`overview-stat-${c.id}`}>
-            <p className="flex items-center gap-2 text-xs font-semibold text-ink-2"><span className="text-violet-brand">{c.ic}</span>{c.t}</p>
-            <p className={cn("mt-1.5 text-xl font-extrabold text-ink", c.id === "due-revenue" && x && x.due_revenue > 0 && "text-[#B45309]")}>{c.v}</p>
-            <p className="mt-0.5 text-[11px] text-ink-2">{c.s}</p>
-          </div>
-        ))}
-      </div>
-
+      {x?<Metrics items={[["Properties",x.total_properties],["Tenants",x.total_tenants],["Occupancy",x.occupancy+"%"],["Collected",inr(x.total_revenue)],["Rent due",inr(x.outstanding)],["Occupied beds",x.beds_occupied+"/"+x.beds_total]]}/>:d.isError?<button onClick={()=>d.refetch()}>Retry dashboard</button>:<div className="rn-loading h-36"/>}
+      <Portfolio preview/>
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <div className="card-soft p-5" data-testid="overview-revenue-chart">
           <div className="flex items-center justify-between"><p className="text-lg font-bold text-ink">Revenue Overview</p><span className="rounded-lg border border-line px-3 py-1 text-xs font-semibold text-ink-2">Last 6 Months</span></div>
@@ -211,25 +175,7 @@ export function OwnerOverview() {
         </div>
       </div>
 
-      <div className="card-soft mt-5 p-5" data-testid="overview-property-management">
-        <p className="text-lg font-bold text-ink">Property Management</p>
-        {x && x.property_summary.length === 0 && <div className="mt-3"><Empty icon={<Building2 className="h-5 w-5" />} title="No properties yet" hint={verified ? "Add your first hostel or PG." : "Get verified, then add your first hostel or PG."} action={addBtn} /></div>}
-        <div className="mt-2 divide-y divide-line">
-          {x?.property_summary.map((p) => (
-            <div key={p.id} className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 py-3 md:grid-cols-[auto_2fr_1fr_1fr_1fr_auto]" data-testid={`pm-row-${p.id}`}>
-              <img src={p.image || FALLBACK_IMG} alt="" className="h-12 w-12 rounded-lg object-cover" />
-              <div className="min-w-0"><p className="truncate font-bold text-ink">{p.name}</p><p className="text-xs text-ink-2">{p.city}{p.state && `, ${p.state}`}</p></div>
-              <p className="text-sm text-ink md:block" data-testid={`pm-occupied-${p.id}`}>{p.beds_occupied}/{p.beds_total} Occupied</p>
-              <p className="text-sm font-semibold text-ink">{inr(p.price_from)}/mo</p>
-              <div><Pill tone={statusTone(p.status)}>{STATUS_LABEL[p.status] ?? p.status}</Pill></div>
-              <div className="col-span-2 flex gap-2 md:col-span-1">
-                <Link to={`/owner/properties/${p.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:border-violet-brand" data-testid={`pm-manage-${p.id}`}><Settings2 className="h-3.5 w-3.5" />Manage</Link>
-                <Link to={`/owner/properties/${p.id}/edit`} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:border-violet-brand" data-testid={`pm-edit-${p.id}`}><Pencil className="h-3.5 w-3.5" />Edit</Link>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+
     </div>
   );
 }
@@ -291,7 +237,7 @@ export function PropertyWizard() {
   const totals = useMemo(() => ({ rooms: f.room_configs.reduce((s, r) => s + r.rooms_count, 0), beds: f.room_configs.reduce((s, r) => s + r.rooms_count * r.beds_per_room, 0), from: f.room_configs.length ? Math.min(...f.room_configs.map((r) => r.price)) : 0 }), [f.room_configs]);
   const save = useMutation({
     mutationFn: () => (editing ? apiPatch<{ id: string }>(`/owner/properties/${id}`, f) : apiPost<{ id: string; status: string }>("/owner/properties", f)),
-    onSuccess: (r) => { toast.success(editing ? "Property updated" : "Submitted for review — you'll be notified when it's live"); inv("owner-props", "owner-prop", "owner-dash", "properties", "notifications"); navigate(`/owner/properties/${r.id}`); },
+    onSuccess: (r) => { toast.success(editing ? "Property updated" : "Submitted for review — you'll be notified when it's live"); queryClient.invalidateQueries(); navigate(`/owner/properties/${r.id}`); },
     onError: (e) => toast.error(errMsg(e)),
   });
 
@@ -319,6 +265,7 @@ export function PropertyWizard() {
       <p className="mt-1 text-sm text-ink-2">{editing ? "Changes to a rejected listing re-submit it for review." : "Every listing is verified by our team before students can see it."}</p>
       {existing.data?.status === "rejected" && <div className="mt-3 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]" data-testid="wizard-rejection-note"><b>Needs changes:</b> {existing.data.review_note}</div>}
 
+      {editing&&<Link className="btn-soft mt-4" to={"/owner/properties/"+id+"?tab=rooms"}>Manage rooms & room types</Link>}
       <ol className="mt-5 grid grid-cols-4 gap-2" data-testid="wizard-steps">
         {STEPS.map((s, i) => (
           <li key={s}><button type="button" onClick={() => i < step && setStep(i)} className="w-full text-left" data-testid={`wizard-step-${i}`}>
@@ -373,7 +320,7 @@ export function PropertyWizard() {
               <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-bold text-ink">Room types & pricing</p>
                 {!editing && <div className="flex flex-wrap gap-1.5">{(["single", "double", "triple", "custom"] as const).map((t) => <button type="button" key={t} onClick={() => set({ room_configs: [...f.room_configs, newConfig(t)] })} className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-xs font-semibold capitalize hover:border-violet-brand" data-testid={`wizard-add-room-${t}`}><Plus className="h-3 w-3" />{t === "custom" ? "Custom" : `${t} sharing`}</button>)}</div>}
               </div>
-              {editing ? <p className="mt-2 rounded-xl bg-lav-3 p-3 text-xs text-ink-2">Rooms already exist for this property — add, edit or price them individually in the <b>Rooms</b> tab.</p> : (
+              {editing ? <p className="mt-2 rounded-xl bg-lav-3 p-3 text-xs text-ink-2"><Link className="font-semibold text-violet-brand" to={"/owner/properties/"+id+"?tab=rooms"}>Manage rooms, types and prices →</Link> Save basic changes first.</p> : (
                 <div className="mt-3 space-y-3">
                   {f.room_configs.map((r, i) => (
                     <div key={i} className="grid grid-cols-2 gap-3 rounded-xl border border-line p-3 sm:grid-cols-6" data-testid={`wizard-room-config-${i}`}>

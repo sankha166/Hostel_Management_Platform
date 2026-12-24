@@ -4,7 +4,7 @@ frontend/src/lib/types.ts (keep both in the same edit)."""
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 def new_id() -> str:
@@ -79,13 +79,21 @@ PropertyType = Literal["hostel", "pg", "coliving", "apartment"]
 PropertyStatus = Literal["pending_review", "active", "suspended", "rejected"]
 
 
-class RoomConfig(BaseModel):
+class RoomCategory(BaseModel):
+    @field_validator("label", check_fields=False)
+    @classmethod
+    def category_name(cls,value):
+        if value.strip() in ("*","__proto__","constructor","toString","single","double","triple"):
+            raise ValueError("Choose a distinct custom type name")
+        return value.strip()
+
+class RoomConfig(RoomCategory):
     """One room category the owner offers; rooms are generated from it on create."""
     room_type: Literal["single", "double", "triple", "custom"]
-    label: str = ""
+    label: str = Field(default="",max_length=40)
     beds_per_room: int = Field(ge=1, le=8)
     rooms_count: int = Field(ge=1, le=200)
-    price: float = Field(gt=0)
+    price: float = Field(gt=0,le=10000000,allow_inf_nan=False)
     price_max: float | None = None  # optional custom price range upper bound
 
 
@@ -271,6 +279,7 @@ class Notification(BaseModel):
 
 
 class Room(BaseModel):
+    label: str = ""
     id: str = Field(default_factory=new_id)
     property_id: str
     room_number: str
@@ -278,18 +287,21 @@ class Room(BaseModel):
     floor: int = 1
     beds_total: int = Field(default=2, ge=1, le=8)
     beds_occupied: int = Field(default=0, ge=0)
-    rent_amount: float
+    rent_amount: float = Field(gt=0,le=10000000,allow_inf_nan=False)
     amenities: list[str] = []
     status: Literal["active", "maintenance"] = "active"
     created_at: str | None = None
 
 
-class RoomIn(BaseModel):
-    room_number: str
+class RoomIn(RoomCategory):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    label: str = Field(default="", max_length=40)
+    status: Literal["active","maintenance"] = "active"
+    room_number: str = Field(min_length=1,max_length=25)
     room_type: Literal["single", "double", "triple", "custom"] = "double"
     floor: int = Field(default=1, ge=0, le=30)
     beds_total: int = Field(default=2, ge=1, le=8)
-    rent_amount: float
+    rent_amount: float = Field(gt=0,le=10000000,allow_inf_nan=False)
     amenities: list[str] = []
 
 
@@ -321,6 +333,11 @@ class BookingIn(BaseModel):
 
 
 class Stay(BaseModel):
+    advance: float = 0
+    bed: int | None = None
+    signature: str = ""
+    resident: dict = {}
+    location: dict = {}
     id: str = Field(default_factory=new_id)
     student_id: str
     student_name: str = ""
@@ -367,7 +384,7 @@ class PaymentIn(BaseModel):
     stay_id: str
     type: Literal["rent", "electricity", "water", "maintenance", "deposit", "mess", "other"] = "other"
     description: str = ""
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0,le=10000000,allow_inf_nan=False)
     due_date: str
 
 
@@ -532,6 +549,9 @@ class SmartPrefs(BaseModel):
 
 
 class Recommendation(BaseModel):
+    advance:float=0
+    deposit_amount:float=0
+    quick:bool=False
     property_id: str
     property_name: str
     property_city: str

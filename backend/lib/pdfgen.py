@@ -14,18 +14,32 @@ MUTED = colors.HexColor("#6B5E82")
 
 def _money(v) -> str:
     try:
-        return f"Rs. {float(v):,.0f}"
+        return f"Rs. {float(v):,.2f}"
     except (TypeError, ValueError):
         return "Rs. 0"
 
 
-def _header(c: canvas.Canvas, title: str, subtitle: str) -> float:
+def _header(c: canvas.Canvas, title: str, subtitle: str, template=None) -> float:
+    template = template or {}
     w, h = A4
-    c.setFillColor(VIOLET)
+    c.setFillColor(colors.HexColor(template["color"]) if template.get("color") else VIOLET)
     c.rect(0, h - 34 * mm, w, 34 * mm, stroke=0, fill=1)
     c.setFillColor(colors.white)
     c.setFont("Helvetica-Bold", 20)
-    c.drawString(18 * mm, h - 16 * mm, "Residential Nexus")
+    c.drawString(18 * mm, h - 16 * mm, (template.get("brand") or "Residential Nexus")[:32])
+    if template.get("logo"):
+        import base64
+        from reportlab.lib.utils import ImageReader
+
+        c.drawImage(
+            ImageReader(io.BytesIO(base64.b64decode(template["logo"]))),
+            w - 40 * mm,
+            h - 30 * mm,
+            26 * mm,
+            26 * mm,
+            preserveAspectRatio=True,
+            mask="auto",
+        )
     c.setFont("Helvetica", 10)
     c.drawString(18 * mm, h - 22 * mm, "Find · Book · Live Better — managed accommodation operating system")
     c.setFont("Helvetica-Bold", 14)
@@ -51,7 +65,7 @@ def _footer(c: canvas.Canvas) -> None:
     w, h = A4
     c.setFillColor(MUTED)
     c.setFont("Helvetica", 8)
-    c.drawString(18 * mm, 14 * mm, "This is a system-generated document from Residential Nexus. No signature required for validity in the platform.")
+    c.drawString(18 * mm, 14 * mm, "Residential Nexus | Generated from the platform record.")
     c.setStrokeColor(colors.HexColor("#E9E3F5"))
     c.line(18 * mm, 18 * mm, w - 18 * mm, 18 * mm)
 
@@ -61,14 +75,20 @@ def agreement_pdf(stay: dict, prop: dict, owner_name: str) -> bytes:
     c = canvas.Canvas(buf, pagesize=A4)
     y = _header(c, "Room Agreement / Allotment Letter", f"Agreement for {stay.get('student_name', 'Resident')}")
     lines = [
-        ("Property", stay.get("property_name", "")),
+        ("Property", (prop or {}).get("name") or stay.get("property_name", "")),
         ("Address", (prop or {}).get("address", "-")),
         ("City", (prop or {}).get("city", "-")),
-        ("Room", f"{stay.get('room_number', '-')} (Floor {stay.get('floor', '-')}, {stay.get('room_type', '')} sharing)"),
+        (
+            "Room",
+            f"{stay.get('room_number', '-')} (Floor {stay.get('floor', '-')}, {stay.get('room_type', '')} sharing)",
+        ),
+        ("Bed", str(stay.get("bed") or "-")),
+        ("Signed by", stay.get("signature") or "No typed signature on file"),
         ("Resident", stay.get("student_name", "-")),
         ("Check-in Date", stay.get("check_in", "-")),
         ("Expected Check-out", stay.get("expected_check_out", "-") or "As per notice period"),
         ("Monthly Rent", _money(stay.get("rent_amount", 0))),
+        ("Advance rent", _money(stay.get("advance", 0))),
         ("Security Deposit", _money(stay.get("deposit_amount", 0))),
         ("Agreement Status", stay.get("status", "active").replace("_", " ").title()),
         ("Owner", owner_name),
@@ -100,7 +120,8 @@ def agreement_pdf(stay: dict, prop: dict, owner_name: str) -> bytes:
 def receipt_pdf(pay: dict) -> bytes:
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
-    y = _header(c, "Payment Receipt", f"Receipt for {pay.get('student_name', 'Resident')}")
+    t = pay.get("template") or {}
+    y = _header(c, "Payment Receipt", f"Receipt for {pay.get('student_name', 'Resident')}", t)
     method = (pay.get("method") or "online").replace("_", " ").title()
     lines = [
         ("Receipt ID", pay.get("id", "-")[:18]),
@@ -113,7 +134,17 @@ def receipt_pdf(pay: dict) -> bytes:
         ("Status", "PAID"),
         ("Billed To", pay.get("student_name", "-")),
     ]
+    if t.get("gst"):
+        lines.append(("GSTIN", t["gst"]))
+    if pay.get("signature"):
+        lines.append(("Cash confirmed by", pay["signature"]))
+    if t.get("footer"):
+        lines.append(("Note", t["footer"]))
     for label, value in lines:
+        if label == "Payment Method" and not t.get("method", True):
+            continue
+        if label == "Category" and not t.get("category", True):
+            continue
         y = _kv(c, y, label, str(value))
     _footer(c)
     c.showPage()

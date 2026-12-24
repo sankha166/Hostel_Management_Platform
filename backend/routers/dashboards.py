@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 
 from lib.authz import current_member, owner_member
 from lib.db import db
+from lib.inventory import quote
 from lib.util import add_months, days_until, last_n_month_labels, month_label, next_due_date, today_iso
 from models.nexus import Payment
 
@@ -16,9 +17,11 @@ router = APIRouter()
 async def owner_dashboard(member: dict = Depends(owner_member)):
     q = {} if member["role"] == "admin" else {"owner_id": member["user_id"]}
     props = await db.properties.find(q, {"_id": 0}).to_list(200)
-    prop_ids = [p["id"] for p in props]
+    by_id={p["id"]:p for p in props}
+    prop_ids=list(by_id)
     rooms = await db.rooms.find({"property_id": {"$in": prop_ids}}, {"_id": 0}).to_list(2000) if prop_ids else []
 
+    for r in rooms:r.update(quote(by_id[r["property_id"]],r))
     beds_total = sum(int(r.get("beds_total", 0)) for r in rooms)
     beds_occupied = sum(int(r.get("beds_occupied", 0)) for r in rooms)
     occupancy = round(beds_occupied / beds_total * 100) if beds_total else 0
@@ -54,6 +57,7 @@ async def owner_dashboard(member: dict = Depends(owner_member)):
     recent_payments = await db.payments.find(
         {**q, "status": "paid"}, {"_id": 0}).sort("paid_date", -1).to_list(8)
 
+    for entry in recent_payments:entry.pop("template",None)
     room_types: dict[str, dict] = {}
     for r in rooms:
         rt = r.get("room_type", "double")
@@ -121,7 +125,7 @@ async def owner_dashboard(member: dict = Depends(owner_member)):
 
     return {
         "total_tenants": len(stays),
-        "properties_active": sum(1 for p in props if p.get("status") == "active"),
+        "properties_active": sum(1 for p in props if p.get("status") == "active" and p.get("listed",True)),
         "properties_pending": sum(1 for p in props if p.get("status") == "pending_review"),
         "rooms_occupied": rooms_occupied,
         "total_revenue": round(all_paid_total, 2),
@@ -156,6 +160,8 @@ async def student_dashboard(member: dict = Depends(current_member)):
         return {"stay": None, "next_due": None, "pending_bills": [], "recent_payments": [],
                 "wallet_balance": 0.0, "unread_messages": 0}
     p = await db.properties.find_one({"id": stay.get("property_id")}, {"_id": 0})
+    if p:
+        p.pop("docs",None);p.pop("rules",None)
     owner = await db.users.find_one({"user_id": stay.get("owner_id")}, {"_id": 0})
 
     await db.payments.update_many(
@@ -168,6 +174,7 @@ async def student_dashboard(member: dict = Depends(current_member)):
     bills = [x for x in pending if x["type"] != "rent"]
     paid = await db.payments.find({"student_id": stay["student_id"], "status": "paid"},
                                   {"_id": 0}).sort("paid_date", -1).to_list(6)
+    for entry in paid:entry.pop("template",None)
     txns = await db.wallet_txns.find({"student_id": stay["student_id"]}, {"_id": 0}).to_list(500)
     balance = round(sum(t["amount"] if t["type"] == "credit" else -t["amount"] for t in txns), 2)
     convos = await db.conversations.find({"participants": member["user_id"]}, {"_id": 0}).to_list(50)
@@ -177,7 +184,7 @@ async def student_dashboard(member: dict = Depends(current_member)):
         next_due = {
             "id": rent_due["id"], "amount": rent_due["amount"], "due_date": rent_due["due_date"],
             "days_remaining": max(0, days_until(rent_due["due_date"])),
-            "rent_month": rent_due.get("rent_month", ""), "status": rent_due["status"],
+            "cash_request":bool(rent_due.get("cash_request")), "rent_month": rent_due.get("rent_month", ""), "status": rent_due["status"],
         }
     return {
         "stay": {**stay, "property": p,

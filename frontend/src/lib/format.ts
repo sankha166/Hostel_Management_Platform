@@ -1,4 +1,4 @@
-export const inr = (n: number | null | undefined, decimals = 0) =>
+export const inr = (n: number | null | undefined, decimals = Number.isInteger(n??0)?0:2) =>
   "₹" +
   Number(n ?? 0).toLocaleString("en-IN", {
     minimumFractionDigits: decimals,
