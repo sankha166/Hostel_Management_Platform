@@ -9,7 +9,7 @@ export function isChristmasSeason(date = new Date()) {
 
 // Stagger the starting positions so the hero has snow on first paint.
 const flakes = Array.from({ length: 100 }, (_, i) => {
-  const duration = 5 + (i * 7) % 6;
+  const duration = 10 + (i * 7) % 9;
   return {
     left: ((i * 37) % 100) + "%",
     width: i % 8 === 0 ? 15 : 3 + (i % 5),

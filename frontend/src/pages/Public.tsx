@@ -159,7 +159,7 @@ export function Landing() {
           fetchPriority="high"
         />
         {christmas && (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[350px] bg-gradient-to-r from-[#F1F7FF]/90 via-[#F1F7FF]/75 via-60% to-transparent sm:via-50% xl:via-transparent dark:hidden" />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[350px] bg-gradient-to-r from-[#F1F7FF]/15 to-transparent lg:hidden dark:hidden" />
         )}
         <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-28 bg-gradient-to-b from-[#07182B]/70 via-[#07182B]/35 to-transparent" aria-hidden="true" />
         <div className="absolute inset-0 hidden bg-gradient-to-r from-[#02050A]/95 via-[#040912]/82 to-[#02050A]/35 dark:block" aria-hidden="true" />
@@ -169,7 +169,7 @@ export function Landing() {
             <h1 className={cn("text-4xl font-extrabold leading-[1.02] tracking-tight text-[#30599b]", christmas ? "max-w-[480px] sm:text-[40px] lg:max-w-[620px] xl:max-w-[1020px] xl:text-[50px]" : "max-w-[1020px] sm:text-5xl lg:text-[50px]")} data-testid="hero-title">
               Find Your Perfect  Student Hostel<br /><span className="text-grad">Smarter with AI</span>
             </h1>
-            <p className={cn("mt-4 max-w-md text-sm leading-5 text-[#3D3561]", christmas && "max-sm:max-w-[75%]")}>Discover student-friendly hostels with AI,<br className="hidden sm:block" /> direct owner connections. No brokers, no hidden fees.</p>
+            <p className={cn("mt-4 max-w-md text-sm leading-5 text-[#3D3561]", christmas && "max-sm:max-w-[75%] max-lg:[text-shadow:0_0_3px_white,0_0_6px_white] dark:[text-shadow:none]")}>Discover student-friendly hostels with AI,<br className="hidden sm:block" /> direct owner connections. No brokers, no hidden fees.</p>
           </div>
         </div>
 
