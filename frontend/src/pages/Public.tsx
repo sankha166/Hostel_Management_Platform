@@ -600,9 +600,10 @@ export function PropertyPage() {
   const [roomId, setRoomId] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
   const q = useQuery({ queryKey: ["property", id], queryFn: () => apiGet<PropertyDetail>(`/properties/${id}`) });
+  const selected=q.data?.rooms.find(r=>r.label===roomId);
   const book = useMutation({
-    mutationFn: () => apiPost<Booking>("/bookings", { property_id: id, room_id: roomId, message: msg }),
-    onSuccess: (b) => { toast.success(b.status==="approved"?"Allocated. Open My Stay for your agreement and payment.":"Booking request sent! The owner will respond in Messages.");queryClient.invalidateQueries(); setMsg(""); queryClient.invalidateQueries({ queryKey: ["my-bookings"] }); },
+    mutationFn: (priority:boolean) => apiPost<Booking>("/bookings", {property_id:id,category:roomId,priority,expected_rent:selected?.rent_amount,expected_deposit:selected?.deposit_amount,message:msg}),
+    onSuccess: (b) => { if(b.status==="holding"){queryClient.invalidateQueries();navigate("/student/stay");return} toast.success(b.status==="approved"?"Allocated. Open My Stay for your agreement and payment.":"Booking request sent! The owner will respond in Messages.");queryClient.invalidateQueries(); setMsg(""); queryClient.invalidateQueries({ queryKey: ["my-bookings"] }); },
     onError: (e) => toast.error(errMsg(e)),
   });
   const p = q.data;
@@ -636,31 +637,28 @@ export function PropertyPage() {
                 {p.contact_phone && <p className="mt-3 text-sm text-ink-2" data-testid="property-contact">Contact: <b className="text-ink">{p.contact_name || p.owner_name}</b> · <a href={`tel:${p.contact_phone.replace(/\s/g, "")}`} className="font-semibold text-violet-brand">{p.contact_phone}</a></p>}
               </div>
               <div className="card-soft p-5 sm:p-6">
-                <h2 className="font-bold text-ink">Rooms</h2>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2" data-testid="property-rooms-list">
-                  {p.rooms.map((r) => {
-                    const left = r.beds_left ?? 0;
-                    return (
-                      <button key={r.id} disabled={left === 0} onClick={() => setRoomId(r.id === roomId ? null : r.id)} data-testid={`room-option-${r.room_number}`}
-                        className={cn("flex items-center justify-between rounded-xl border p-3 text-left transition-colors", roomId === r.id ? "border-violet-brand bg-lav-3" : "border-line bg-white hover:border-violet-brand/50", left === 0 && "opacity-50")}>
-                        <div><p className="flex items-center gap-1.5 text-sm font-bold text-ink"><BedDouble className="h-4 w-4 text-violet-brand" />Room {r.room_number} · {r.label||roomTypeLabel(r.room_type)}</p><p className="text-xs text-ink-2">Floor {r.floor} · {left} bed{left !== 1 ? "s" : ""} left</p></div>
-                        <p className="text-sm font-extrabold text-violet-brand">{inr(r.rent_amount)}{!!r.discount&&<small className="block">{r.discount}% off</small>}<small className="block font-normal">Deposit {inr(r.deposit_amount??0)} · Advance {inr(r.advance??0)}</small></p>
-                      </button>
-                    );
-                  })}
+                <h2 className="font-semibold text-ink">Available room types</h2>
+                <div className="mt-4 grid gap-3" data-testid="property-rooms-list">
+                  {!p.rooms.length && <p>No beds currently available</p>}
+                  {p.rooms.map(r=><button key={r.label} aria-pressed={roomId===r.label} onClick={()=>setRoomId(r.label)} data-testid={"room-option-"+r.label}
+                    className={cn("flex flex-wrap items-center justify-between gap-3 rounded-lg p-4 text-left text-sm transition",roomId===r.label?"bg-blue-50 ring-1 ring-blue-400":"bg-slate-50 hover:shadow-md")}>
+                    <span className="flex items-center gap-3"><BedDouble className="text-violet-brand"/><span><strong>{r.room_type==="custom"?r.label:roomTypeLabel(r.room_type)}</strong><small className="block text-emerald-700">{r.beds_left} available {r.discount>0&&" · "+r.discount+"% off"}</small></span></span>
+                    <span className="text-right"><strong>{inr(r.rent_amount)}{r.max_price>r.rent_amount&&" – "+inr(r.max_price)}</strong> / month<small className="block text-ink-2">{r.deposit_amount?"Security deposit "+inr(r.deposit_amount):"No security deposit"}</small></span>
+                  </button>)}
                 </div>
               </div>
             </div>
             <aside className="lg:sticky lg:top-24 lg:self-start">
               <div className="card-soft p-5 sm:p-6" data-testid="booking-panel">
-                <p className="text-sm text-ink-2">Starting from</p>
-                <p className="text-3xl font-extrabold text-violet-brand">{inr(p.rooms.find(r=>r.id===roomId)?.rent_amount??p.price_from)}<span className="text-sm font-medium text-ink-2"> / month</span></p>
-                <p className="mt-3 text-sm text-ink-2">{roomId ? <>Selected: <b className="text-ink">Room {p.rooms.find((r) => r.id === roomId)?.room_number}</b></> : "Select a room to review its price and deposit."}</p>
+                <p className="text-sm text-ink-2">{selected?"Monthly rent":"Starting from"}</p>
+                <p className="text-3xl font-extrabold text-violet-brand">{inr(selected?.rent_amount??p.price_from)}<span className="text-sm font-medium text-ink-2"> / month</span></p>
+                <p className="mt-3 text-sm text-ink-2">{selected?<><strong className="capitalize">{selected.label}</strong> · {inr(selected.rent_amount)} / month</>:"Choose an available room type to continue."}</p>
+                {!!p.house_rules?.length&&<section className="my-4 rounded-lg bg-slate-50 p-4 text-sm"><strong>Hostel rules</strong><ul className="mt-2 list-disc space-y-1 pl-4 break-words">{p.house_rules.map((rule,i)=><li key={i}>{rule}</li>)}</ul></section>}
                 <textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} placeholder="Introduce yourself — college, move-in date…" className="mt-3 w-full rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-violet-brand" data-testid="booking-message-input" />
                 {meLoading ? <div className="mt-3 h-11 animate-pulse rounded-full bg-lav-2" />
                   : !me ? <AuthModalLink to={`/login?redirect=${encodeURIComponent(`/property/${id}`)}`} className="btn-pill mt-3 w-full" data-testid="booking-login-button">Sign in to book</AuthModalLink>
                   : me.profile.role !== "student" ? <p className="mt-3 rounded-xl bg-lav-3 p-3 text-xs text-ink-2" data-testid="booking-role-note">Booking requests are made from a student account.</p>
-                  : <button onClick={() => book.mutate()} disabled={book.isPending||!roomId} className="btn-pill mt-3 w-full" data-testid="booking-submit-button">{book.isPending ? "Sending…" : p.quick?"Book now":"Request to Book"}</button>}
+                  : <>{!!selected?.deposit_amount&&<><p className="my-3 text-xs text-ink-2">Reserve a bed and pay the security deposit in My Stay. Your booking is confirmed as soon as payment is verified. Standard requests need owner approval.</p><button className="btn-pill w-full" disabled={book.isPending} onClick={()=>book.mutate(true)}>Reserve with {inr(selected.deposit_amount)} deposit</button></>}<button onClick={() => book.mutate(false)} disabled={book.isPending||!selected} className={cn(selected?.deposit_amount?"btn-soft":"btn-pill","mt-3 w-full")} data-testid="booking-submit-button">{book.isPending ? "Sending…" : p.quick&&!selected?.deposit_amount?"Book now":"Request to Book"}</button></>}
                 {me?.profile.role === "student" && <Link to={`/student/smart-match?property=${p.id}`} className="btn-soft mt-2 w-full" data-testid="property-smart-match-button">See my best-match room</Link>}
               </div>
             </aside>

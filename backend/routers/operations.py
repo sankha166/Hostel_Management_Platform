@@ -3,7 +3,7 @@
 import base64
 import io
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, Response
 from pydantic import BaseModel, Field, model_validator
 from PIL import Image
@@ -59,9 +59,10 @@ class Rules(BaseModel):
     listed: bool = True
     reminders: bool = True
     quick: bool = False
-    advances: dict[str, Annotated[float, Field(ge=0, le=10000000, allow_inf_nan=False)]] = Field(
-        default_factory=dict, max_length=500
+    house_rules: list[Annotated[str, Field(min_length=1, max_length=250)]] = Field(
+        default_factory=list, max_length=40
     )
+    auto_verify: bool = True
     deposits: dict[str, Annotated[float, Field(ge=0, le=10000000, allow_inf_nan=False)]] = Field(
         default_factory=dict, max_length=500
     )
@@ -135,4 +136,53 @@ async def upload_receipt(pid: str, file: UploadFile, member: dict = Depends(owne
                 (fid, data),
             )
         await notify(pay["student_id"], "Receipt available", pay["description"], "/student/stay?tab=rent")
+    return {"ok": True}
+
+
+class Account(BaseModel):
+    kind: Literal["bank", "upi", "qr"]
+    label: str = Field(min_length=1, max_length=48)
+    holder: str = Field(default="", max_length=80)
+    number: str = Field(default="", pattern=r"^([0-9]{6,24})?$")
+    ifsc: str = Field(default="", pattern=r"^([A-Z]{4}0[A-Z0-9]{6})?$")
+    upi: str = Field(default="", pattern=r"^([A-Za-z0-9._-]+@[A-Za-z0-9.-]+)?$")
+    qr: str = Field(default="", max_length=280000)
+
+    @model_validator(mode="after")
+    def validate_route(self):
+        if (
+            not self.label.strip()
+            or (self.kind == "bank" and not (self.holder.strip() and self.number and self.ifsc))
+            or (self.kind == "upi" and not self.upi)
+            or (self.kind == "qr" and not self.qr)
+        ):
+            raise ValueError("Enter complete payment details")
+        if self.qr:
+            Template(logo=self.qr)
+        return self
+
+
+@router.get("/owner/properties/{pid}/accounts")
+async def accounts(pid: str, member: dict = Depends(owner_member)):
+    await _own_property(member, pid)
+    return await db.collection_accounts.find({"property_id": pid}, {"_id": 0}).to_list(None)
+
+
+@router.post("/owner/properties/{pid}/accounts")
+async def add_account(pid: str, body: Account, member: dict = Depends(owner_member)):
+    async with db.atomic(pid):
+        await _own_property(member, pid)
+        if await db.collection_accounts.count_documents({"property_id": pid}) >= 10:
+            raise HTTPException(409, "Remove an unused account first.")
+        fields = {"bank": {"holder", "number", "ifsc"}, "upi": {"upi"}, "qr": {"qr"}}[body.kind]
+        await db.collection_accounts.insert_one(
+            dict(id=new_id(), property_id=pid, **body.model_dump(include=fields | {"kind", "label"}))
+        )
+    return {"ok": True}
+
+
+@router.delete("/owner/properties/{pid}/accounts/{aid}")
+async def remove_account(pid: str, aid: str, member: dict = Depends(owner_member)):
+    await _own_property(member, pid)
+    await db.collection_accounts.delete_one({"id": aid, "property_id": pid})
     return {"ok": True}

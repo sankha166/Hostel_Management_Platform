@@ -35,25 +35,26 @@ export function PaymentSuccess() {
     },
     enabled: !!sessionId,
     refetchInterval: (query) => (
-      query.state.data?.payment_status === "paid" || tries.current > 12 ? false : 2000
+      ["paid","review"].includes(query.state.data?.payment_status||"") || tries.current > 12 ? false : 2000
     ),
   });
+  const review=status.data?.payment_status==="review";
   const paid = status.data?.payment_status === "paid";
   useEffect(() => {
-    if (paid) void queryClient.invalidateQueries();
-  }, [paid]);
+    if (paid||review) void queryClient.invalidateQueries();
+  }, [paid,review]);
 
   return (
     <div className="app-page-background flex min-h-screen items-center justify-center bg-lav px-4">
       <div className="card-soft w-full max-w-md p-8 text-center" data-testid="payment-result-card">
-        {paid
+        {review?<p className="text-amber-700">Pending review</p>:paid
           ? <CheckCircle2 className="mx-auto h-14 w-14 text-[#16A34A]" />
           : <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-lav-2 border-t-violet-brand" />}
         <h1 className="mt-4 text-2xl font-extrabold text-ink" data-testid="payment-result-title">
-          {paid ? "Payment successful" : tries.current > 12 ? "Still confirming…" : "Confirming payment…"}
+          {review?"Awaiting owner verification":paid ? "Payment successful" : tries.current > 12 ? "Still confirming…" : "Confirming payment…"}
         </h1>
         <p className="mt-2 text-sm text-ink-2">
-          {paid ? "Your ledger has been updated and a receipt is ready to download." : "This usually takes a few seconds."}
+          {review?"Your payment was received. You do not need to pay again.":paid ? "Your ledger has been updated. Check your dashboard for receipt availability." : "This usually takes a few seconds."}
         </p>
         {me
           ? <Link to={homeFor(me.profile.role)} className="btn-pill mt-6" data-testid="payment-back-button">Back to dashboard</Link>

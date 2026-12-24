@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query
 
 from lib.authz import current_member
 from lib.db import db
-from lib.inventory import quote,reserved
+from lib.inventory import quote,reserved,category
 from models.nexus import Recommendation, SmartPrefs
 
 router = APIRouter()
@@ -115,14 +115,21 @@ async def _score_rooms(prefs: SmartPrefs, property_filter: dict | None = None, l
         results.append(Recommendation(
             property_id=p["id"], property_name=p.get("name", ""), property_city=p.get("city", ""),
             property_image=(p.get("images") or [""])[0], property_rating=rating,
-            room_id=r["id"], room_number=r.get("room_number", ""), room_type=r.get("room_type", ""),
+            label=category(r),room_id=r["id"], room_number="", room_type=r.get("room_type", ""),
             floor=int(r.get("floor", 0)), rent_amount=rent, beds_left=beds_left,
-            advance=r["advance"],deposit_amount=r["deposit_amount"],quick=p.get("rules",{}).get("quick",False),match_percentage=match_pct,
+            deposit_amount=r["deposit_amount"],quick=p.get("rules",{}).get("quick",False),match_percentage=match_pct,
             match_breakdown={"preference": int(round(pref)), "intelligence": int(round(intel))},
             reasoning=reasoning[:4],
         ))
     results.sort(key=lambda x: x.match_percentage, reverse=True)
-    return results[:limit]
+    groups={}
+    for result in results:
+        key=(result.property_id,result.label)
+        if key in groups:
+            groups[key].beds_left+=result.beds_left
+            groups[key].rent_amount=min(groups[key].rent_amount,result.rent_amount)
+        else:groups[key]=result
+    return list(groups.values())[:limit]
 
 
 @router.get("/smart-match", response_model=list[Recommendation])

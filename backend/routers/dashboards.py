@@ -57,6 +57,9 @@ async def owner_dashboard(member: dict = Depends(owner_member)):
     recent_payments = await db.payments.find(
         {**q, "status": "paid"}, {"_id": 0}).sort("paid_date", -1).to_list(8)
 
+    from lib.inventory import attach_students
+    await attach_students(new_bookings,True)
+    await attach_students(recent_payments)
     for entry in recent_payments:entry.pop("template",None)
     room_types: dict[str, dict] = {}
     for r in rooms:
@@ -161,11 +164,11 @@ async def student_dashboard(member: dict = Depends(current_member)):
                 "wallet_balance": 0.0, "unread_messages": 0}
     p = await db.properties.find_one({"id": stay.get("property_id")}, {"_id": 0})
     if p:
-        p.pop("docs",None);p.pop("rules",None)
+        p["house_rules"]=p.get("rules",{}).get("house_rules",[]);p.pop("docs",None);p.pop("rules",None)
     owner = await db.users.find_one({"user_id": stay.get("owner_id")}, {"_id": 0})
 
     await db.payments.update_many(
-        {"student_id": stay["student_id"], "status": "pending", "due_date": {"$lt": today_iso()}},
+        {"student_id": stay["student_id"], "status": "pending", "review_pending":{"$ne":True},"due_date": {"$lt": today_iso()}},
         {"$set": {"status": "overdue"}})
     pending = await db.payments.find(
         {"student_id": stay["student_id"], "status": {"$in": ["pending", "overdue"]}},
@@ -184,7 +187,7 @@ async def student_dashboard(member: dict = Depends(current_member)):
         next_due = {
             "id": rent_due["id"], "amount": rent_due["amount"], "due_date": rent_due["due_date"],
             "days_remaining": max(0, days_until(rent_due["due_date"])),
-            "cash_request":bool(rent_due.get("cash_request")), "rent_month": rent_due.get("rent_month", ""), "status": rent_due["status"],
+            "review_note":rent_due.get("review_note",""),"review_pending":bool(rent_due.get("review_pending")),"cash_request":bool(rent_due.get("cash_request")), "rent_month": rent_due.get("rent_month", ""), "status": rent_due["status"],
         }
     return {
         "stay": {**stay, "property": p,

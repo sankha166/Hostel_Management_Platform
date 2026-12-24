@@ -197,7 +197,7 @@ const STEPS = ["Legal & Location", "Property Details", "Photos", "Review & Submi
 
 function stepErrors(step: number, f: PropertyIn, editing: boolean): string[] {
   const e: string[] = [];
-  if (step === 0) {
+  if (step === 0 && !editing) {
     if (!f.docs.ownership_doc) e.push("Property ownership document");
     if (!f.docs.business_doc) e.push("GST certificate or trade licence");
     if (!f.state) e.push("State");
@@ -223,7 +223,7 @@ export function PropertyWizard() {
   const { data: me } = useMe();
   const existing = useQuery({ queryKey: ["owner-prop", id], queryFn: () => apiGet<OwnerPropertyDetail>(`/owner/properties/${id}`), enabled: editing });
   const [f, setF] = useState<PropertyIn>(EMPTY_PROP);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(editing?1:0);
   const [customAmenity, setCustomAmenity] = useState("");
   useEffect(() => {
     if (!editing && me) setF((c) => ({ ...c, contact_name: c.contact_name || me.profile.full_name, contact_phone: c.contact_phone || me.profile.phone, contact_email: c.contact_email || me.profile.email }));
@@ -262,21 +262,21 @@ export function PropertyWizard() {
     <div>
       <Link to={editing ? `/owner/properties/${id}` : "/owner/properties"} className="inline-flex items-center gap-1 text-xs font-semibold text-ink-2 hover:text-violet-brand"><ArrowLeft className="h-3.5 w-3.5" />Back</Link>
       <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">{editing ? "Edit Property" : "Add New Property"}</h1>
-      <p className="mt-1 text-sm text-ink-2">{editing ? "Changes to a rejected listing re-submit it for review." : "Every listing is verified by our team before students can see it."}</p>
+      <p className="mt-1 text-sm text-ink-2">{editing ? "The registered address and verification documents are locked. Saving a rejected listing sends it for review." : "Every listing is verified by our team before students can see it."}</p>
       {existing.data?.status === "rejected" && <div className="mt-3 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]" data-testid="wizard-rejection-note"><b>Needs changes:</b> {existing.data.review_note}</div>}
 
       {editing&&<Link className="btn-soft mt-4" to={"/owner/properties/"+id+"?tab=rooms"}>Manage rooms & room types</Link>}
-      <ol className="mt-5 grid grid-cols-4 gap-2" data-testid="wizard-steps">
+      <ol className={cn("mt-5 grid gap-2",editing?"grid-cols-3":"grid-cols-4")} data-testid="wizard-steps">
         {STEPS.map((s, i) => (
-          <li key={s}><button type="button" onClick={() => i < step && setStep(i)} className="w-full text-left" data-testid={`wizard-step-${i}`}>
+          <li key={s} hidden={editing && i===0}><button type="button" onClick={() => i < step && (!editing||i>0) && setStep(i)} className="w-full text-left" data-testid={`wizard-step-${i}`}>
             <div className={cn("h-1.5 rounded-full transition-colors", i <= step ? "bg-violet-brand" : "bg-lav-2")} />
-            <p className={cn("mt-1.5 hidden text-xs font-semibold sm:block", i === step ? "text-violet-brand" : "text-ink-2")}>{i + 1}. {s}</p>
+            <p className={cn("mt-1.5 hidden text-xs font-semibold sm:block", i === step ? "text-violet-brand" : "text-ink-2")}>{editing?i:i + 1}. {s}</p>
           </button></li>))}
       </ol>
-      <p className="mt-2 text-xs font-semibold text-violet-brand sm:hidden">Step {step + 1} of 4 · {STEPS[step]}</p>
+      <p className="mt-2 text-xs font-semibold text-violet-brand sm:hidden">Step {editing?step:step + 1} of {editing?3:4} · {STEPS[step]}</p>
 
       <div className="card-soft mt-5 p-5 sm:p-6" data-testid={`wizard-panel-${step}`}>
-        {step === 0 && (
+        {!editing && step === 0 && (
           <div className="space-y-6">
             <div>
               <p className="font-bold text-ink">Property & business documents</p>
@@ -386,7 +386,7 @@ export function PropertyWizard() {
         )}
 
         <div className="mt-6 flex justify-between gap-2 border-t border-line pt-4">
-          <button type="button" disabled={step === 0} onClick={() => setStep((s) => s - 1)} className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-ink disabled:opacity-40" data-testid="wizard-back-button"><ArrowLeft className="h-4 w-4" />Back</button>
+          <button type="button" disabled={step <= (editing?1:0)} onClick={() => setStep((s) => s - 1)} className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-ink disabled:opacity-40" data-testid="wizard-back-button"><ArrowLeft className="h-4 w-4" />Back</button>
           {step < 3 ? <button type="button" onClick={next} className="btn-pill" data-testid="wizard-next-button">Continue<ArrowRight className="h-4 w-4" /></button>
             : <button type="button" disabled={save.isPending} onClick={() => { const all = [0, 1, 2].flatMap((s) => stepErrors(s, f, editing)); if (all.length) { toast.error(`Please add: ${all.join(", ")}`); return; } save.mutate(); }} className="btn-pill" data-testid="wizard-submit-button">{save.isPending ? "Submitting…" : editing ? "Save Changes" : "Submit for Review"}</button>}
         </div>

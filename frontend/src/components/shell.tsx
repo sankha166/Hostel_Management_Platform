@@ -3,7 +3,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react
 import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  BadgeCheck, Building2, CreditCard, Heart, Home, LayoutDashboard, LogOut, Menu, MessageSquare,
+  BadgeCheck, Gem, ReceiptText, Building2, CreditCard, Heart, Home, LayoutDashboard, LogOut, Menu, MessageSquare,
   PlusSquare, Search, Settings, ShieldCheck, Sparkles, User, Utensils, Wallet, Star, MapPin, ArrowRight,
  Users,
  ChevronRight,
@@ -207,11 +207,12 @@ const NAV: Record<Role, NavItem[]> = {
   student: [
     { to: "/student", label: "Dashboard", icon: <LayoutDashboard className="h-4 w-4" />, end: true },
     { to: "/explore", label: "Explore Hostels", icon: <Search className="h-4 w-4" /> },
-    { to: "/student/stay", label: "My Stay", icon: <Home className="h-2 w-10" /> },
+    { to: "/student/stay", label: "My Stay", icon: <Home className="h-4 w-4" /> },
     { to: "/student/smart-match", label: "Smart Match", icon: <Sparkles className="h-4 w-4" /> },
     { to: "/student/roommates", label: "Roommates", icon: <Users className="h-4 w-4" /> },
     { to: "/student/food", label: "Food Delivery", icon: <Utensils className="h-4 w-4" /> },
     { to: "/student/wallet", label: "Wallet", icon: <Wallet className="h-4 w-4" /> },
+    { to: "/student/nexus-plus", label: "Nexus Plus", icon: <Gem className="h-4 w-4" /> },
     { to: "/messages", label: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
     { to: "/student/wishlist", label: "Wishlist", icon: <Heart className="h-4 w-4" /> },
     { to: "/profile", label: "Profile", icon: <User className="h-4 w-4" /> },
@@ -222,6 +223,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/owner/properties", label: "My Properties", icon: <Building2 className="h-4 w-4" /> },
     { to: "/owner/properties/new", label: "Add Property", icon: <PlusSquare className="h-4 w-4" /> },
     { to: "/owner/payments", label: "Rent Collection", icon: <CreditCard className="h-4 w-4" /> },
+    { to: "/owner/billing", label: "Billing", icon: <ReceiptText className="h-4 w-4" /> },
     { to: "/messages", label: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
     { to: "/owner/profile", label: "Profile & KYC", icon: <User className="h-4 w-4" /> },
     { to: "/settings", label: "Settings", icon: <Settings className="h-4 w-4" /> },
@@ -240,7 +242,7 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
   const selected=useLocation().pathname.match(/^\/owner\/properties\/([^/]+)(?:\/edit)?\/?$/)?.[1];
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  if(selected && selected!=="new")return <PropertyNav id={selected} close={onNavigate}/>;
+
   const logout = async () => {
     await apiPost("/auth/logout");
     queryClient.removeQueries({ queryKey: ["me"] });
@@ -249,7 +251,7 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
   return (
     <div className="flex h-full flex-col">
       <div className="px-5 py-5"><Logo /></div>
-      <nav className="flex-1 space-y-1 overflow-y-auto px-2.5">
+      {selected&&selected!=="new"?<PropertyNav id={selected} close={onNavigate}/>:<nav className="flex-1 space-y-1 overflow-y-auto px-2.5">
         {NAV[role].map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} onClick={onNavigate}
             data-testid={`nav-${n.label.toLowerCase().replace(/\s+/g, "-")}`}
@@ -270,7 +272,7 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
             )}
           </NavLink>
         ))}
-      </nav>
+      </nav>}
       <div className="border-t border-line p-3">
         <button onClick={() => void logout().catch(() => toast.error("Couldn't log out. Please try again."))} data-testid="nav-logout-button"
           className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-ink-2 transition-colors hover:bg-[#FEE2E2] hover:text-[#B91C1C]">
@@ -299,6 +301,8 @@ export function DashboardLayout({ allow }: { allow?: Role[] }) {
 }
 
 function DashboardInner({ allow }: { allow?: Role[] }) {
+  const [width,setWidth]=useState(256)
+  const resize=(v:number)=>setWidth(Math.min(380,Math.max(216,v)))
   const { data, isLoading, isError } = useMe();
   const [open, setOpen] = useState(false);
   if (isLoading) return <div className="app-page-background flex min-h-screen items-center justify-center bg-lav"><div role="status" aria-label="Loading dashboard" className="rn-loading h-2 w-48" /></div>;
@@ -308,15 +312,20 @@ function DashboardInner({ allow }: { allow?: Role[] }) {
   if (allow && !allow.includes(role)) return <Navigate to={homeFor(role)} replace />;
   const p = data.profile;
   return (
-    <div className="app-page-background min-h-screen bg-lav">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-line bg-white lg:block"><SidebarNav role={role} /></aside>
+    <div className="app-page-background min-h-screen bg-lav" style={{"--nav-width":width+"px"} as React.CSSProperties}>
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[var(--nav-width)] border-r border-line bg-white lg:block"><SidebarNav role={role} />
+      <div role="separator" tabIndex={0} aria-label="Resize navigation" aria-orientation="vertical" aria-valuemin={216} aria-valuemax={380} aria-valuenow={width}
+        className="absolute inset-y-0 -right-1 w-2 cursor-col-resize touch-none hover:bg-blue-400/20 focus-visible:bg-blue-400/30"
+        onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(e.clientX)}} onDoubleClick={()=>resize(256)}
+        onKeyDown={e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();resize(width+(e.key==="ArrowLeft"?-12:12))}}}/>
+      </aside>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="left" className="w-72 bg-white p-0" data-testid="mobile-nav-sheet">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           <SidebarNav role={role} onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
-      <div className="dashboard-content lg:pl-64">
+      <div className="dashboard-content lg:pl-[var(--nav-width)]">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-line bg-white/85 px-4 backdrop-blur-md sm:px-6">
           <div className="flex items-center gap-3">
             <button className="rounded-lg p-2 text-ink hover:bg-lav-3 lg:hidden" onClick={() => setOpen(true)} data-testid="mobile-menu-button" aria-label="Open menu"><Menu className="h-5 w-5" /></button>

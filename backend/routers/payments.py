@@ -79,7 +79,7 @@ def schedule_receipt(payment_id: str) -> None:
 
 async def sweep_overdue() -> None:
     await db.payments.update_many(
-        {"status": "pending", "due_date": {"$lt": today_iso()}},
+        {"status": "pending", "review_pending": {"$ne": True}, "due_date": {"$lt": today_iso()}},
         {"$set": {"status": "overdue"}},
     )
 
@@ -108,6 +108,9 @@ async def owner_payments(property_id: str | None = None, member: dict = Depends(
     docs = await db.payments.find(q, {"_id": 0}).sort("due_date", -1).to_list(None)
     for entry in docs:
         entry.pop("template", None)
+    from lib.inventory import attach_students
+
+    await attach_students(docs)
     return docs
 
 
@@ -142,6 +145,7 @@ async def create_bill(body: PaymentIn, member: dict = Depends(owner_member)):
             stay_id=stay["id"],
             type=body.type,
             description=body.description or label,
+            period=body.period.strip(),
             amount=round(body.amount, 2),
             due_date=body.due_date,
             rent_month=label if body.type == "rent" else "",
@@ -152,10 +156,15 @@ async def create_bill(body: PaymentIn, member: dict = Depends(owner_member)):
 
 
 @router.post("/owner/payments/generate-rents")
-async def generate_rents(member: dict = Depends(owner_member)):
+async def generate_rents(member: dict = Depends(owner_member), property_id: str | None = None):
     """Create this month's rent for every active stay that doesn't have one yet."""
     q = {} if member["role"] == "admin" else {"owner_id": member["user_id"]}
-    stays = await db.stays.find({**q, "status": "active"}, {"_id": 0}).to_list(500)
+    if property_id:
+        from routers.properties import _own_property
+
+        await _own_property(member, property_id)
+        q["property_id"] = property_id
+    stays = await db.stays.find({**q, "status": "active"}, {"_id": 0}).to_list(None)
     label = month_label()
     due = next_due_date()
     created = 0
@@ -194,9 +203,15 @@ async def record_cash(payment_id: str, member: dict = Depends(owner_member)):
         raise not_found()
     async with db.atomic("payment:" + payment_id):
         pay = await db.payments.find_one({"id": payment_id})
-        if pay["status"] not in ("pending", "overdue") or pay.get("cash_request"):
+        if (
+            pay["status"] not in ("pending", "overdue")
+            or pay.get("cash_request")
+            or pay.get("review_pending")
+        ):
             raise HTTPException(409, "Already settled or awaiting confirmation")
-        if await db.payment_transactions.find_one({"ref_id": payment_id, "status": "initiated", "demo": False}):
+        if await db.payment_transactions.find_one(
+            {"ref_id": payment_id, "status": "initiated", "demo": False}
+        ):
             raise HTTPException(409, "Resolve online checkout before collecting cash")
         await db.payments.update_one(
             {"id": payment_id},
@@ -237,16 +252,8 @@ async def answer_cash(pid: str, body: CashAnswer, member: dict = Depends(current
                 or body.signature.strip().casefold() != member["full_name"].strip().casefold()
             ):
                 raise HTTPException(422, "Sign using your registered name")
-            t = await template(pay)
-            changes.update(
-                status="paid",
-                method="cash",
-                paid_date=today_iso(),
-                signature=body.signature.strip(),
-                transaction_id=body.request_id,
-                template=t,
-                manual=t.get("manual", False),
-            )
+            send = await settle(pay, "cash", body.request_id, verified=True)
+            changes["signature"] = body.signature.strip()
         await db.payments.update_one({"id": pid}, {"$set": changes})
         await notify(
             pay["owner_id"],
@@ -254,7 +261,7 @@ async def answer_cash(pid: str, body: CashAnswer, member: dict = Depends(current
             f"{pay['student_name']} · ₹{pay['amount']}",
             f"/owner/properties/{pay['property_id']}?tab=payments",
         )
-    if body.accept and not changes["manual"]:
+    if body.accept and send:
         schedule_receipt(pid)
     return {"ok": True}
 
@@ -286,6 +293,10 @@ async def _create_checkout(
     }
     api_key = os.environ.get("STRIPE_API_KEY", "")
     if not api_key:
+        if not demo_enabled():
+            raise HTTPException(
+                503, "Online checkout is unavailable. Use a listed payment account or contact your host."
+            )
         # No Stripe key configured — demo fallback: settle instantly when the
         # frontend calls /payments/demo-complete with this session id.
         txn["session_id"] = f"demo_{new_id()}"
@@ -307,6 +318,7 @@ async def _create_checkout(
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Stripe checkout failed: {exc}")
     txn["session_id"] = session.session_id
+    txn["checkout_url"] = session.url
     await db.payment_transactions.insert_one(dict(txn))
     return CheckoutOut(checkout_url=session.url, session_id=session.session_id)
 
@@ -320,10 +332,24 @@ async def create_checkout(body: CheckoutIn, request: Request, member: dict = Dep
             allowed = pay and (pay["student_id"] == member["user_id"] or member["role"] == "admin")
             if not pay or not allowed:
                 raise not_found()
-            if pay.get("cash_request"):
-                raise HTTPException(409, "Confirm or dispute the cash request first")
-            if pay["status"] not in ("pending", "overdue"):
-                raise HTTPException(status_code=409, detail="This payment is already settled")
+            existing = await db.payment_transactions.find_one(
+                {
+                    "ref_id": body.payment_id,
+                    "kind": "payment",
+                    "user_id": member["user_id"],
+                    "status": "initiated",
+                    "demo": False,
+                }
+            )
+            if (
+                existing
+                and existing.get("checkout_url")
+                and pay["status"] in ("pending", "overdue")
+                and not pay.get("review_pending")
+                and not pay.get("cash_request")
+            ):
+                return CheckoutOut(checkout_url=existing["checkout_url"], session_id=existing["session_id"])
+            await check_open(pay)
             return await _create_checkout(
                 request, "payment", float(pay["amount"]), member["user_id"], pay["id"], body.origin_url
             )
@@ -349,7 +375,12 @@ async def _fulfil(session_id: str) -> None:
             return
         if txn.get("demo") and txn["kind"] == "payment":
             charge = await db.payments.find_one({"id": txn["ref_id"]})
-            if not charge or charge.get("cash_request") or charge["status"] not in ("pending", "overdue"):
+            if (
+                not charge
+                or charge.get("review_pending")
+                or charge.get("cash_request")
+                or charge["status"] not in ("pending", "overdue")
+            ):
                 raise HTTPException(409, "This payment is already settled or under review.")
         await db.payment_transactions.update_one(
             {"session_id": session_id, "payment_status": {"$ne": "paid"}},
@@ -359,22 +390,7 @@ async def _fulfil(session_id: str) -> None:
             pay = await db.payments.find_one({"id": txn["ref_id"]})
             if not pay:
                 return
-            t = await template(pay)
-            changed = await db.payments.update_one(
-                {"id": txn["ref_id"], "status": {"$ne": "paid"}},
-                {
-                    "$set": {
-                        "status": "paid",
-                        "paid_date": today_iso(),
-                        "template": t,
-                        "manual": t.get("manual", False),
-                        "cash_request": None,
-                        "method": "demo" if txn.get("demo") else "stripe",
-                        "transaction_id": session_id,
-                    }
-                },
-            )
-            send = changed.modified_count and not t.get("manual")
+            send = await settle(pay, "demo" if txn.get("demo") else "stripe", session_id)
         elif txn.get("kind") == "wallet" and txn.get("user_id"):
             t = WalletTxn(
                 student_id=txn["user_id"],
@@ -410,7 +426,12 @@ async def payment_status(session_id: str):
     return {
         "session_id": txn["session_id"],
         "status": txn.get("status"),
-        "payment_status": txn.get("payment_status"),
+        "payment_status": (
+            "review"
+            if txn.get("kind") == "payment"
+            and await db.payments.find_one({"id": txn["ref_id"], "review_pending": True})
+            else txn.get("payment_status")
+        ),
     }
 
 
@@ -419,10 +440,10 @@ async def demo_complete(body: DemoCompleteIn, member: dict = Depends(current_mem
     txn = await db.payment_transactions.find_one({"session_id": body.session_id})
     if not txn or txn.get("user_id") != member["user_id"]:
         raise not_found()
-    if not txn.get("demo"):
+    if not demo_enabled() or not txn.get("demo"):
         raise HTTPException(status_code=409, detail="This transaction requires Stripe checkout")
     await _fulfil(body.session_id)
-    return {"ok": True, "payment_status": "paid"}
+    return await payment_status(body.session_id)
 
 
 @router.post("/webhook/stripe")
@@ -478,3 +499,173 @@ async def download_receipt(payment_id: str, member: dict = Depends(current_membe
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="receipt-{payment_id[:8]}.pdf"'},
     )
+
+
+def demo_enabled():
+    return os.getenv("APP_ENV", "").lower() in ("development", "test", "local") and not os.getenv(
+        "STRIPE_API_KEY"
+    )
+
+
+async def check_open(pay):
+    if pay["status"] not in ("pending", "overdue") or pay.get("review_pending") or pay.get("cash_request"):
+        raise HTTPException(409, "Already settled or awaiting confirmation")
+    if await db.payment_transactions.find_one({"ref_id": pay["id"], "status": "initiated", "demo": False}):
+        raise HTTPException(409, "Online checkout is still open. Complete it or wait for expiry.")
+
+
+async def settle(pay, method, ref, verified=False, account=None):
+    """Single transition for gateway, countersigned cash and reviewed transfers under the payment lock."""
+    if pay["status"] not in ("pending", "overdue"):
+        return False
+    prop = await db.properties.find_one({"id": pay["property_id"]}) or {}
+    if not verified and (
+        account
+        or not prop.get("rules", {}).get("auto_verify", True)
+        or (pay.get("booking_id") and prop.get("status") != "active")
+    ):
+        await db.payments.update_one(
+            {"id": pay["id"]},
+            {
+                "$set": dict(
+                    status="pending",
+                    review_pending=True,
+                    review_method=method,
+                    review_reference=ref,
+                    review_at=now_iso(),
+                    account_label=account or "",
+                    review_note="",
+                )
+            },
+        )
+        await notify(
+            pay["owner_id"],
+            "Verify payment",
+            f"{pay['student_name']} · ₹{pay['amount']}",
+            f"/owner/properties/{pay['property_id']}?tab=payments",
+        )
+        return False
+    if pay.get("booking_id"):
+        from routers.bookings import _allocate
+
+        async with db.atomic(pay["property_id"]):
+            await _allocate(pay["booking_id"], {}, prepaid=pay["id"])
+    t = await template(pay)
+    await db.payments.update_one(
+        {"id": pay["id"]},
+        {
+            "$set": dict(
+                status="paid",
+                paid_date=today_iso(),
+                method=method,
+                transaction_id=ref,
+                cash_request=None,
+                template=t,
+                manual=t.get("manual", False),
+                review_pending=False,
+                review_note="",
+            )
+        },
+    )
+    await notify(
+        pay["student_id"],
+        "Payment confirmed",
+        f"{pay['property_name']} · ₹{pay['amount']}",
+        "/student/stay",
+        "success",
+    )
+    return not t.get("manual")
+
+
+@router.get("/student/payments/{pid}/accounts")
+async def payment_options(pid: str, member: dict = Depends(current_member)):
+    pay = await db.payments.find_one({"id": pid, "student_id": member["user_id"]})
+    if not pay:
+        raise not_found()
+    return dict(
+        accounts=await db.collection_accounts.find({"property_id": pay["property_id"]}, {"_id": 0}).to_list(
+            None
+        ),
+        amount=pay["amount"],
+        demo=demo_enabled(),
+        gateway=bool(os.getenv("STRIPE_API_KEY")),
+    )
+
+
+class Transfer(BaseModel):
+    account_id: str
+    reference: str = Field(pattern=r"^[a-zA-Z0-9-]{6,48}$")
+
+
+@router.post("/student/payments/{pid}/transfer")
+async def transfer(pid: str, body: Transfer, member: dict = Depends(current_member)):
+    ref = body.reference.upper()
+    async with db.atomic("payment:" + pid), db.atomic("utr:" + ref):
+        pay = await db.payments.find_one({"id": pid, "student_id": member["user_id"]})
+        if not pay:
+            raise not_found()
+        await check_open(pay)
+        account = await db.collection_accounts.find_one(
+            {"id": body.account_id, "property_id": pay["property_id"]}
+        )
+        if not account:
+            raise not_found()
+        if await db.payments.find_one(
+            {
+                "owner_id": pay["owner_id"],
+                "review_reference": ref,
+                "$or": [{"review_pending": True}, {"status": "paid"}],
+            }
+        ):
+            raise HTTPException(409, "Reference already submitted")
+        await settle(pay, account["kind"], ref, account=account["label"])
+    return {"ok": True}
+
+
+class Review(BaseModel):
+    accept: bool
+    reference: str
+    note: str = Field(default="", max_length=250)
+
+
+@router.post("/owner/payments/{pid}/review")
+async def review_payment(pid: str, body: Review, member: dict = Depends(owner_member)):
+    async with db.atomic("payment:" + pid):
+        pay = await db.payments.find_one(
+            {
+                "id": pid,
+                "owner_id": member["user_id"],
+                "review_pending": True,
+                "review_reference": body.reference,
+            }
+        )
+        if not pay:
+            raise not_found()
+        if not body.accept:
+            if not pay.get("account_label") or not body.note.strip():
+                raise HTTPException(422, "Only unverified transfers can be returned with a reason.")
+            await db.payments.update_one(
+                {"id": pid}, {"$set": {"review_pending": False, "review_note": body.note}}
+            )
+            await notify(pay["student_id"], "Check payment reference", body.note, "/student/stay")
+            return {"ok": True}
+        send = await settle(pay, pay["review_method"], body.reference, verified=True)
+    if send:
+        schedule_receipt(pid)
+    return {"ok": True}
+
+
+@router.post("/bookings/{bid}/release")
+async def release(bid: str, member: dict = Depends(current_member)):
+    b = await db.bookings.find_one({"id": bid, "status": "holding"})
+    if not b or member["user_id"] not in (b["student_id"], b["owner_id"]):
+        raise not_found()
+    async with db.atomic("payment:" + b["payment_id"]), db.atomic(b["property_id"]):
+        pay = await db.payments.find_one({"id": b["payment_id"]})
+        await check_open(pay)
+        await db.payments.update_one({"id": pay["id"]}, {"$set": {"status": "waived"}})
+        await db.bookings.update_one(
+            {"id": bid},
+            {"$set": {"status": "rejected", "decision": "Reservation released", "decided_at": now_iso()}},
+        )
+    return {"ok": True}

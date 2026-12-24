@@ -1,3 +1,4 @@
+import {PayButton} from "@/components/Collections"
 import {StudentActions,Receipt} from "@/components/ResidentActions"
 import { Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
@@ -21,23 +22,18 @@ import { PublicFooter, PublicHeader } from "@/components/public";
 import { AuthModalLink } from "@/components/AuthModalLink";
 import { useMe } from "@/lib/useMe";
 
-const useDash = () => useQuery({ queryKey: ["student-dash"], queryFn: () => apiGet<StudentDashboard>("/student/dashboard") });
-
-function usePay() {
-  return useMutation({
-    mutationFn: (payment_id: string) => startCheckout({ payment_id }),
-    onSuccess: (r) => { if (r === "paid") { toast.success("Payment successful"); queryClient.invalidateQueries(); } },
-    onError: (e) => toast.error(errMsg(e, "Payment could not start")),
-  });
-}
+const useDash = () => useQuery({ queryKey: ["student-dash"], refetchInterval:15000,queryFn: () => apiGet<StudentDashboard>("/student/dashboard") });
 
 function NoStay() {
+  const bookings=useQuery({queryKey:["my-bookings"],queryFn:()=>apiGet<{status:string}[]>("/student/bookings")})
+  if(bookings.data?.some(b=>b.status==="holding"||b.status==="invited"))return null
+
   return <Empty icon={<Home className="h-5 w-5" />} title="You don't have an active stay yet" hint="Find a hostel and send a booking request — once the owner approves, your stay, rent and bills appear here." action={<Link to="/explore" className="btn-pill" data-testid="no-stay-explore-button">Explore Hostels</Link>} />;
 }
 
 export function StudentHome() {
   const d = useDash();
-  const pay = usePay();
+
   const s = d.data?.stay;
   return (
     <div>
@@ -64,7 +60,7 @@ export function StudentHome() {
                 <p className="text-sm font-semibold text-ink-2">Next Payment Due · {d.data.next_due.rent_month}</p>
                 <div className="mt-2 flex items-center justify-between gap-3">
                   <p className="text-3xl font-extrabold text-ink">{inr(d.data.next_due.amount)}</p>
-                  <button onClick={() => pay.mutate(d.data!.next_due!.id)} disabled={pay.isPending||d.data.next_due.cash_request} className="btn-pill" data-testid="dashboard-pay-now-button">{d.data.next_due.cash_request?"Confirm cash above":pay.isPending ? "Opening…" : "Pay Now"}</button>
+                  <PayButton p={d.data.next_due} testid="dashboard-pay-now-button"/>
                 </div>
                 <p className="mt-1 text-xs text-ink-2">Due on {fmtDate(d.data.next_due.due_date)}</p>
               </div>
@@ -91,7 +87,7 @@ export function MyStay() {
   const d = useDash();
   const pays = useQuery({ queryKey: ["student-payments"], queryFn: () => apiGet<Payment[]>("/student/payments") });
   const comps = useQuery({ queryKey: ["student-complaints"], queryFn: () => apiGet<Complaint[]>("/student/complaints") });
-  const pay = usePay();
+
   const [form, setForm] = useState<{ category: string; title: string; description: string; photo_ids: string[] }>({ category: "auto", title: "", description: "", photo_ids: [] });
   const report = useMutation({
     mutationFn: () => apiPost<Complaint>("/student/complaints", form),
@@ -114,10 +110,11 @@ export function MyStay() {
             {[["overview", "Overview"], ["rent", "Rent Payment"], ["agreement", "Agreement"], ["bills", "Bills"], ["report", "Report"]].map(([v, l]) => <TabsTrigger key={v} value={v} data-testid={`stay-tab-${v}`}>{l}</TabsTrigger>)}
           </TabsList>
           <TabsContent value="overview">
+          {!!s.property?.house_rules?.length&&<section className="card-soft mb-5 p-5"><h2 className="font-semibold">Hostel rules</h2><ul className="mt-2 list-disc space-y-1 pl-5 text-sm break-words">{s.property.house_rules.map((rule,i)=><li key={i}>{rule}</li>)}</ul></section>}
             <div className="grid gap-5 lg:grid-cols-2">
               <div className="card-soft p-5" data-testid="stay-details-card">
                 <p className="font-bold text-ink">Stay Details</p>
-                {[["Check-in", fmtDate(s.check_in)], ["Room Type", roomTypeLabel(s.room_type)], ["Room", `${s.room_number} · Floor ${s.floor}`], ["Agreement", "Active"], ["Owner", s.owner.name], ["Owner Phone", s.owner.phone || "—"]].map(([k, v]) => (
+                {[["Check-in", fmtDate(s.check_in)], ["Room Type", roomTypeLabel(s.room_type)], ["Room", `${s.room_number} · Floor ${s.floor}`], ["Agreement",s.agreement_signed?"Signed":"Signature pending"], ["Owner", s.owner.name], ["Owner Phone", s.owner.phone || "—"]].map(([k, v]) => (
                   <div key={k} className="flex justify-between border-b border-line py-2.5 text-sm last:border-0"><span className="text-ink-2">{k}</span><span className="font-semibold text-ink">{v}</span></div>
                 ))}
               </div>
@@ -135,7 +132,7 @@ export function MyStay() {
             {nextRent && (
               <div className="grad-violet mb-5 flex flex-col gap-4 rounded-2xl p-6 text-white sm:flex-row sm:items-center sm:justify-between" data-testid="next-rent-card">
                 <div><p className="text-sm text-white/75">Next Payment Due</p><p className="text-4xl font-extrabold">{inr(nextRent.amount)}</p><p className="text-sm text-white/75">Due on {fmtDate(nextRent.due_date)} {nextRent.status === "overdue" && "· OVERDUE"}</p></div>
-                <button onClick={() => pay.mutate(nextRent.id)} disabled={pay.isPending||!!nextRent.cash_request} className="rounded-full bg-white px-6 py-2.5 text-sm font-bold text-violet-deep transition-transform active:scale-95" data-testid="rent-pay-now-button">{nextRent.cash_request?"Confirm cash above":pay.isPending ? "Opening…" : "Pay Now"}</button>
+                <PayButton p={nextRent} testid="rent-pay-now-button"/>
               </div>
             )}
             <div className="card-soft overflow-hidden">
@@ -143,7 +140,7 @@ export function MyStay() {
               <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm" data-testid="rent-history-table">
                 <thead><tr className="text-left text-xs text-ink-2"><th className="px-5 py-2">Date</th><th>Description</th><th>Amount</th><th>Status</th><th className="pr-5 text-right">Receipt</th></tr></thead>
                 <tbody>{rents.map((p) => (
-                  <tr key={p.id} className="border-t border-line"><td className="px-5 py-3">{fmtDate(p.paid_date || p.due_date)}</td><td>{p.description}</td><td className="font-semibold">{inr(p.amount)}</td><td><Pill tone={statusTone(p.status)}>{p.status}</Pill></td>
+                  <tr key={p.id} className="border-t border-line"><td className="px-5 py-3">{fmtDate(p.paid_date || p.due_date)}</td><td>{p.description}</td><td className="font-semibold">{inr(p.amount)}</td><td><Pill tone={statusTone(p.status)}>{p.review_pending?"Under review":p.status}</Pill></td>
                     <td className="pr-5 text-right">{p.status === "paid" ? <Receipt p={p}/> : "—"}</td></tr>
                 ))}</tbody>
               </table></div>
@@ -154,7 +151,7 @@ export function MyStay() {
               <div className="flex flex-wrap items-center gap-4">
                 <span className="flex h-14 w-12 items-center justify-center rounded-lg bg-[#FEE2E2] text-xs font-extrabold text-[#B91C1C]">PDF</span>
                 <div className="flex-1"><p className="font-bold text-ink">Room Agreement</p><p className="text-xs text-ink-2">{s.agreement_signed?"Signed on "+fmtDate(s.agreement_signed):"Allocation record"}</p></div>
-                <Pill tone="green">Active</Pill>
+                <Pill tone={s.agreement_signed?"green":"amber"}>{s.agreement_signed?"Signed":"Signature pending"}</Pill>
               </div>
               <div className="mt-4 flex gap-2">
                 <button onClick={() => dl(`/pdf/agreement/${s.id}`, "room-agreement.pdf")} className="btn-pill !py-2" data-testid="agreement-view-button"><Eye className="h-4 w-4" />View</button>
@@ -162,7 +159,7 @@ export function MyStay() {
               </div>
               {!s.agreement_signed&&<form className="mt-4 flex flex-wrap gap-3" onSubmit={e=>{e.preventDefault();sign.mutate({id:s.id,name:String(new FormData(e.currentTarget).get("name"))})}}><label className="text-sm">After reviewing the PDF, type your registered name to accept the agreement<input required className="rn-field" name="name"/></label><button disabled={sign.isPending} className="btn-pill">Sign agreement</button></form>}
               <p className="mt-5 font-bold text-ink">Agreement Details</p>
-              {[["Property", s.property_name],["Bed",String(s.bed||"—")],["Advance credited",inr(s.advance)], ["Room", `${s.room_number} (${roomTypeLabel(s.room_type)})`], ["Duration", `${fmtDate(s.check_in)} – ${fmtDate(s.expected_check_out)}`], ["Monthly Rent", inr(s.rent_amount)], ["Deposit", inr(s.deposit_amount)]].map(([k, v]) => (
+              {[["Property", s.property_name],["Bed",String(s.bed||"—")], ["Room", `${s.room_number} (${roomTypeLabel(s.room_type)})`], ["Duration", `${fmtDate(s.check_in)} – ${fmtDate(s.expected_check_out)}`], ["Monthly Rent", inr(s.rent_amount)], ["Deposit", inr(s.deposit_amount)]].map(([k, v]) => (
                 <div key={k} className="flex justify-between border-b border-line py-2.5 text-sm last:border-0"><span className="text-ink-2">{k}</span><span className="font-semibold text-ink">{v}</span></div>
               ))}
             </div>
@@ -174,9 +171,9 @@ export function MyStay() {
               {bills.map((b) => (
                 <div key={b.id} className="card-soft flex items-center gap-4 p-4" data-testid={`bill-row-${b.id}`}>
                   <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-lav-3">{b.type === "electricity" ? <Lightbulb className="h-5 w-5 text-[#F59E0B]" /> : b.type === "water" ? <Droplet className="h-5 w-5 text-[#3B82F6]" /> : <Settings2 className="h-5 w-5 text-ink-2" />}</span>
-                  <div className="min-w-0 flex-1"><p className="font-bold text-ink">{b.description}</p><p className="text-xs text-ink-2">Due: {fmtDate(b.due_date)}</p></div>
+                  <div className="min-w-0 flex-1"><p className="font-bold text-ink">{b.description}</p><p className="text-xs text-ink-2">{b.period&&b.period+" · "}Due {fmtDate(b.due_date)}</p></div>
                   <p className="font-extrabold text-ink">{inr(b.amount)}</p>
-                  {b.status === "paid" ? <Receipt p={b}/> : b.cash_request?<span>Confirm cash above</span>:b.status==="waived"?<span>Waived</span>:<button onClick={() => pay.mutate(b.id)} disabled={pay.isPending} className="btn-pill !px-4 !py-1.5 !text-xs" data-testid={`bill-pay-${b.id}`}>Pay</button>}
+                  {b.status === "paid" ? <Receipt p={b}/> : b.cash_request?<span>Confirm cash above</span>:b.status==="waived"?<span>Waived</span>:<PayButton p={b} testid={"bill-pay-"+b.id}/>}
                 </div>
               ))}
             </div>
@@ -228,10 +225,6 @@ export function SmartMatch() {
   if (applied.amenities.length) qs.set("amenities", applied.amenities.join(","));
   if (applied.floor) qs.set("preferred_floor", applied.floor);
   const q = useQuery({ queryKey: ["smart", propertyId, qs.toString()], queryFn: () => apiGet<Recommendation[]>(`${propertyId ? `/smart-match/property/${propertyId}` : "/smart-match"}?${qs}`) });
-  const book = useMutation({
-    mutationFn: (r: Recommendation) => apiPost<{status:string}>("/bookings", { property_id: r.property_id, room_id: r.room_id, message: `Smart Match ${r.match_percentage}% — interested in Room ${r.room_number}` }),
-    onSuccess: (b) => {toast.success(b.status==="approved"?"Room allocated. Check My Stay.":"Booking request sent to the owner");queryClient.invalidateQueries()}, onError: (e) => toast.error(errMsg(e)),
-  });
   const AM = ["WiFi", "AC", "Food", "Laundry", "Gym"];
   return (
     <div>
@@ -257,11 +250,11 @@ export function SmartMatch() {
           <div key={r.room_id} className="card-soft card-hover flex flex-col gap-4 p-4 sm:flex-row" data-testid={`match-card-${r.room_id}`}>
             <img src={r.property_image || FALLBACK_IMG} alt="" className="h-36 w-full rounded-xl object-cover sm:h-auto sm:w-36" />
             <div className="flex-1">
-              <div className="flex items-start justify-between gap-2"><div><p className="font-bold text-ink">{r.property_name}</p><p className="text-xs text-ink-2">{r.property_city} · Room {r.room_number} · {roomTypeLabel(r.room_type)} · Floor {r.floor}</p></div>
+              <div className="flex items-start justify-between gap-2"><div><p className="font-bold text-ink">{r.property_name}</p><p className="text-xs text-ink-2">{r.property_city} · {r.room_type==="custom"?r.label:roomTypeLabel(r.room_type)}</p></div>
                 <span className="shrink-0 rounded-full bg-violet-brand px-3 py-1 text-sm font-extrabold text-white" data-testid={`match-pct-${r.room_id}`}>{r.match_percentage}%</span></div>
-              <p className="mt-1 text-lg font-extrabold text-violet-brand">{inr(r.rent_amount)}<span className="text-xs font-medium text-ink-2">/month · {r.beds_left} left · Deposit {inr(r.deposit_amount)} · Advance rent {inr(r.advance)}</span></p>
+              <p className="mt-1 text-lg font-extrabold text-violet-brand">{inr(r.rent_amount)}<span className="text-xs font-medium text-ink-2">/month · {r.beds_left} left · Deposit {inr(r.deposit_amount)}</span></p>
               <ul className="mt-2 space-y-1">{r.reasoning.map((x) => <li key={x} className="flex gap-1.5 text-xs text-ink-2"><Star className="mt-0.5 h-3 w-3 shrink-0 fill-violet-brand text-violet-brand" />{x}</li>)}</ul>
-              <div className="mt-3 flex gap-2"><Link to={`/property/${r.property_id}`} className="btn-soft !py-1.5 !text-xs">View</Link><button onClick={() => book.mutate(r)} className="btn-pill !py-1.5 !text-xs" data-testid={`match-book-${r.room_id}`}>{r.quick?"Book now":"Request this room"}</button></div>
+              <div className="mt-3 flex gap-2"><Link to={`/property/${r.property_id}`} className="btn-soft !py-1.5 !text-xs">Review rules & book</Link></div>
             </div>
           </div>
         ))}

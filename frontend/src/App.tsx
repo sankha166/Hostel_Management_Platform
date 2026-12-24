@@ -1,3 +1,4 @@
+import { Subscription } from "@/pages/Subscription";
 import { Routes, Route, Navigate, useLocation, useNavigate, type Location } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import { DashboardLayout } from "@/components/shell";
@@ -42,6 +43,7 @@ export default function App() {
           <Route path="/student/roommates" element={<RoommatesPage />} />
           <Route path="/student/food" element={<FoodPage />} />
           <Route path="/student/wallet" element={<WalletPage />} />
+          <Route path="/student/nexus-plus" element={<Subscription />} />
           <Route path="/student/wishlist" element={<WishlistPage />} />
         </Route>
         <Route element={<DashboardLayout allow={["owner", "admin"]} />}>
@@ -52,6 +54,7 @@ export default function App() {
           <Route path="/owner/properties/:id" element={<OwnerPropertyDetail />} />
           <Route path="/owner/properties/:id/edit" element={<PropertyWizard />} />
           <Route path="/owner/payments" element={<OwnerPayments />} />
+          <Route path="/owner/billing" element={<Subscription owner />} />
         </Route>
         <Route element={<DashboardLayout allow={["admin"]} />}>
           <Route path="/admin" element={<AdminHome />} />

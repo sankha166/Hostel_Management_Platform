@@ -410,3 +410,14 @@ body:has(.dashboard-content) [data-slot="dialog-content"] {
 .rn-table :is(th,td) { @apply px-4 py-4; }
 .rn-table th { @apply font-medium text-ink-2; }
 .rn-table tbody tr { @apply border-t border-line hover:bg-lav-3; }
+
+/* Keep amounts and verification actions together on compact screens. */
+@media (max-width: 767px) {
+  .rn-ledger, .rn-ledger tbody, .rn-ledger tr, .rn-ledger td { display: block; width: 100%; }
+  .rn-ledger thead { @apply sr-only; }
+  .rn-ledger tbody tr { @apply p-4; }
+  .rn-ledger tbody td { @apply px-0 py-1; overflow-wrap: anywhere; }
+  .rn-ledger td[data-label] { display: flex; justify-content: space-between; gap: 0.75rem; }
+  .rn-ledger td[data-label]::before { content: attr(data-label); @apply text-ink-2; }
+  .rn-ledger td:last-child { @apply pt-3 font-medium; }
+}

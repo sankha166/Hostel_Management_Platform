@@ -29,7 +29,7 @@ async def run_rent_reminders() -> dict:
     today = date.fromisoformat(today_iso())
     stages = {(today + timedelta(days=3)).isoformat(): "before", today.isoformat(): "due",
               (today - timedelta(days=3)).isoformat(): "overdue"}
-    pays = await db.payments.find({"type": "rent", "status": {"$in": ["pending", "overdue"]},
+    pays = await db.payments.find({"review_pending":{"$ne":True},"type": "rent", "status": {"$in": ["pending", "overdue"]},
                                    "due_date": {"$in": list(stages)}}, {"_id": 0}).to_list(5000)
     sent = 0
     for p in pays:

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from lib.authz import current_member, not_found, owner_member
 from lib.db import db
-from lib.inventory import quote, bed_map, reserved
+from lib.inventory import quote, bed_map, category, reserved
 from lib.kyc_validation import PHONE_RE, PIN_RE
 from lib.notify import notify, notify_admins
 from lib.util import now_iso
@@ -94,6 +94,8 @@ async def attach_price_from(props: list[dict]) -> list[dict]:
     by_id = {p["id"]: p for p in props}
     for r in rooms:
         pid = r["property_id"]
+        if r.get("beds_occupied", 0) + holds[r["id"]] >= r.get("beds_total", 0):
+            continue
         min_rent[pid] = min(min_rent.get(pid, float("inf")), quote(by_id[pid], r)["rent_amount"])
         if r.get("room_type"):
             room_types.setdefault(pid, set()).add(r["room_type"])
@@ -241,9 +243,33 @@ async def property_detail(property_id: str):
     p = (await attach_price_from([p]))[0]
     total_beds = sum(r.get("beds_total", 0) for r in rooms)
     occupied = sum(r.get("beds_occupied", 0) for r in rooms)
+    groups = {}
+    for r in rooms:
+        if not r["beds_left"]:
+            continue
+        k = category(r)
+        item = groups.setdefault(
+            k,
+            dict(
+                label=k,
+                room_type=r["room_type"],
+                rent_amount=r["rent_amount"],
+                max_price=r["rent_amount"],
+                deposit_amount=r["deposit_amount"],
+                beds_left=0,
+                discount=r["discount"],
+            ),
+        )
+        item["beds_left"] += r["beds_left"]
+        item["rent_amount"] = min(item["rent_amount"], r["rent_amount"])
+        item["max_price"] = max(item["max_price"], r["rent_amount"])
+    if groups:
+        p["price_from"] = min(x["rent_amount"] for x in groups.values())
     return {
         **full_view(p),
-        "rooms": rooms,
+        "rooms": list(groups.values()),
+        "room_configs": [],
+        "house_rules": p.get("rules", {}).get("house_rules", []),
         "quick": p.get("rules", {}).get("quick", False),
         "occupancy": round(occupied / total_beds * 100) if total_beds else 0,
         "owner_name": p.get("owner_name", ""),
@@ -363,7 +389,9 @@ async def create_property(body: PropertyIn, member: dict = Depends(owner_member)
             "info",
         )
         await notify_admins(
-            "New property to review", f"{prop.name}, {prop.city} by {prop.owner_name}", "/admin?tab=properties"
+            "New property to review",
+            f"{prop.name}, {prop.city} by {prop.owner_name}",
+            "/admin?tab=properties",
         )
     return prop
 
@@ -415,10 +443,33 @@ async def owner_property_detail(property_id: str, member: dict = Depends(owner_m
 async def update_property(property_id: str, body: PropertyIn, member: dict = Depends(owner_member)):
     async with db.atomic(property_id):
         cur = await _own_property(member, property_id)
-        _validate(body, creating=False)
-        await _check_files(member, body)
+        locked = {
+            "address",
+            "city",
+            "district",
+            "state",
+            "pincode",
+            "lat",
+            "lng",
+            "landmark",
+            "maps_url",
+            "docs",
+        }
+        original = Property(**cur).model_dump()
+        if any(original[k] != v for k, v in body.model_dump(include=locked).items()):
+            raise HTTPException(409, "The registered location and verification documents cannot be changed.")
+        if not body.name.strip():
+            raise HTTPException(422, "Enter the property name")
+        if body.contact_phone != cur.get("contact_phone", "") and not PHONE_RE.match(
+            body.contact_phone.strip()
+        ):
+            raise HTTPException(422, "Check the phone number")
+        if body.images != cur.get("images", []):
+            if not body.images:
+                raise HTTPException(422, "Keep at least one photo")
+            await _check_files(member, body)
         upd = {
-            **body.model_dump(exclude={"room_configs", "base_price"}),
+            **body.model_dump(exclude=locked | {"room_configs", "base_price"}),
             "owner_name": member.get("full_name") or "Property Owner",
         }
         if cur.get("status") == "rejected":  # editing a rejected listing re-submits it
@@ -429,7 +480,8 @@ async def update_property(property_id: str, body: PropertyIn, member: dict = Dep
         await db.properties.update_one({"id": property_id}, {"$set": upd})
         for collection in (db.stays, db.bookings, db.conversations, db.payments):
             await collection.update_many(
-                {"property_id": property_id, "status": {"$ne": "paid"}}, {"$set": {"property_name": body.name}}
+                {"property_id": property_id, "status": {"$ne": "paid"}},
+                {"$set": {"property_name": body.name}},
             )
         doc = await db.properties.find_one({"id": property_id}, {"_id": 0})
         return Property(**doc)
@@ -447,7 +499,7 @@ async def delete_property(property_id: str, member: dict = Depends(owner_member)
         ):
             raise HTTPException(409, "Resolve maintenance tickets and issue missing receipts first.")
         if await db.bookings.find_one(
-            {"property_id": property_id, "status": {"$in": ["new", "invited"]}}
+            {"property_id": property_id, "status": {"$in": ["new", "invited", "holding"]}}
         ) or await db.payments.find_one(
             {"property_id": property_id, "status": {"$in": ["pending", "overdue"]}}
         ):

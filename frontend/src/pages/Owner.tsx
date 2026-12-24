@@ -1,7 +1,9 @@
 import { useSearchParams } from "react-router-dom";
 import { Inventory, Portfolio, Overview } from "@/components/PropertyPanels";
 import { PropertyRules } from "@/components/PropertyRules";
-import { Directory, Ledger } from "@/components/ResidentActions";
+import { Collections } from "@/components/Collections";
+import { Mail, Phone, CalendarDays } from "lucide-react";
+import { Person, Directory, Ledger } from "@/components/ResidentActions";
 import { sections } from "@/components/PropertyNav";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useState } from "react";
@@ -70,7 +72,13 @@ export function RevenueChart({ data }: { data: { month: string; revenue: number 
           tickLine={false}
         />
         <Tooltip formatter={(v: number) => [inr(v), "Revenue"]} />
-        <Area type="monotone" dataKey="revenue" stroke="var(--color-brand)" strokeWidth={2.5} fill="url(#rv)" />
+        <Area
+          type="monotone"
+          dataKey="revenue"
+          stroke="var(--color-brand)"
+          strokeWidth={2.5}
+          fill="url(#rv)"
+        />
       </AreaChart>
     </ResponsiveContainer>
   );
@@ -118,11 +126,18 @@ export function OccupancyDonut({ occupied, total }: { occupied: number; total: n
   );
 }
 
-function BookingRow({ b }: { b: Booking }) {
+function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
   const act = useMutation({
-    mutationFn: (a: "approve" | "reject") => apiPost(`/owner/bookings/${b.id}/${a}`),
+    mutationFn: (a: "approve" | "reject" | "release") =>
+      a === "release" ? apiPost("/bookings/" + b.id + "/release") : apiPost(`/owner/bookings/${b.id}/${a}`),
     onSuccess: (_, a) => {
-      toast.success(a === "approve" ? "Approved — stay created and tenant notified" : "Request rejected");
+      toast.success(
+        a === "release"
+          ? "Reservation released"
+          : a === "approve"
+            ? "Approved — stay created and tenant notified"
+            : "Request rejected",
+      );
       queryClient.invalidateQueries();
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -132,19 +147,59 @@ function BookingRow({ b }: { b: Booking }) {
       className="flex flex-wrap items-center gap-3 border-b border-line py-3 last:border-0"
       data-testid={`booking-row-${b.id}`}
     >
-      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-lav-2 text-sm font-bold text-violet-brand">
-        {b.student_name[0]}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-bold text-ink">{b.student_name}</p>
-        <p className="break-words text-xs text-ink-2">
-          {b.property_name}
-          {b.room_number && ` · Room ${b.room_number}`} · {b.message || b.student_email} ·{" "}
-          {fmtDate(b.move_in_date)} {b.bed && " · Bed " + b.bed}{" "}
-          {b.quote && " · " + inr(b.quote.rent_amount) + "/mo · Deposit " + inr(b.quote.deposit_amount)}
-        </p>
+      <div className="min-w-0 grow space-y-3 text-sm">
+        <div className="flex flex-wrap items-center gap-3">
+          <Person name={b.student_name} src={b.avatar_url} />
+          <span className="rounded-lg bg-blue-50 px-2 py-1 text-xs text-blue-700">
+            {b.source === "owner" || b.status === "invited"
+              ? "Invitation"
+              : b.payment_id
+                ? "Deposit reservation"
+                : "Booking request"}
+          </span>
+          {b.status === "new" && (
+            <span className="rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-800">Pending</span>
+          )}
+        </div>
+        {b.message && <p className="break-words">{b.message}</p>}
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-2">
+          <span className="inline-flex min-w-0 items-center gap-2 break-all">
+            <Mail size={15} />
+            {b.student_email}
+          </span>
+          {b.phone && (
+            <span className="inline-flex items-center gap-2">
+              <Phone size={15} />
+              {b.phone}
+            </span>
+          )}
+          <span className="inline-flex items-center gap-2">
+            <CalendarDays size={15} />
+            {fmtDate(b.move_in_date)}
+          </span>
+          <span>
+            {b.property_name} {b.room_number && " · Room " + b.room_number} {b.bed && " · Bed " + b.bed}
+          </span>
+          {b.quote && (
+            <span>
+              {inr(b.quote.rent_amount)}/mo · Security deposit {inr(b.quote.deposit_amount)}
+            </span>
+          )}
+        </div>
       </div>
-      {b.status === "invited" ? (
+      {b.status === "holding" && (payment?.review_pending || payment?.cash_request) ? (
+        <Link to="?tab=payments" className="btn-soft">
+          {payment.review_pending ? "Review payment" : "Awaiting cash confirmation"}
+        </Link>
+      ) : b.status === "holding" ? (
+        <button
+          className="btn-soft"
+          disabled={act.isPending}
+          onClick={() => confirm("Release this unpaid reservation?") && act.mutate("release")}
+        >
+          Release unpaid bed
+        </button>
+      ) : b.status === "invited" ? (
         <button className="btn-outline" disabled={act.isPending} onClick={() => act.mutate("reject")}>
           Cancel invitation
         </button>
@@ -153,24 +208,24 @@ function BookingRow({ b }: { b: Booking }) {
           <button
             onClick={() => act.mutate("approve")}
             disabled={act.isPending}
-            className="rounded-full bg-[#DCFCE7] p-2 text-[#15803D]"
+            className="btn-pill gap-1"
             data-testid={`booking-approve-${b.id}`}
             aria-label="Approve"
           >
-            Approve
+            <Check size={15} /> Accept
           </button>
           <button
             onClick={() => act.mutate("reject")}
             disabled={act.isPending}
-            className="rounded-full bg-[#FEE2E2] p-2 text-[#B91C1C]"
+            className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-4 py-2 text-sm text-rose-700"
             data-testid={`booking-reject-${b.id}`}
             aria-label="Reject"
           >
-            Reject
+            <X size={15} /> Reject
           </button>
         </div>
       ) : (
-        <Pill tone={statusTone(b.status)}>{b.status}</Pill>
+        <Pill tone={statusTone(b.status)}>{b.decision || b.status}</Pill>
       )}
     </div>
   );
@@ -193,7 +248,11 @@ export function OwnerHome() {
         }
       />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard testid="owner-stat-properties" label="Total Properties" value={x?.total_properties ?? "—"} />
+        <StatCard
+          testid="owner-stat-properties"
+          label="Total Properties"
+          value={x?.total_properties ?? "—"}
+        />
         <StatCard
           testid="owner-stat-rooms"
           label="Total Rooms"
@@ -263,7 +322,10 @@ export function OwnerProperties() {
 }
 
 export function OwnerPayments() {
-  const pays = useQuery({ queryKey: ["owner-payments"], queryFn: () => apiGet<Payment[]>("/owner/payments") });
+  const pays = useQuery({
+    queryKey: ["owner-payments"],
+    queryFn: () => apiGet<Payment[]>("/owner/payments"),
+  });
   const gen = useMutation({
     mutationFn: () => apiPost<{ created: number; rent_month: string }>("/owner/payments/generate-rents"),
     onSuccess: (r) => {
@@ -343,12 +405,19 @@ export function OwnerPropertyDetail() {
     queryKey: ["owner-complaints", id],
     queryFn: () => apiGet<Complaint[]>(`/owner/complaints?property_id=${id}`),
   });
-  const [bill, setBill] = useState({ stay_id: "", type: "electricity", amount: "", due_date: "" });
+  const [bill, setBill] = useState({
+    stay_id: "",
+    type: "electricity",
+    amount: "",
+    due_date: "",
+    description: "",
+    period: "",
+  });
   const addBill = useMutation({
-    mutationFn: () => apiPost("/owner/payments", { ...bill, amount: Number(bill.amount), description: "" }),
+    mutationFn: () => apiPost("/owner/payments", { ...bill, amount: Number(bill.amount) }),
     onSuccess: () => {
       toast.success("Bill added to tenant's ledger");
-      setBill({ stay_id: "", type: "electricity", amount: "", due_date: "" });
+      setBill({ stay_id: "", type: "electricity", amount: "", due_date: "", description: "", period: "" });
       queryClient.invalidateQueries();
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -419,7 +488,12 @@ export function OwnerPropertyDetail() {
       />
       <Tabs value={tab}>
         <TabsContent value="dashboard">
-          <Overview p={d} pays={pays.data ?? []} count={myBookings.filter((x) => x.status === "new").length} />
+          <Overview
+            tenants={myTenants}
+            p={d}
+            pays={pays.data ?? []}
+            count={myBookings.filter((x) => x.status === "new").length}
+          />
         </TabsContent>
         <TabsContent value="rooms">
           <Inventory
@@ -431,14 +505,19 @@ export function OwnerPropertyDetail() {
           />
         </TabsContent>
         <TabsContent value="tenants">
-          <Directory tenants={myTenants} pays={pays.data ?? []} />
+          <Directory
+            reports={comps.data ?? []}
+            bookings={myBookings}
+            tenants={myTenants}
+            pays={pays.data ?? []}
+          />
         </TabsContent>
         <TabsContent value="requests">
           <div className="space-y-3">
             {myBookings.length === 0 && <Empty title="No requests yet" />}
             {myBookings.map((b) => (
-              <div key={b.id} className="card-soft px-5 py-2">
-                <BookingRow b={b} />
+              <div key={b.id} className="card-soft card-hover px-5 py-3">
+                <BookingRow b={b} payment={pays.data?.find((p) => p.id === b.payment_id)} />
               </div>
             ))}
           </div>
@@ -447,6 +526,7 @@ export function OwnerPropertyDetail() {
           <PropertyRules key={id} p={d} />
         </TabsContent>
         <TabsContent value="payments">
+          <Collections id={d.id} pays={pays.data ?? []} tenants={myTenants} />
           {sp.get("stay") && (
             <Link className="mb-4 block text-violet-brand" to="?tab=payments">
               ← All tenants
@@ -458,7 +538,7 @@ export function OwnerPropertyDetail() {
         </TabsContent>
         <TabsContent value="bills">
           <form
-            className="card-soft mb-5 grid gap-3 p-5 sm:grid-cols-5"
+            className="card-soft mb-5 grid text-sm items-end gap-4 p-5 sm:grid-cols-3"
             data-testid="add-bill-form"
             onSubmit={(e) => {
               e.preventDefault();
@@ -469,45 +549,84 @@ export function OwnerPropertyDetail() {
               addBill.mutate();
             }}
           >
-            <select
-              value={bill.stay_id}
-              onChange={(e) => setBill({ ...bill, stay_id: e.target.value })}
-              className={input}
-              data-testid="bill-tenant-select"
-            >
-              <option value="">Tenant…</option>
-              {myTenants.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.student_name} · {t.room_number}
-                </option>
-              ))}
-            </select>
-            <select
-              value={bill.type}
-              onChange={(e) => setBill({ ...bill, type: e.target.value })}
-              className={input}
-              data-testid="bill-type-select"
-            >
-              {["electricity", "water", "maintenance", "mess", "other"].map((t) => (
-                <option key={t} value={t}>
-                  {t[0].toUpperCase() + t.slice(1)}
-                </option>
-              ))}
-            </select>
-            <input
-              value={bill.amount}
-              onChange={(e) => setBill({ ...bill, amount: e.target.value.replace(/\D/g, "") })}
-              placeholder="Amount ₹"
-              className={input}
-              data-testid="bill-amount-input"
-            />
-            <input
-              type="date"
-              value={bill.due_date}
-              onChange={(e) => setBill({ ...bill, due_date: e.target.value })}
-              className={input}
-              data-testid="bill-due-input"
-            />
+            <div className="sm:col-span-3">
+              <h2 className="text-lg font-semibold">New bill</h2>
+              <p className="text-sm text-ink-2">Choose a tenant and the month this charge covers.</p>
+            </div>
+            <label className="grid gap-1 text-sm">
+              Tenant
+              <select
+                value={bill.stay_id}
+                onChange={(e) => setBill({ ...bill, stay_id: e.target.value })}
+                className={input}
+                data-testid="bill-tenant-select"
+              >
+                <option value="">Tenant…</option>
+                {myTenants.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.student_name} · {t.room_number}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1 text-sm">
+              Bill type
+              <select
+                value={bill.type}
+                onChange={(e) => setBill({ ...bill, type: e.target.value })}
+                className={input}
+                data-testid="bill-type-select"
+              >
+                {["electricity", "water", "maintenance", "mess", "other"].map((t) => (
+                  <option key={t} value={t}>
+                    {t[0].toUpperCase() + t.slice(1)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1 text-sm">
+              Amount (₹)
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={bill.amount}
+                onChange={(e) => setBill({ ...bill, amount: e.target.value })}
+                placeholder="Amount ₹"
+                className={input}
+                data-testid="bill-amount-input"
+              />
+            </label>
+            <label className="grid gap-1 text-sm">
+              Billing month
+              <input
+                className={input}
+                type="month"
+                required
+                value={bill.period}
+                onChange={(e) => setBill({ ...bill, period: e.target.value })}
+              />
+            </label>
+            <label className="grid gap-1 text-sm">
+              Description
+              <input
+                className={input}
+                placeholder="e.g. Meter reading, 124 units"
+                maxLength={250}
+                value={bill.description}
+                onChange={(e) => setBill({ ...bill, description: e.target.value })}
+              />
+            </label>
+            <label className="grid gap-1 text-sm">
+              Due date
+              <input
+                type="date"
+                value={bill.due_date}
+                onChange={(e) => setBill({ ...bill, due_date: e.target.value })}
+                className={input}
+                data-testid="bill-due-input"
+              />
+            </label>
             <button disabled={addBill.isPending} className="btn-pill" data-testid="bill-add-button">
               Add Bill
             </button>
@@ -525,7 +644,11 @@ export function OwnerPropertyDetail() {
                   <div>
                     <p className="font-bold text-ink">{c.title}</p>
                     <p className="text-xs text-ink-2">
-                      {c.student_name} · {fmtDate(c.created_at)}
+                      <Person
+                        name={c.student_name}
+                        src={myTenants.find((t) => t.student_id === c.student_id)?.resident?.avatar_url}
+                      />{" "}
+                      · {fmtDate(c.created_at)}
                     </p>
                   </div>
                   <div className="flex gap-1.5">
@@ -592,7 +715,9 @@ export function OwnerPropertyDetail() {
                       </td>
                       <td className="py-2.5">{p.same_room && <Pill tone="violet">Same room</Pill>}</td>
                       <td className="py-2.5 text-right">
-                        <Pill tone={p.match >= 75 ? "green" : p.match >= 50 ? "amber" : "red"}>{p.match}%</Pill>
+                        <Pill tone={p.match >= 75 ? "green" : p.match >= 50 ? "amber" : "red"}>
+                          {p.match}%
+                        </Pill>
                       </td>
                     </tr>
                   ))}

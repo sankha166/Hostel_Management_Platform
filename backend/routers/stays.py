@@ -19,11 +19,16 @@ async def _stay_view(stay: dict) -> dict:
         else None
     )
     owner = (
-        await db.users.find_one({"user_id": stay.get("owner_id")}, {"_id": 0}) if stay.get("owner_id") else None
+        await db.users.find_one({"user_id": stay.get("owner_id")}, {"_id": 0})
+        if stay.get("owner_id")
+        else None
     )
     return {
         **stay,
-        "property": {k: v for k, v in (p or {}).items() if k not in ("rules", "docs")},
+        "property": {
+            **{k: v for k, v in (p or {}).items() if k not in ("rules", "docs")},
+            "house_rules": (p or {}).get("rules", {}).get("house_rules", []),
+        },
         "owner": {
             "name": (owner or {}).get("full_name", stay.get("owner_name", "Property Owner")),
             "phone": (owner or {}).get("phone", ""),
@@ -61,13 +66,24 @@ async def owner_tenants(property_id: str | None = None, member: dict = Depends(o
             ).to_list(None)
             if x.get("stay_id")
         )
-        missing = [x["student_id"] for x in stays if not x.get("resident")]
+        missing = [x["student_id"] for x in stays]
         users = (
             {
                 u["user_id"]: u
                 for u in await db.users.find(
                     {"user_id": {"$in": missing}},
-                    {"user_id": 1, "full_name": 1, "phone": 1, "email": 1, "avatar_url": 1},
+                    {
+                        "user_id": 1,
+                        "full_name": 1,
+                        "phone": 1,
+                        "email": 1,
+                        "avatar_url": 1,
+                        "college": 1,
+                        "course": 1,
+                        "city": 1,
+                        "guardian_name": 1,
+                        "guardian_phone": 1,
+                    },
                 ).to_list(None)
             }
             if missing
@@ -76,7 +92,12 @@ async def owner_tenants(property_id: str | None = None, member: dict = Depends(o
         return [
             {
                 **s,
-                "resident": s.get("resident") or users.get(s["student_id"], {}),
+                "resident": {
+                    **users.get(s["student_id"], {}),
+                    **{k: v for k, v in (s.get("resident") or {}).items() if v},
+                    "avatar_url": users.get(s["student_id"], {}).get("avatar_url")
+                    or (s.get("resident") or {}).get("avatar_url", ""),
+                },
                 "property_city": (p or {}).get("city", ""),
                 "pending_dues": pending[s["id"]],
             }
@@ -138,7 +159,9 @@ async def download_agreement(stay_id: str, member: dict = Depends(current_member
         raise not_found()
     p = await db.properties.find_one({"id": stay.get("property_id")}, {"_id": 0})
     owner = await db.users.find_one({"user_id": stay.get("owner_id")}, {"_id": 0})
-    pdf = agreement_pdf(stay, stay.get("location") or p or {}, (owner or {}).get("full_name", "Property Owner"))
+    pdf = agreement_pdf(
+        stay, stay.get("location") or p or {}, (owner or {}).get("full_name", "Property Owner")
+    )
     return Response(
         content=pdf,
         media_type="application/pdf",

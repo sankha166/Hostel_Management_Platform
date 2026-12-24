@@ -308,6 +308,7 @@ class RoomIn(RoomCategory):
 # ---- bookings & stays -------------------------------------------------------
 
 class Booking(BaseModel):
+    payment_id:str|None=None
     id: str = Field(default_factory=new_id)
     property_id: str
     property_name: str = ""
@@ -320,12 +321,16 @@ class Booking(BaseModel):
     room_type_pref: str = ""
     message: str = ""
     move_in_date: str | None = None
-    status: Literal["new", "approved", "rejected"] = "new"
+    status: Literal["new", "approved", "rejected","holding"] = "new"
     created_at: str | None = None
     decided_at: str | None = None
 
 
 class BookingIn(BaseModel):
+    priority:bool=False
+    category:str|None=None
+    expected_rent:float|None=None
+    expected_deposit:float|None=None
     property_id: str
     room_id: str | None = None
     message: str = ""
@@ -360,6 +365,7 @@ class Stay(BaseModel):
 # ---- payments ---------------------------------------------------------------
 
 class Payment(BaseModel):
+    period:str=""
     id: str = Field(default_factory=new_id)
     student_id: str
     student_name: str = ""
@@ -373,7 +379,7 @@ class Payment(BaseModel):
     due_date: str
     paid_date: str | None = None
     status: Literal["pending", "paid", "overdue", "waived"] = "pending"
-    method: Literal["stripe", "cash", "wallet", "demo", None] = None
+    method: Literal["stripe", "cash", "wallet", "demo", "upi","bank","qr",None] = None
     transaction_id: str | None = None
     rent_month: str = ""
     created_at: str | None = None
@@ -381,9 +387,10 @@ class Payment(BaseModel):
 
 class PaymentIn(BaseModel):
     """Owner creates a bill/charge for a tenant."""
+    period:str=Field(default="",max_length=48)
     stay_id: str
     type: Literal["rent", "electricity", "water", "maintenance", "deposit", "mess", "other"] = "other"
-    description: str = ""
+    description: str = Field(default="",max_length=250)
     amount: float = Field(gt=0,le=10000000,allow_inf_nan=False)
     due_date: str
 
@@ -549,7 +556,7 @@ class SmartPrefs(BaseModel):
 
 
 class Recommendation(BaseModel):
-    advance:float=0
+    label:str=""
     deposit_amount:float=0
     quick:bool=False
     property_id: str

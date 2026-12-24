@@ -25,7 +25,6 @@ def quote(p, r):
         rent_amount=rent,
         deposit_amount=round(fee, 2),
         discount=discount,
-        advance=min(rent, round(rules.get("advances", {}).get(key, 0), 2)),
     )
 
 
@@ -71,16 +70,32 @@ async def require_empty(r):
     if (
         r["beds_occupied"]
         or await db.stays.find_one({"room_id": r["id"], "status": {"$ne": "checked_out"}})
-        or await db.bookings.find_one({"room_id": r["id"], "status": {"$in": ["new", "invited"]}})
+        or await db.bookings.find_one({"room_id": r["id"], "status": {"$in": ["new", "invited", "holding"]}})
     ):
         raise HTTPException(409, "Check out residents and resolve pending requests or invitations first.")
 
 
 async def reserved(property_ids, database=db):
-    """Active invitations hold beds until accepted, declined or cancelled."""
+    """Count beds held by invitations and unsettled deposit reservations."""
     from collections import Counter
 
     pending = await database.bookings.find(
-        {"property_id": {"$in": list(property_ids)}, "status": "invited"}, {"room_id": 1}
+        {"property_id": {"$in": list(property_ids)}, "status": {"$in": ["invited", "holding"]}},
+        {"room_id": 1},
     ).to_list(None)
     return Counter(b["room_id"] for b in pending)
+
+
+async def attach_students(rows, contact=False):
+    ids = list({x["student_id"] for x in rows})
+    if not ids:
+        return
+    people = await db.users.find(
+        {"user_id": {"$in": ids}}, {"user_id": 1, "avatar_url": 1, "phone": 1}
+    ).to_list(None)
+    by_id = {u["user_id"]: u for u in people}
+    for row in rows:
+        person = by_id.get(row["student_id"], {})
+        row["avatar_url"] = person.get("avatar_url", "")
+        if contact:
+            row["phone"] = person.get("phone", "")

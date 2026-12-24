@@ -17,7 +17,15 @@ import {
 import { toast } from "sonner";
 import { apiGet, apiPost, apiPatch, apiDelete, errMsg } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
-import type { OwnerProperty, OwnerPropertyDetail, Room, Stay, Complaint, Payment, Booking } from "@/lib/types";
+import type {
+  OwnerProperty,
+  OwnerPropertyDetail,
+  Room,
+  Stay,
+  Complaint,
+  Payment,
+  Booking,
+} from "@/lib/types";
 import { inr, FALLBACK_IMG } from "@/lib/format";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
@@ -60,7 +68,10 @@ export function Metrics({ items }: { items: [string, ReactNode][] }) {
   );
 }
 export function Portfolio({ preview = false }: { preview?: boolean }) {
-  const q = useQuery({ queryKey: ["owner-props"], queryFn: () => apiGet<OwnerProperty[]>("/owner/properties") });
+  const q = useQuery({
+    queryKey: ["owner-props"],
+    queryFn: () => apiGet<OwnerProperty[]>("/owner/properties"),
+  });
   if (q.isLoading) return <div className="rn-loading mt-5 h-64" />;
   if (q.isError) return <button onClick={() => q.refetch()}>Couldn’t load properties. Retry</button>;
   const rows = q.data ?? [];
@@ -89,7 +100,8 @@ export function Portfolio({ preview = false }: { preview?: boolean }) {
           <Link
             key={p.id}
             className={
-              "card-soft card-hover overflow-hidden " + (rows.length === 1 ? "md:grid md:grid-cols-[40%_1fr]" : "")
+              "card-soft card-hover overflow-hidden " +
+              (rows.length === 1 ? "md:grid md:grid-cols-[40%_1fr]" : "")
             }
             data-testid={"owner-property-" + p.id}
             to={"/owner/properties/" + p.id}
@@ -109,12 +121,12 @@ export function Portfolio({ preview = false }: { preview?: boolean }) {
               <span className="absolute top-3 left-3 rounded-lg bg-violet-brand px-2 py-1 text-xs font-semibold text-white uppercase">
                 {p.type}
               </span>
-              {p.reviews_count > 0 && (
+              {
                 <span className="absolute top-3 right-3 flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-xs">
                   <Star size={13} color="#db9200" />
-                  {p.rating.toFixed(1)}
+                  {p.reviews_count ? p.rating.toFixed(1) + " (" + p.reviews_count + ")" : "No reviews"}
                 </span>
-              )}
+              }
             </div>
             <div className="p-5">
               <h3 className="truncate text-lg font-semibold">{p.name}</h3>
@@ -160,17 +172,33 @@ export function Portfolio({ preview = false }: { preview?: boolean }) {
     </section>
   );
 }
-export function Overview({ p, pays, count }: { p: OwnerPropertyDetail; pays: Payment[]; count: number }) {
+export function Overview({
+  p,
+  pays,
+  count,
+  tenants,
+}: {
+  tenants: Stay[];
+  p: OwnerPropertyDetail;
+  pays: Payment[];
+  count: number;
+}) {
   const total = (items: Payment[]) => inr(items.reduce((v, x) => v + x.amount, 0));
+  const occupied = new Set(tenants.map((t) => t.id));
+  const month = new Date().toLocaleDateString("en-US", {
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  });
   const rents = pays.filter(
     (x) =>
-      x.type === "rent" &&
-      x.status !== "waived" &&
-      x.due_date.slice(0, 7) === new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 7),
+      x.type === "rent" && x.status !== "waived" && occupied.has(x.stay_id || "") && x.rent_month === month,
   );
   const paid = rents.filter((x) => x.status === "paid").length;
   const maint = p.rooms.filter((r) => r.status === "maintenance").length;
-  const free = p.rooms.filter((r) => r.status === "active" && r.beds_occupied === 0).length;
+  const free = p.rooms.filter(
+    (r) => r.status === "active" && r.beds_occupied === 0 && r.beds_left === r.beds_total,
+  ).length;
   return (
     <>
       <Metrics
@@ -300,7 +328,9 @@ export function Inventory({
           <button
             className="text-sm text-red-600"
             onClick={() =>
-              confirm("Remove every empty room of this type? Occupied rooms or pending requests block removal.") &&
+              confirm(
+                "Remove every empty room of this type? Occupied rooms or pending requests block removal.",
+              ) &&
               action.mutate({
                 run: () => apiDelete(path + "/category?name=" + encodeURIComponent(filter)),
                 message: "Room type removed",
@@ -345,24 +375,45 @@ export function Inventory({
                 const bed = i + 1,
                   id = r.beds?.[bed],
                   t = tenants.find((x) => x.id === id),
-                  inv = bookings.find((x) => x.status === "invited" && x.room_id === r.id && x.bed === bed);
+                  inv = bookings.find(
+                    (x) => ["invited", "holding"].includes(x.status) && x.room_id === r.id && x.bed === bed,
+                  );
                 const charges = t ? pays.filter((x) => x.stay_id === t.id && due(x)) : [];
                 const flags = [
                   charges.some((x) => x.type === "rent") ? "Rent due" : "",
                   charges.some((x) => x.type !== "rent") ? "Bill due" : "",
                   t &&
-                  reports.some((x) => x.student_id === t.student_id && ["open", "in_progress"].includes(x.status))
+                  reports.some(
+                    (x) => x.student_id === t.student_id && ["open", "in_progress"].includes(x.status),
+                  )
                     ? "Open report"
                     : "",
                 ].filter(Boolean);
                 const available = !id && !inv && r.status === "active";
                 const content = (
                   <>
-                    <Bed size={15} />
+                    {t?.resident?.avatar_url ? (
+                      <img
+                        referrerPolicy="no-referrer"
+                        className="size-6 rounded-full object-cover"
+                        src={t.resident.avatar_url}
+                        alt=""
+                      />
+                    ) : (
+                      <Bed size={15} />
+                    )}
                     <span className="flex-1 text-left">
                       Bed {bed} ·{" "}
                       {t?.student_name ||
-                        (id ? "Occupied" : inv ? "Invited" : available ? "Vacant" : "Maintenance")}
+                        (id
+                          ? "Occupied"
+                          : inv
+                            ? inv.status === "holding"
+                              ? "Deposit pending"
+                              : "Invited"
+                            : available
+                              ? "Vacant"
+                              : "Maintenance")}
                       {flags.length > 0 && <small className="block font-semibold">{flags.join(" · ")}</small>}
                     </span>
                     {available && <Plus size={16} />}
@@ -384,7 +435,12 @@ export function Inventory({
                     {content}
                   </Link>
                 ) : (
-                  <button className={style} key={bed} disabled={!available} onClick={() => select({ r, bed })}>
+                  <button
+                    className={style}
+                    key={bed}
+                    disabled={!available}
+                    onClick={() => select({ r, bed })}
+                  >
                     {content}
                   </button>
                 );
@@ -547,7 +603,7 @@ export function Inventory({
               <p>
                 Room {invite.r.room_number} · Bed {invite.bed} ·{" "}
                 {inr(invite.r.quote?.rent_amount ?? invite.r.rent_amount)}/month · Deposit{" "}
-                {inr(invite.r.quote?.deposit_amount ?? 0)} · Advance rent {inr(invite.r.quote?.advance ?? 0)}
+                {inr(invite.r.quote?.deposit_amount ?? 0)}
               </p>
               <label>
                 Registered student email

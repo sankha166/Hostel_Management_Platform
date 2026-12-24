@@ -12,7 +12,8 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
     quick: false,
     reminders: true,
     offers: {},
-    advances: {},
+    auto_verify: true,
+    house_rules: [],
     deposits: {},
     receipt: {
       brand: "",
@@ -30,7 +31,8 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
   const a = useAction();
   const types = [...new Set(p.rooms.map(category))];
   const t = r.receipt;
-  const patch = (v: Partial<ReceiptStyle>) => set((prev) => ({ ...prev, receipt: { ...prev.receipt, ...v } }));
+  const patch = (v: Partial<ReceiptStyle>) =>
+    set((prev) => ({ ...prev, receipt: { ...prev.receipt, ...v } }));
   const [url, preview] = useState("");
   useEffect(
     () => () => {
@@ -45,7 +47,14 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
         className="space-y-5"
         onSubmit={(e) => {
           e.preventDefault();
-          a.mutate({ run: () => apiPut(path + "/rules", r), message: "Property rules saved" });
+          a.mutate({
+            run: () =>
+              apiPut(path + "/rules", {
+                ...r,
+                house_rules: r.house_rules.map((x) => x.trim()).filter(Boolean),
+              }),
+            message: "Property rules saved",
+          });
         }}
       >
         <section className="card-soft divide-y divide-line px-6">
@@ -59,7 +68,12 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
               [
                 "quick",
                 "Quick approval",
-                "Automatically allocate an available bed when a student requests a specific room.",
+                "Automatically approve requests without a deposit. Verified deposit reservations are always allocated immediately.",
+              ],
+              [
+                "auto_verify",
+                "Auto-verify online payments",
+                "Confirm successful gateway payments immediately. Turn off for owner review. Bank and UPI references always need review. Cash requires tenant confirmation.",
               ],
               [
                 "reminders",
@@ -83,23 +97,44 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
           ))}
         </section>
         <section className="card-soft p-6">
-          <h2 className="text-lg font-semibold">Deposits, advances & offers</h2>
+          <label className="block text-lg font-semibold">
+            Hostel rules
+            <span className="my-2 block text-xs font-normal text-ink-2">
+              Enter one rule per line. Students see these before booking and in My Stay.
+            </span>
+            <textarea
+              className="rn-field font-normal"
+              rows={4}
+              placeholder="Quiet hours start at 10 pm"
+              value={r.house_rules.join("\n")}
+              onChange={(e) => set({ ...r, house_rules: e.target.value.split("\n") })}
+            />
+          </label>
+          <ul className="list-disc pl-5 text-sm">
+            {r.house_rules.filter(Boolean).map((x, i) => (
+              <li key={i}>{x}</li>
+            ))}
+          </ul>
+        </section>
+        <section className="card-soft p-6">
+          <h2 className="text-lg font-semibold">Security deposits & offers</h2>
           <p className="mt-1 mb-4 text-xs text-ink-2">
             New bookings keep their quoted monthly rate. A room offer overrides the property offer during its
-            dates. Advance rent is credited toward month one, capped at the discounted rent. Leave blank for no
-            charge.
+            dates. The security deposit is separate from rent. Leave blank for no charge.
           </p>
           {["*", ...types].map((k) => {
             const offer = r.offers[k];
             return (
               <div
                 key={k}
-                className="grid items-end gap-3 border-t border-line py-4 sm:grid-cols-2 lg:grid-cols-4"
+                className="grid items-end gap-3 border-t border-line py-4 sm:grid-cols-2 lg:grid-cols-3"
               >
-                <div className="self-center font-semibold capitalize">{k === "*" ? "Entire property" : k}</div>
+                <div className="self-center font-semibold capitalize">
+                  {k === "*" ? "Entire property" : k}
+                </div>
                 {k !== "*" && (
                   <label>
-                    Deposit ₹
+                    Security deposit ₹
                     <input
                       type="number"
                       min="0"
@@ -108,20 +143,6 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
                       value={r.deposits[k] ?? ""}
                       placeholder="0"
                       onChange={(e) => set({ ...r, deposits: { ...r.deposits, [k]: +e.target.value } })}
-                    />
-                  </label>
-                )}
-                {k !== "*" && (
-                  <label>
-                    Advance rent ₹
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      className="rn-field"
-                      value={r.advances[k] ?? ""}
-                      placeholder="0"
-                      onChange={(e) => set({ ...r, advances: { ...r.advances, [k]: +e.target.value } })}
                     />
                   </label>
                 )}
@@ -155,7 +176,10 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
                               ...r,
                               offers: {
                                 ...r.offers,
-                                [k]: { ...offer, [field]: field === "percent" ? +e.target.value : e.target.value },
+                                [k]: {
+                                  ...offer,
+                                  [field]: field === "percent" ? +e.target.value : e.target.value,
+                                },
                               },
                             })
                           }
@@ -176,8 +200,8 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
           </label>
           {t.manual ? (
             <p className="mt-2 text-ink-2">
-              After confirmation, upload the final PDF under Payments or Bills. Students can then download it in My
-              Stay.
+              After confirmation, upload the final PDF under Payments or Bills. Students can then download it
+              in My Stay.
             </p>
           ) : (
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -188,7 +212,9 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
                     maxLength={[38, 15, 80][i]}
                     className="rn-field"
                     value={t[k]}
-                    onChange={(e) => patch({ [k]: k === "gst" ? e.target.value.toUpperCase() : e.target.value })}
+                    onChange={(e) =>
+                      patch({ [k]: k === "gst" ? e.target.value.toUpperCase() : e.target.value })
+                    }
                   />
                 </label>
               ))}
@@ -264,12 +290,16 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
       <section className="card-soft p-6">
         <h2 className="font-semibold text-red-600">Delete property</h2>
         <p className="my-3 text-ink-2">
-          Check out all tenants, resolve requests and settle charges first. Close maintenance tickets and issue
-          outstanding receipts. Rooms will be removed. Historical agreements and payments are retained.
+          Check out all tenants, resolve requests and settle charges first. Close maintenance tickets and
+          issue outstanding receipts. Rooms will be removed. Historical agreements and payments are retained.
         </p>
         <label>
           Type {p.name} to confirm
-          <input className="rn-field my-2 max-w-sm" value={name} onChange={(e) => confirmName(e.target.value)} />
+          <input
+            className="rn-field my-2 max-w-sm"
+            value={name}
+            onChange={(e) => confirmName(e.target.value)}
+          />
         </label>
         <button
           className="rounded-lg bg-red-600 px-4 py-2 text-white disabled:opacity-40"

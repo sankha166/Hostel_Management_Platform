@@ -73,7 +73,9 @@ def _footer(c: canvas.Canvas) -> None:
 def agreement_pdf(stay: dict, prop: dict, owner_name: str) -> bytes:
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
-    y = _header(c, "Room Agreement / Allotment Letter", f"Agreement for {stay.get('student_name', 'Resident')}")
+    y = _header(
+        c, "Room Agreement / Allotment Letter", f"Agreement for {stay.get('student_name', 'Resident')}"
+    )
     lines = [
         ("Property", (prop or {}).get("name") or stay.get("property_name", "")),
         ("Address", (prop or {}).get("address", "-")),
@@ -88,7 +90,7 @@ def agreement_pdf(stay: dict, prop: dict, owner_name: str) -> bytes:
         ("Check-in Date", stay.get("check_in", "-")),
         ("Expected Check-out", stay.get("expected_check_out", "-") or "As per notice period"),
         ("Monthly Rent", _money(stay.get("rent_amount", 0))),
-        ("Advance rent", _money(stay.get("advance", 0))),
+        *([("Advance rent", _money(stay["advance"]))] if stay.get("advance") else []),
         ("Security Deposit", _money(stay.get("deposit_amount", 0))),
         ("Agreement Status", stay.get("status", "active").replace("_", " ").title()),
         ("Owner", owner_name),
@@ -125,6 +127,7 @@ def receipt_pdf(pay: dict) -> bytes:
     method = (pay.get("method") or "online").replace("_", " ").title()
     lines = [
         ("Receipt ID", pay.get("id", "-")[:18]),
+        *([("Period", pay["period"])] if pay.get("period") else []),
         ("Description", pay.get("description", "-")),
         ("Category", (pay.get("type") or "-").title()),
         ("Property", pay.get("property_name", "-")),
