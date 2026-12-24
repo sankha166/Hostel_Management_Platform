@@ -46,7 +46,7 @@ export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
   });
   const n = b?.filter((x) => x.property_id === id && x.status === "new").length;
   return (
-    <nav className="flex-1 overflow-y-auto px-2.5 text-[13px]">
+    <nav className="flex-1 overflow-y-auto px-3 pb-5 text-[13px]">
       <Link
         to="/owner/properties"
         onClick={close}
@@ -85,26 +85,11 @@ export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
           key={k}
           onClick={close}
           aria-current={tab === k ? "page" : undefined}
-          className={[
-            "mb-1",
-            "group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1 text-[13px] font-medium leading-5 transition-colors duration-150",
-            tab === k
-              ? "bg-[#F2F5F9] font-semibold text-[#111827] before:absolute before:left-0 before:top-1/2 before:h-4 before:w-[3px] before:-translate-y-1/2 before:rounded-r-full before:bg-[#1765E8] dark:bg-[#101A28] dark:text-[#E8F0FC] dark:before:bg-[#60A5FA]"
-              : "text-[#4B5563] hover:bg-[#F8FAFC] hover:text-[#111827] dark:text-[#A8B6C8] dark:hover:bg-[#0B1420] dark:hover:text-[#E8F0FC]",
-          ].join(" ")}
+          className="rn-nav-item mb-1"
           to={path + (k === "edit" ? "/edit" : "?tab=" + k)}
         >
-          <span
-            className={[
-              "flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors",
-              tab === k
-                ? "bg-white text-[#1765E8] shadow-sm dark:bg-[#16243A] dark:text-[#60A5FA]"
-                : "text-[#6B7280] group-hover:text-[#1765E8] dark:text-[#A8B6C8] dark:group-hover:text-[#93C5FD]",
-            ].join(" ")}
-          >
-            <Icon size={16} />
-          </span>
-          {label}
+          <Icon size={16} />
+          <span className="truncate">{label}</span>
           {k === "requests" && !!n && (
             <span className="ml-auto rounded-lg bg-red-500 px-2 text-xs text-white">{n}</span>
           )}

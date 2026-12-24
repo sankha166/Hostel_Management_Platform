@@ -668,6 +668,10 @@ export function PropertyPage() {
 }
 
 export function About() {
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash === "#help") document.getElementById("help")?.focus();
+  }, [hash]);
   return (
     <div className="app-page-background min-h-screen bg-lav">
       <PublicHeader />
@@ -680,7 +684,7 @@ export function About() {
             <div key={t} className="card-soft p-5"><p className="font-bold text-ink">{t}</p><p className="mt-1 text-sm text-ink-2">{d}</p></div>
           ))}
         </div>
-        <div className="card-soft mt-8 p-5"><p className="flex items-center gap-2 font-bold text-ink"><Headphones className="h-5 w-5 text-violet-brand" />Help & Contact</p><p className="mt-1 text-sm text-ink-2">Questions or want to list as a home cook? Sign in and message the Support Team from Messages.</p></div>
+        <div id="help" tabIndex={-1} className="card-soft mt-8 scroll-mt-20 p-5"><p className="flex items-center gap-2 font-bold text-ink"><Headphones className="h-5 w-5 text-violet-brand" />Help & Contact</p><p className="mt-1 text-sm text-ink-2">Questions or want to list as a home cook? Sign in and message the Support Team from Messages.</p></div>
       </div>
       <PublicFooter />
     </div>

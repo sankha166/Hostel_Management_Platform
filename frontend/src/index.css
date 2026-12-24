@@ -421,3 +421,14 @@ body:has(.dashboard-content) [data-slot="dialog-content"] {
   .rn-ledger td[data-label]::before { content: attr(data-label); @apply text-ink-2; }
   .rn-ledger td:last-child { @apply pt-3 font-medium; }
 }
+
+/* Shared by the dashboard drawer and each property's navigation. */
+.rn-nav-item {
+  @apply flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-ink-2 transition-colors duration-150 hover:bg-lav-3 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-brand;
+}
+.rn-nav-item > svg {
+  @apply size-[18px] shrink-0;
+}
+.rn-nav-item[aria-current="page"] {
+  @apply bg-[#1765C0] font-semibold text-white shadow-[0_3px_8px_rgba(23,101,192,0.18)] dark:bg-[#12529C];
+}

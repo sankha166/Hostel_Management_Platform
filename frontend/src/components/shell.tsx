@@ -1,21 +1,20 @@
+import { AccountMenu } from "./AccountMenu";
 import {PropertyNav} from "./PropertyNav"
-import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router-dom";
 import { useState, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import {
-  BadgeCheck, Gem, ReceiptText, Building2, CreditCard, Heart, Home, LayoutDashboard, LogOut, Menu, MessageSquare,
-  PlusSquare, Search, Settings, ShieldCheck, Sparkles, User, Utensils, Wallet, Star, MapPin, ArrowRight,
+  BadgeCheck, Gem, ReceiptText, Building2, CreditCard, Heart, Home, LayoutDashboard, Menu, MessageSquare,
+  PlusSquare, Search, ShieldCheck, Sparkles, Utensils, Wallet, Star, MapPin, ArrowRight,
  Users,
  ChevronRight,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useMe, homeFor } from "@/lib/useMe";
-import { FALLBACK_IMG, initials, inr } from "@/lib/format";
+import { FALLBACK_IMG, inr } from "@/lib/format";
 import type { PropertyCard, Role } from "@/lib/types";
 import { NotificationBell } from "@/components/NotificationBell";
-import { ApiError, apiPost } from "@/lib/api";
-import { toast } from "sonner";
+import { ApiError } from "@/lib/api";
 
 export function Logo({
   light = false,
@@ -215,70 +214,38 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/student/nexus-plus", label: "Nexus Plus", icon: <Gem className="h-4 w-4" /> },
     { to: "/messages", label: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
     { to: "/student/wishlist", label: "Wishlist", icon: <Heart className="h-4 w-4" /> },
-    { to: "/profile", label: "Profile", icon: <User className="h-4 w-4" /> },
-    { to: "/settings", label: "Settings", icon: <Settings className="h-4 w-4" /> },
   ],
   owner: [
     { to: "/owner", label: "Overview", icon: <LayoutDashboard className="h-4 w-4" />, end: true },
-    { to: "/owner/properties", label: "My Properties", icon: <Building2 className="h-4 w-4" /> },
+    { to: "/owner/properties", label: "My Properties", end: true, icon: <Building2 className="h-4 w-4" /> },
     { to: "/owner/properties/new", label: "Add Property", icon: <PlusSquare className="h-4 w-4" /> },
     { to: "/owner/payments", label: "Rent Collection", icon: <CreditCard className="h-4 w-4" /> },
     { to: "/owner/billing", label: "Billing", icon: <ReceiptText className="h-4 w-4" /> },
     { to: "/messages", label: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
-    { to: "/owner/profile", label: "Profile & KYC", icon: <User className="h-4 w-4" /> },
-    { to: "/settings", label: "Settings", icon: <Settings className="h-4 w-4" /> },
   ],
   admin: [
     { to: "/admin", label: "Control Center", icon: <ShieldCheck className="h-4 w-4" />, end: true },
     { to: "/owner", label: "Owner View", icon: <Building2 className="h-4 w-4" /> },
     { to: "/explore", label: "Explore Hostels", icon: <Search className="h-4 w-4" /> },
     { to: "/messages", label: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
-    { to: "/profile", label: "Profile", icon: <User className="h-4 w-4" /> },
-    { to: "/settings", label: "Settings", icon: <Settings className="h-4 w-4" /> },
   ],
 };
 
 function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void }) {
   const selected=useLocation().pathname.match(/^\/owner\/properties\/([^/]+)(?:\/edit)?\/?$/)?.[1];
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-
-  const logout = async () => {
-    await apiPost("/auth/logout");
-    queryClient.removeQueries({ queryKey: ["me"] });
-    navigate("/");
-  };
   return (
     <div className="flex h-full flex-col">
-      <div className="px-5 py-5"><Logo /></div>
-      {selected&&selected!=="new"?<PropertyNav id={selected} close={onNavigate}/>:<nav className="flex-1 space-y-1 overflow-y-auto px-2.5">
+      <div className="flex h-20 shrink-0 items-center px-5"><Logo /></div>
+      {selected&&selected!=="new"?<PropertyNav id={selected} close={onNavigate}/>:<nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-5">
         {NAV[role].map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} onClick={onNavigate}
             data-testid={`nav-${n.label.toLowerCase().replace(/\s+/g, "-")}`}
-            className={({ isActive }) => cn("group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1 text-[13px] font-medium leading-5 transition-colors duration-150",
-              isActive
-                ? "bg-[#F2F5F9] font-semibold text-[#111827] before:absolute before:left-0 before:top-1/2 before:h-4 before:w-[3px] before:-translate-y-1/2 before:rounded-r-full before:bg-[#1765E8] dark:bg-[#101A28] dark:text-[#E8F0FC] dark:before:bg-[#60A5FA]"
-                : "text-[#4B5563] hover:bg-[#F8FAFC] hover:text-[#111827] dark:text-[#A8B6C8] dark:hover:bg-[#0B1420] dark:hover:text-[#E8F0FC]")}>
-            {({ isActive }) => (
-              <>
-                <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors",
-                  isActive
-                    ? "bg-white text-[#1765E8] shadow-sm dark:bg-[#16243A] dark:text-[#60A5FA]"
-                    : "text-[#6B7280] group-hover:text-[#1765E8] dark:text-[#A8B6C8] dark:group-hover:text-[#93C5FD]")}>
-                  {n.icon}
-                </span>
-                <span className="truncate">{n.label}</span>
-              </>
-            )}
+            className="rn-nav-item">
+            {n.icon}
+            <span className="truncate">{n.label}</span>
           </NavLink>
         ))}
       </nav>}
-      <div className="border-t border-line p-3">
-        <button onClick={() => void logout().catch(() => toast.error("Couldn't log out. Please try again."))} data-testid="nav-logout-button"
-          className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-ink-2 transition-colors hover:bg-[#FEE2E2] hover:text-[#B91C1C]">
-          <LogOut className="h-4 w-4" /> Logout
-        </button>
-      </div>
     </div>
   );
 }
@@ -312,8 +279,8 @@ function DashboardInner({ allow }: { allow?: Role[] }) {
   if (allow && !allow.includes(role)) return <Navigate to={homeFor(role)} replace />;
   const p = data.profile;
   return (
-    <div className="app-page-background min-h-screen bg-lav" style={{"--nav-width":width+"px"} as React.CSSProperties}>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[var(--nav-width)] border-r border-line bg-white lg:block"><SidebarNav role={role} />
+    <div className="min-h-screen bg-[#F6F8FB] dark:bg-[#02050A]" style={{"--nav-width":width+"px"} as React.CSSProperties}>
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[var(--nav-width)] border-r border-ink/5 bg-card lg:block"><SidebarNav role={role} />
       <div role="separator" tabIndex={0} aria-label="Resize navigation" aria-orientation="vertical" aria-valuemin={216} aria-valuemax={380} aria-valuenow={width}
         className="absolute inset-y-0 -right-1 w-2 cursor-col-resize touch-none hover:bg-blue-400/20 focus-visible:bg-blue-400/30"
         onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(e.clientX)}} onDoubleClick={()=>resize(256)}
@@ -326,21 +293,16 @@ function DashboardInner({ allow }: { allow?: Role[] }) {
         </SheetContent>
       </Sheet>
       <div className="dashboard-content lg:pl-[var(--nav-width)]">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-line bg-white/85 px-4 backdrop-blur-md sm:px-6">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-1 sm:gap-3 border-b border-ink/5 bg-card/95 px-4 backdrop-blur-md sm:px-6">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-3">
             <button className="rounded-lg p-2 text-ink hover:bg-lav-3 lg:hidden" onClick={() => setOpen(true)} data-testid="mobile-menu-button" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
             <div className="lg:hidden"><Logo size="sm" /></div>
-            <span className="hidden rounded-lg bg-lav-2 px-3 py-1 text-xs font-semibold capitalize text-violet-deep lg:inline" data-testid="role-badge">{role} portal</span>
+            <span className="hidden items-center gap-2 text-sm font-semibold capitalize text-ink lg:flex" data-testid="role-badge"><span className="size-2 rounded-full bg-violet-brand" />{role} portal</span>
           </div>
           <div className="flex items-center gap-2">
             <NotificationBell />
             <Link to="/messages" className="hidden rounded-lg p-2 text-ink-2 hover:bg-lav-3 sm:block" data-testid="header-messages-link" aria-label="Messages"><MessageSquare className="h-5 w-5" /></Link>
-            <Link to={role === "owner" ? "/owner/profile" : "/profile"} className="flex items-center gap-2 rounded-lg p-1 pr-3 hover:bg-lav-3" data-testid="header-profile-link">
-              {p.avatar_url ? <img src={p.avatar_url} alt="" className="h-8 w-8 rounded-lg object-cover" /> :
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-brand text-xs font-bold text-white">{initials(p.full_name)}</span>}
-              <span className="hidden flex-col leading-tight sm:flex"><span className="max-w-[140px] truncate text-sm font-semibold text-ink" data-testid="header-user-name">{p.full_name}</span>
-                {role === "owner" && <span className={cn("inline-flex items-center gap-1 text-[11px] font-semibold", p.kyc_status === "verified" ? "text-[#15803D]" : "text-[#B45309]")} data-testid="header-kyc-status">{p.kyc_status === "verified" ? <><BadgeCheck className="h-3 w-3" />Verified Host</> : p.kyc_status === "pending" ? "Verification pending" : "Not verified"}</span>}</span>
-            </Link>
+            <AccountMenu profile={p} />
           </div>
         </header>
         <main className="mx-auto max-w-7xl animate-fade-up px-4 py-6 sm:px-6 lg:px-8"><Outlet /></main>

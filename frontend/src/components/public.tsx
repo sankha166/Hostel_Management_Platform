@@ -8,7 +8,7 @@ import { Logo } from "@/components/shell";
 import { AuthModalLink } from "@/components/AuthModalLink";
 import { cn } from "@/lib/utils";
 import { useMe, homeFor } from "@/lib/useMe";
-import { initials } from "@/lib/format";
+import { AccountMenu } from "./AccountMenu";
 import type { MeResponse } from "@/lib/types";
 
 const LINKS = [
@@ -22,18 +22,10 @@ const LINKS = [
 function SignedInActions({ data }: { data: MeResponse }) {
   const { profile } = data;
   const portalLabel = profile.role === "student" ? "My Stay" : profile.role === "admin" ? "Admin Panel" : "Dashboard";
-  const profilePath = profile.role === "owner" ? "/owner/profile" : "/profile";
   return (
-    <>
-      <Link to={homeFor(profile.role)} className="inline-flex h-8.5 min-w-[100px] items-center justify-between gap-3 rounded-lg bg-white/25 px-4 text-sm font-semibold text-[#fffff] transition-colors hover:bg-white/35 dark:bg-[#60A5FA]/30 dark:text-[#BFDBFE] dark:hover:bg-[#60A5FA]/35" data-testid="header-dashboard-button">
-        {portalLabel}
-      </Link>
-      <Link to={profilePath} className=" ml-3 flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#D6E4F5] bg-white p-0.5 shadow-sm transition-all hover:border-[#1765E8] hover:shadow-md dark:border-[#263A54] dark:bg-[#0B1420] dark:hover:border-[#60A5FA]" data-testid="header-profile-button" aria-label="Open profile" title={profile.full_name}>
-        {profile.avatar_url
-          ? <img src={profile.avatar_url} alt="" className="h-full w-full rounded-full object-cover" />
-          : <span className="flex h-full w-full items-center justify-center rounded-full bg-[#EAF2FF] text-xs font-bold text-[#1765E8] dark:bg-[#142338] dark:text-[#BFDBFE]">{initials(profile.full_name)}</span>}
-      </Link>
-    </>
+    <Link to={homeFor(profile.role)} className="hidden shrink-0 rounded-lg bg-violet-brand px-4 py-2 text-sm font-semibold text-white shadow-sm transition-shadow hover:shadow-md sm:inline-flex" data-testid="header-dashboard-button">
+      {portalLabel}
+    </Link>
   );
 }
 
@@ -62,7 +54,7 @@ export function PublicHeader({ overlay = false }: { overlay?: boolean }) {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-5">
           <Logo light={overlay} blueBrand={overlay} />
-          <nav className="hidden items-center gap-1 lg:flex" aria-label="Main navigation">
+          <nav className={cn("hidden items-center gap-1", data ? "xl:flex" : "lg:flex")} aria-label="Main navigation">
             {LINKS.map((l) => {
               const active = isLinkActive(l.to);
               return (
@@ -73,10 +65,10 @@ export function PublicHeader({ overlay = false }: { overlay?: boolean }) {
             })}
           </nav>
         </div>
-        <div className="hidden items-center gap-2 lg:flex">
+        <div className="flex shrink-0 items-center gap-2">
           {data
             ? <SignedInActions data={data} />
-            : <>
+            : <div className="hidden items-center gap-2 lg:flex">
                 <AuthModalLink to="/login" className={cn(
                   "rounded-lg px-4 py-2 text-sm font-semibold transition-colors",
                   overlay
@@ -89,16 +81,14 @@ export function PublicHeader({ overlay = false }: { overlay?: boolean }) {
                     ? "bg-white/60 px-3 text-[#17375F] hover:bg-white/90"
                     : "btn-pill",
                 )} data-testid="header-register-button">Register</AuthModalLink>
-              </>}
-        </div>
-        <div className="flex items-center gap-2 lg:hidden">
-          {data && <SignedInActions data={data} />}
-          <button className={cn("rounded-xl p-2", overlay && "text-white")} onClick={() => setOpen((o) => !o)} data-testid="public-mobile-menu-button" aria-label="Menu">{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
+              </div>}
+          {data && <AccountMenu profile={data.profile} publicPage onOpen={() => setOpen(false)} />}
+          <button className={cn("rounded-xl p-2", data ? "xl:hidden" : "lg:hidden", overlay && "text-white")} onClick={() => setOpen((o) => !o)} data-testid="public-mobile-menu-button" aria-label="Menu">{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
         </div>
       </div>
       {open && (
         <div className={cn(
-          "border-t px-4 pb-4 lg:hidden",
+          "border-t px-4 pb-4", data ? "xl:hidden" : "lg:hidden",
           overlay
             ? "border-white/15 bg-[#02050A]/80 text-white backdrop-blur-md"
             : "border-white/40 bg-white/75 backdrop-blur-xl dark:border-white/10 dark:bg-[#070C13]/80",

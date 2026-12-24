@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException
 from datetime import date
+from urllib.parse import quote
 
 from lib.authz import current_member, effective_role
 from lib.db import db
@@ -17,10 +18,14 @@ def _profile(doc: dict) -> Profile:
 
 @router.get("/me", response_model=MeResponse)
 async def get_me(member: dict = Depends(current_member)):
-    return MeResponse(
-        bootstrapped=bool(member.get("bootstrapped_at")),
-        profile=_profile(member),
-    )
+    profile = _profile(member)
+    # Keep the private portrait URL on the account response only, never on public listings.
+    if profile.role == "owner" and not profile.avatar_url and profile.kyc_status != "none":
+        record = await db.owner_kyc.find_one({"owner_id": profile.user_id}, {"docs": 1})
+        photo = ((record or {}).get("docs") or {}).get("photo")
+        if photo:
+            profile.avatar_url = "/api/files/" + quote(photo, safe="")
+    return MeResponse(bootstrapped=bool(member.get("bootstrapped_at")), profile=profile)
 
 
 @router.post("/me/bootstrap", response_model=MeResponse)
