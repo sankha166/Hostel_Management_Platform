@@ -120,18 +120,18 @@ function propertyMapsUrl(p: PropertyCard): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
-export function PropertyCardView({ p, wished, onWish, testid }: { p: PropertyCard; wished?: boolean; onWish?: (id: string) => void; testid?: string }) {
+export function PropertyCardView({ p, wished, onWish, testid, landing }: { landing?: boolean; p: PropertyCard; wished?: boolean; onWish?: (id: string) => void; testid?: string }) {
   return (
     <div
-      className="card-soft card-hover flex h-[270px] overflow-hidden rounded-lg border border-[#DCE5EF] bg-white sm:h-[300px]"
+      className={cn("card-soft card-hover flex overflow-hidden rounded-lg bg-white", landing ? "min-h-[270px] sm:min-h-[300px]" : "h-[270px] border border-[#DCE5EF] sm:h-[300px]")}
       data-testid={testid ?? `property-card-${p.id}`}
     >
       {/* Left 40% Full-Height Image */}
-      <div className="relative h-full w-[40%] shrink-0 overflow-hidden">
+      <div className="relative w-[40%] shrink-0 overflow-hidden">
         <img
           src={p.images[0] || FALLBACK_IMG}
           alt={p.name}
-          className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
+          className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 hover:scale-105"
           loading="lazy"
         />
       </div>
@@ -141,8 +141,8 @@ export function PropertyCardView({ p, wished, onWish, testid }: { p: PropertyCar
         {/* Top: Title + Heart + Rating + City */}
         <div>
           <div className="flex items-start justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <h3 className="line-clamp-2 text-[15px] font-bold leading-snug text-[#17375F]">{p.name}</h3>
+            <div className={cn("flex min-w-0 gap-y-1", landing ? "flex-col items-start" : "flex-wrap items-center gap-x-2")}>
+              <h3 className={cn("line-clamp-2 text-[15px] font-bold leading-snug text-[#17375F]", landing && "min-h-[2lh] break-words")}>{p.name}</h3>
               {p.status === "active" && <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700" title="Approved property listing"><BadgeCheck className="h-3 w-3" />Verified</span>}
             </div>
             {onWish && (
