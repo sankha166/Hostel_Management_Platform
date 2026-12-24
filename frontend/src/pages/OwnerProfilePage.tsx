@@ -13,7 +13,7 @@ import { PAN_RE, PHONE_RE, PIN_RE, STATES, GSTIN_RE, districtOptions } from "@/l
 import { queryClient } from "@/lib/queryClient";
 import { useMe } from "@/lib/useMe";
 
-const input="w-full min-w-0 rounded-xl border border-line bg-white px-3 py-2.5 text-sm text-ink outline-none transition focus:border-violet-brand/60 focus:ring-2 focus:ring-violet-brand/15 disabled:bg-lav-3 disabled:text-ink-2";
+const input="w-full min-w-0 rounded-lg border border-line bg-white px-3 py-2.5 text-sm text-ink outline-none transition focus:border-violet-brand/60 focus:ring-2 focus:ring-violet-brand/15 disabled:bg-lav-3 disabled:text-ink-2";
 const ID_LABEL={aadhaar:"Aadhaar",passport:"Passport",driving_license:"Driving Licence",voter_id:"Voter ID"} as const;
 const EMPTY:KycIn={
  personal:{full_name:"",dob:"",gender:"",phone:"",alt_phone:"",email:""},
@@ -148,7 +148,7 @@ export function OwnerProfilePage(){
  };
  const list=props.data||[];
  const districtList=districtOptions(k.address.state,k.address.district);
- if(!ready||!me||!q.data){return <div className="card-soft p-6"><h1 className="text-xl font-semibold text-ink">Owner Verification (KYC)</h1><p className="mt-2 text-sm text-ink-2">{q.isError?"Unable to load your verification. Please try again.":"Loading your verification details…"}</p>{q.isError&&<button onClick={()=>q.refetch()} className="mt-3 rounded-xl bg-violet-brand px-4 py-2 text-sm text-white">Retry</button>}</div>;}
+ if(!ready||!me||!q.data){return <div className="card-soft p-6"><h1 className="text-xl font-semibold text-ink">Owner Verification (KYC)</h1><p className="mt-2 text-sm text-ink-2">{q.isError?"Unable to load your verification. Please try again.":"Loading your verification details…"}</p>{q.isError&&<button onClick={()=>q.refetch()} className="mt-3 rounded-lg bg-violet-brand px-4 py-2 text-sm text-white">Retry</button>}</div>;}
 
  if(dashboard){
   return <OwnerProfileSummary record={q.data} email={registeredEmail} joinedAt={me.profile.joined_at} properties={list}
@@ -162,14 +162,14 @@ export function OwnerProfilePage(){
   <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
    <div>{(revising||editRejected)&&<button type="button" onClick={leaveEditor} disabled={busy} className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-violet-brand"><ArrowLeft className="h-4 w-4"/>Back to profile</button>}<h1 className="text-2xl font-semibold tracking-tight text-ink">{revising?"Re-verify your profile":"Owner Verification (KYC)"}</h1><p className="mt-1 text-sm text-ink-2">{revising?"Update your identity or hosting details for another review.":"Complete your profile before listing a property."}</p></div><span className="inline-flex items-center gap-2 text-xs text-ink-2"><Lock className="h-3.5 w-3.5"/><Pill tone={revising?"green":statusTone(status)}>{revising?"Currently verified":status==="rejected"?"Action required":"Draft"}</Pill>{(revising?q.data.revision_updated_at:q.data.updated_at)&&"Saved "+fmtDate(revising?q.data.revision_updated_at:q.data.updated_at)}</span>
   </header>
-  {revising&&<div className="mb-4 flex items-start gap-3 rounded-xl bg-emerald-50 p-4 text-sm leading-6 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0"/>Your existing verification remains active while you edit and save the draft. Once you submit, new property listings are paused until approval; existing listings are unaffected.</div>}
+  {revising&&<div className="mb-4 flex items-start gap-3 rounded-lg bg-emerald-50 p-4 text-sm leading-6 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0"/>Your existing verification remains active while you edit and save the draft. Once you submit, new property listings are paused until approval; existing listings are unaffected.</div>}
   <section className="card-soft overflow-hidden">
    <div className="border-b border-slate-200 px-4 py-4 sm:px-6 dark:border-line" aria-label="Host type" data-testid="kyc-host-type">
     <h2 className="mb-2 text-sm font-semibold text-ink">Host type</h2>
     <div role="radiogroup" aria-label="Choose your host type" className="grid gap-2 sm:grid-cols-2">
      {(["individual","registered_business"] as const).map(type=>{
       const selected=(k.business.host_type||"individual")===type;
-      return <label key={type} className={"flex min-w-0 cursor-pointer items-center gap-3 rounded-md border px-3 py-3 text-sm transition-colors "+(selected?"border-violet-brand/30 bg-lav-3":"border-line hover:bg-lav-3/50")}>
+      return <label key={type} className={"flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border px-3 py-3 text-sm transition-colors "+(selected?"border-violet-brand/30 bg-lav-3":"border-line hover:bg-lav-3/50")}>
        <input type="radio" name="host-type" checked={selected} onChange={()=>selectHost(type)} disabled={busy} className="h-4 w-4 shrink-0 accent-[var(--color-violet-brand)]" data-testid={"host-type-"+type}/>
        <span className="min-w-0"><span className="block font-medium text-ink">{HOST_LABEL[type]}</span><span className="mt-0.5 block text-xs text-ink-2">{type==="individual"?"Personal identity and PAN":"Company and legal registration details"}</span></span>
       </label>;
@@ -180,8 +180,8 @@ export function OwnerProfilePage(){
    <nav aria-label="Verification steps" className="grid grid-cols-2 divide-x divide-y divide-line border-b border-line md:grid-cols-4 md:divide-y-0">
     {STEPS.map((label,i)=>{
      const done=i<3&&stepErrors(effectiveK,i).length===0&&i<furthest;
-     return <button key={label} type="button" disabled={busy||i>furthest} aria-current={i===step?"step":undefined} onClick={()=>goTo(i)} className={"flex min-w-0 items-center gap-2 rounded-md px-3 py-3 text-left sm:px-4 "+(i===step?"bg-lav-3 text-violet-brand":"text-ink-2")+" disabled:cursor-not-allowed disabled:opacity-70"}>
-      <span className={"flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium "+(i===step?"border-violet-brand bg-violet-brand text-white":done?"border-emerald-600 text-emerald-600":"border-slate-300 dark:border-line")}>{done&&i!==step?<Check className="h-3.5 w-3.5"/>:i+1}</span><span className="text-xs font-medium leading-5 sm:text-sm">{i===1?"Host details":label}</span>
+     return <button key={label} type="button" disabled={busy||i>furthest} aria-current={i===step?"step":undefined} onClick={()=>goTo(i)} className={"flex min-w-0 items-center gap-2 rounded-lg px-3 py-3 text-left sm:px-4 "+(i===step?"bg-lav-3 text-violet-brand":"text-ink-2")+" disabled:cursor-not-allowed disabled:opacity-70"}>
+      <span className={"flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border text-xs font-medium "+(i===step?"border-violet-brand bg-violet-brand text-white":done?"border-emerald-600 text-emerald-600":"border-slate-300 dark:border-line")}>{done&&i!==step?<Check className="h-3.5 w-3.5"/>:i+1}</span><span className="text-xs font-medium leading-5 sm:text-sm">{i===1?"Host details":label}</span>
      </button>;
     })}
    </nav>
@@ -191,7 +191,7 @@ export function OwnerProfilePage(){
     {step===0&&<>
      <SectionHeading icon={<UserRound className="h-5 w-5"/>} title="Personal information" description="Enter details exactly as they appear on your government ID."/>
      <div className="mb-5 grid items-center gap-3 border-b border-slate-200 pb-5 @min-[540px]:grid-cols-[76px_minmax(0,1fr)] dark:border-line">
-      {photo.data?<img src={photo.data} alt="Your profile photograph" className="h-[76px] w-[76px] rounded-md object-cover"/>:<span className="flex h-[76px] w-[76px] items-center justify-center rounded-md border border-slate-200 bg-lav-3/50 text-ink-2 dark:border-line"><UserRound className="h-8 w-8"/></span>}
+      {photo.data?<img src={photo.data} alt="Your profile photograph" className="h-[76px] w-[76px] rounded-lg object-cover"/>:<span className="flex h-[76px] w-[76px] items-center justify-center rounded-lg border border-slate-200 bg-lav-3/50 text-ink-2 dark:border-line"><UserRound className="h-8 w-8"/></span>}
       <div className="min-w-0"><DocUpload label="Profile photograph" hint="Recent, clear front-facing headshot · JPG, PNG or WEBP · max 8 MB" imageOnly purpose="kyc_doc" required value={k.docs.photo} onChange={id=>patch("docs",{photo:id})} onBusyChange={uploadBusy} disabled={save.isPending||submit.isPending} testid="kyc-doc-photo"/>{photo.error&&<p className="mt-1 text-xs text-red-700">{photo.error} <button type="button" onClick={photo.retry} className="underline">Retry preview</button></p>}</div>
      </div>
      <div className="grid gap-4 @min-[460px]:grid-cols-2">
@@ -222,11 +222,11 @@ export function OwnerProfilePage(){
      </div>
      <div className="mt-6 border-t border-line pt-5"><h3 className="text-base font-semibold text-ink">Applicable registrations</h3><p className="mt-1 text-xs text-ink-2">Only provide registrations that apply to your hosting business.</p></div>
      <div className="mt-4 grid gap-4 @min-[420px]:grid-cols-2">
-      <div className="rounded-md border border-slate-200 p-3 dark:border-line">
+      <div className="rounded-lg border border-slate-200 p-3 dark:border-line">
        <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" checked={!!k.business.gst_registered} onChange={e=>patch("business",{gst_registered:e.target.checked,gstin:e.target.checked?k.business.gstin:""})} className="mt-0.5 h-4 w-4 accent-[#1765C0]" data-testid="kyc-gst-registered"/><span><span className="block text-sm font-medium text-ink">I am GST registered</span><span className="mt-1 block text-xs text-ink-2">Enable only if you have an active GST registration.</span></span></label>
        {k.business.gst_registered&&<div className="mt-4"><Field label="GSTIN" required><input className={input} value={k.business.gstin} onChange={e=>patch("business",{gstin:e.target.value.toUpperCase().slice(0,15)})} placeholder="15-character GSTIN"/></Field><p className="mt-2 text-xs text-ink-2">GST certificate required in Step 3.</p></div>}
       </div>
-      <div className="rounded-md border border-slate-200 p-3 dark:border-line"><Field label="Trade licence / registration number (optional)" hint="Provide if applicable; supporting proof can be uploaded in Step 3."><input className={input} value={k.business.trade_license} onChange={e=>patch("business",{trade_license:e.target.value})} placeholder="Licence or registration number"/></Field></div>
+      <div className="rounded-lg border border-slate-200 p-3 dark:border-line"><Field label="Trade licence / registration number (optional)" hint="Provide if applicable; supporting proof can be uploaded in Step 3."><input className={input} value={k.business.trade_license} onChange={e=>patch("business",{trade_license:e.target.value})} placeholder="Licence or registration number"/></Field></div>
      </div>
      {individual&&<p className="mt-4 border-l-2 border-violet-brand/40 pl-3 text-xs leading-5 text-ink-2">Your legal host name is automatically taken from your personal details. No company registration is required for this flow.</p>}
     </>}
@@ -253,12 +253,12 @@ export function OwnerProfilePage(){
     </>}
     {step===3&&<>
      <SectionHeading title="Review & submit" description="Check your personal details, host information and uploaded documents before submitting."/>
-     <div className="overflow-hidden rounded-md border border-slate-200 dark:border-line"><KycRecord k={effectiveK} email={registeredEmail} onEdit={goTo} prefix="review-doc"/></div>
+     <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-line"><KycRecord k={effectiveK} email={registeredEmail} onEdit={goTo} prefix="review-doc"/></div>
      {missing.length>0&&<p className="mt-4 rounded-lg bg-orange-50 p-3 text-sm text-orange-800">Still required: {missing.join(", ")}</p>}
-     <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-md border border-slate-200 p-3 dark:border-line"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#1765C0]" data-testid="kyc-consent"/><span className="text-sm leading-5 text-ink-2">I confirm that the information and documents provided are accurate and belong to me. I consent to Residential Nexus reviewing them for owner identity verification.</span></label>
+     <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 dark:border-line"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#1765C0]" data-testid="kyc-consent"/><span className="text-sm leading-5 text-ink-2">I confirm that the information and documents provided are accurate and belong to me. I consent to Residential Nexus reviewing them for owner identity verification.</span></label>
     </>}
     </fieldset>
-    {formError&&<div role="alert" className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{formError}</div>}
+    {formError&&<div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{formError}</div>}
     <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5 dark:border-line">
      <div>{step>0&&<button type="button" onClick={()=>goTo(step-1)} disabled={busy} className="inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2.5 text-sm font-medium text-ink disabled:opacity-50"><ArrowLeft className="h-4 w-4"/>Back</button>}</div>
      <div className="flex flex-wrap items-center gap-2"><button type="button" onClick={()=>save.mutate()} disabled={busy} className="rounded-lg border border-line px-4 py-2.5 text-sm font-medium text-ink disabled:opacity-50" data-testid="kyc-save-button">{save.isPending?"Saving…":"Save draft"}</button>

@@ -23,7 +23,7 @@ export function RecordField({label,value}:{label:string;value?:React.ReactNode})
   return <div className="min-w-0"><dt className="text-xs font-medium text-ink-2">{label}</dt><dd className="mt-1 break-words text-sm leading-5 text-ink">{value||"—"}</dd></div>;
 }
 export function RecordSection({title,action,children,card=false,icon}:{title:string;action?:React.ReactNode;children:React.ReactNode;card?:boolean;icon?:React.ReactNode}){
-  return <section className={card?"card-soft min-w-0 p-5 sm:p-6":"border-b border-line px-4 py-5 last:border-b-0 sm:px-6"}><div className="mb-5 flex items-center justify-between gap-3"><div className="flex items-center gap-2.5">{card&&icon&&<span className="flex h-9 w-9 items-center justify-center rounded-xl bg-lav-3 text-violet-brand">{icon}</span>}<h3 className="text-base font-semibold text-ink">{title}</h3></div>{action}</div>{children}</section>;
+  return <section className={card?"card-soft min-w-0 p-5 sm:p-6":"border-b border-line px-4 py-5 last:border-b-0 sm:px-6"}><div className="mb-5 flex items-center justify-between gap-3"><div className="flex items-center gap-2.5">{card&&icon&&<span className="flex h-9 w-9 items-center justify-center rounded-lg bg-lav-3 text-violet-brand">{icon}</span>}<h3 className="text-base font-semibold text-ink">{title}</h3></div>{action}</div>{children}</section>;
 }
 export function KycRecord({k,admin=false,email,onEdit,prefix="owner-doc",cards=false}:{k:KycIn;admin?:boolean;email?:string;onEdit?:(step:number)=>void;prefix?:string;cards?:boolean}){
   const idTitle=KYC_ID_LABEL[k.identity.id_type];
@@ -46,7 +46,7 @@ export function KycRecord({k,admin=false,email,onEdit,prefix="owner-doc",cards=f
     </dl></RecordSection>
     <RecordSection title="Identity & documents" card={cards} icon={<ShieldCheck className="h-4 w-4"/>} action={edit(2)}>
       <dl className="mb-4 grid gap-4 sm:grid-cols-2"><RecordField label={idTitle+" number"} value={sensitive(k.identity.id_number)}/><RecordField label="PAN number" value={sensitive(k.identity.pan_number)}/></dl>
-      <div className="divide-y divide-line rounded-xl border border-line">
+      <div className="divide-y divide-line rounded-lg border border-line">
         {kycDocuments(k).map(d=><div key={d.key} className="flex flex-wrap items-center gap-3 px-3 py-3 text-sm">
           {d.id?<CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600"/>:<FileText className="h-4 w-4 shrink-0 text-ink-2"/>}
           <span className="min-w-0 flex-1 font-medium text-ink">{d.label}</span>
