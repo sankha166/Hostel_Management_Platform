@@ -213,7 +213,7 @@ authorization and invalid-input behavior as well as the expected success path.
 - The PostgreSQL JSONB adapter preserves a collection-like access pattern; it is
   not a substitute for relational constraints between every domain entity.
 - There is no MongoDB runtime dependency in the active backend configuration.
-- Owner KYC saves and decisions update the owner account and application atomically. Submitted details are frozen for admin review while rejected drafts are edited.
+- Owner KYC saves and decisions update the owner account and application atomically. Submitted identity details are frozen for admin review while rejected drafts are edited. A verified owner can update only support email, alternate phone and host introduction directly. Identity, photograph, host type and other verification fields require re-verification. A separate private re-verification draft retains the existing verified status until submission; submission pauses new listings until admin approval. Previously published properties retain their separate review state and the issued host code is retained. Admins never see unsubmitted revision drafts.
 - New owner files default to PostgreSQL (maximum 8 MB each); size database storage and backups accordingly. Legacy managed objects and email still require the configured integration.
 - External payment, map, and storage services must be configured and tested in
   the target environment; a successful local frontend build does not verify

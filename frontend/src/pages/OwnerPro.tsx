@@ -50,7 +50,7 @@ export function KycBanner({ status, reason }: { status: string; reason?: string 
   const cfg = {
     none: { tone: "border-line bg-lav-3", icon: <ShieldCheck className="h-5 w-5 text-violet-brand" />, t: "Complete your host profile to start listing", d: "Add your personal details, address, photograph, identity document and PAN card. Our team verifies it before you can add properties." },
     draft: { tone: "border-line bg-lav-3", icon: <ShieldCheck className="h-5 w-5 text-violet-brand" />, t: "Your host profile isn't submitted yet", d: "Finish the remaining details and documents, then submit for verification." },
-    pending: { tone: "border-[#FCD34D] bg-[#FFFBEB]", icon: <Clock className="h-5 w-5 text-[#B45309]" />, t: "Profile verification pending", d: "Our team is reviewing your documents (usually within 24 hours). You'll be notified by email and here." },
+    pending: { tone: "border-amber-100 bg-[#FFFBEB] dark:border-line", icon: <Clock className="h-5 w-5 text-[#B45309]" />, t: "Profile verification pending", d: "Our team is reviewing your documents. You can check the result in your profile." },
     rejected: { tone: "border-[#FCA5A5] bg-[#FEF2F2]", icon: <XCircle className="h-5 w-5 text-[#B91C1C]" />, t: "Verification needs changes", d: reason || "Please update your details and submit again." },
   }[status as "none" | "draft" | "pending" | "rejected"] ?? null;
   if (!cfg) return null;
@@ -58,7 +58,7 @@ export function KycBanner({ status, reason }: { status: string; reason?: string 
     <div className={cn("mb-5 flex flex-wrap items-center gap-3 rounded-2xl border p-4", cfg.tone)} data-testid="kyc-banner">
       {cfg.icon}
       <div className="min-w-0 flex-1"><p className="text-sm font-bold text-ink" data-testid="kyc-banner-title">{cfg.t}</p><p className="text-xs text-ink-2">{cfg.d}</p></div>
-      {status !== "pending" && <Link to="/owner/profile" className="btn-pill !py-2 text-xs" data-testid="kyc-banner-action">{status === "rejected" ? "Fix & resubmit" : "Complete profile"}<ArrowRight className="h-3.5 w-3.5" /></Link>}
+      <Link to="/owner/profile" className={status==="pending"?"btn-outline !py-2 text-xs":"btn-pill !py-2 text-xs"} data-testid="kyc-banner-action">{status === "rejected" ? "Fix & resubmit" : status==="pending"?"View status":"Complete profile"}<ArrowRight className="h-3.5 w-3.5" /></Link>
     </div>
   );
 }
@@ -295,7 +295,7 @@ export function PropertyWizard() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
-  if (me && me.profile.role !== "admin" && me.profile.kyc_status !== "verified") {
+  if (!editing && me && me.profile.role !== "admin" && me.profile.kyc_status !== "verified") {
     return (
       <div className="mx-auto max-w-xl" data-testid="property-wizard-locked">
         <div className="card-soft p-8 text-center">

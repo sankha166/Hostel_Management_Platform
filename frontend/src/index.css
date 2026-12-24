@@ -15,7 +15,7 @@
     --color-lav:          var(--color-brand-bg, #F8F5F2);
     --color-lav-2:        var(--color-brand-bg2, #DBEAFE);
     --color-lav-3:        var(--color-brand-bg3, #EFF6FF);
-    --color-line:         var(--color-brand-line, #BFDBFE);
+    --color-line:         var(--color-brand-line, #E2E7EF);
     --color-ink:          var(--color-brand-ink, #0D1B2E);
     --color-ink-2:        var(--color-brand-ink2, #3B5278);
     --color-navy:         var(--color-brand-navy, #102B55);
@@ -86,8 +86,8 @@
     --accent: #DBEAFE;
     --accent-foreground: #1252C0;
     --destructive: #DC2626;
-    --border: #BFDBFE;
-    --input: #BFDBFE;
+    --border: #E2E7EF;
+    --input: #DCE2EA;
     --ring: #1765E8;
     --chart-1: #1765E8;
     --chart-2: #60A5FA;
@@ -101,7 +101,7 @@
     --sidebar-primary-foreground: #FFFFFF;
     --sidebar-accent: #DBEAFE;
     --sidebar-accent-foreground: #1252C0;
-    --sidebar-border: #BFDBFE;
+    --sidebar-border: #E2E7EF;
     --sidebar-ring: #1765E8;
 }
 
@@ -358,4 +358,85 @@
 
 .dark [class~="border-white/60"] {
   border-color: #152338 !important;
+}
+
+/* Workspace surfaces: neutral structural borders, gentle elevation and a
+   reserved brand accent. Scoped to signed-in dashboards, not the landing page. */
+.dashboard-shell, .dashboard-drawer {
+  --radius: 0.625rem;
+  --color-brand-bg: #F5F7FA;
+  --color-brand-bg2: #E8EFFA;
+  --color-brand-bg3: #F1F5FB;
+  --color-brand-line: #E3E8EF;
+  --color-brand-ink2: #566579;
+  --border: #E3E8EF;
+  --input: #DCE2EA;
+  --muted: #F1F4F8;
+  --muted-foreground: #566579;
+}
+body:has(.dashboard-shell) [data-slot="dialog-content"] {
+  --radius: 0.625rem;
+  box-shadow: 0 16px 48px rgb(20 33 54 / 16%);
+}
+.dashboard-shell.app-page-background {
+  background-color: #F5F7FA !important;
+}
+.dark .dashboard-shell, .dark .dashboard-drawer {
+  --color-brand-bg: #0B1018;
+  --color-brand-bg2: #172438;
+  --color-brand-bg3: #111C2C;
+  --color-brand-line: #273341;
+  --color-brand-ink2: #A9B6C9;
+  --border: #273341;
+  --input: #344253;
+  --card: #101722;
+}
+.dark .dashboard-shell.app-page-background {
+  background-color: #0B1018 !important;
+}
+.dashboard-shell .card-soft {
+  border-color: var(--border);
+  border-radius: 16px;
+  box-shadow: 0 2px 5px rgb(20 33 54 / 3%), 0 8px 24px -12px rgb(20 33 54 / 12%);
+}
+.dark .dashboard-shell .card-soft {
+  box-shadow: 0 3px 14px -6px rgb(0 0 0 / 45%);
+}
+.dashboard-shell h1.font-extrabold, .dashboard-shell .card-soft .font-extrabold {
+  font-weight: 650;
+}
+.dashboard-shell .btn-outline {
+  border-color: var(--border);
+  color: var(--color-brand-ink);
+}
+.dashboard-shell .btn-outline:hover {
+  background-color: var(--color-brand-bg3);
+}
+.dashboard-shell .btn-soft:hover {
+  background-color: var(--color-brand-bg2);
+  color: var(--color-brand-deep);
+}
+.dashboard-shell [data-slot="tabs-list"][data-variant="line"] {
+  min-height: 42px;
+  padding: 4px;
+  border: 0;
+  border-radius: 12px;
+  background-color: var(--color-brand-bg3);
+}
+.dashboard-shell [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"] {
+  padding: 7px 12px;
+  border-radius: 9px;
+}
+.dashboard-shell [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"][data-active] {
+  background-color: var(--card);
+  color: var(--color-brand-deep);
+  box-shadow: 0 1px 4px rgb(20 33 54 / 9%);
+}
+.dashboard-shell [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
+  display: none;
+}
+.dashboard-shell :is(button, a, input, select, textarea):focus-visible,
+.dashboard-drawer :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
 }

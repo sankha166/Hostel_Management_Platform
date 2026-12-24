@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowLeft, ArrowRight, BadgeCheck, Building2, Check, CheckCircle2, Clock, FileCheck2, Lock, Pencil, Plus, ShieldCheck, UserRound, MapPin } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, Check, FileCheck2, Lock, ShieldCheck, UserRound, MapPin } from "lucide-react";
 import { apiGet, apiPost, apiPut, errMsg } from "@/lib/api";
 import type { Kyc, KycIn, OwnerProperty } from "@/lib/types";
 import { DocUpload, usePrivateFile } from "@/components/uploads";
-import { KycRecord, KycTimeline } from "@/components/KycRecord";
-import { Empty, Pill, statusTone } from "@/components/shell";
-import { FALLBACK_IMG, fmtDate, initials } from "@/lib/format";
+import { KycRecord } from "@/components/KycRecord";
+import { OwnerProfileSummary } from "@/components/OwnerProfileSummary";
+import { Pill, statusTone } from "@/components/shell";
+import { fmtDate } from "@/lib/format";
 import { PAN_RE, PHONE_RE, PIN_RE, STATES, GSTIN_RE, districtOptions } from "@/lib/india";
 import { queryClient } from "@/lib/queryClient";
 import { useMe } from "@/lib/useMe";
 
-const input="w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2.5 text-sm text-ink outline-none transition focus:border-violet-brand focus:ring-1 focus:ring-violet-brand/30 disabled:bg-lav-3 disabled:text-ink-2 dark:border-line";
+const input="w-full min-w-0 rounded-xl border border-line bg-white px-3 py-2.5 text-sm text-ink outline-none transition focus:border-violet-brand/60 focus:ring-2 focus:ring-violet-brand/15 disabled:bg-lav-3 disabled:text-ink-2";
 const ID_LABEL={aadhaar:"Aadhaar",passport:"Passport",driving_license:"Driving Licence",voter_id:"Voter ID"} as const;
 const EMPTY:KycIn={
  personal:{full_name:"",dob:"",gender:"",phone:"",alt_phone:"",email:""},
@@ -64,6 +64,14 @@ function stepErrors(k:KycIn,step:number){
  return e;
 }
 function errors(k:KycIn){return [0,1,2].flatMap(step=>stepErrors(k,step));}
+function hydrate(source:KycIn,email:string):KycIn{
+ const business={...EMPTY.business,...source.business};
+ business.gst_registered=Boolean(business.gst_registered||business.gstin);
+ business.operating_since=business.operating_since.slice(0,4);
+ const docs={...EMPTY.docs,...source.docs};
+ if(!business.gst_registered&&docs.business_doc&&!docs.trade_license_doc){docs.trade_license_doc=docs.business_doc;docs.business_doc="";}
+ return {personal:{...EMPTY.personal,...source.personal,email},address:{...EMPTY.address,...source.address},business,identity:{...EMPTY.identity,...source.identity},docs};
+}
 
 export function OwnerProfilePage(){
  const {data:me}=useMe();
@@ -73,6 +81,8 @@ export function OwnerProfilePage(){
  const [step,setStep]=useState(0);
  const [consent,setConsent]=useState(false);
  const [editRejected,setEditRejected]=useState(false);
+ const [editRevision,setEditRevision]=useState(false);
+ const [unsaved,setUnsaved]=useState(false);
  const [furthest,setFurthest]=useState(0);
  const [ready,setReady]=useState(false);
  const [busyUploads,setBusyUploads]=useState(0);
@@ -85,32 +95,31 @@ export function OwnerProfilePage(){
  useEffect(()=>{
   if(!q.data||!me)return;
   // Do not overwrite an in-progress draft when React Query refetches.
-  if(loadedOwner.current!==q.data.owner_id||q.data.status==="pending"||q.data.status==="verified"||(q.data.status==="rejected"&&!editRejected)){
-   const business={...EMPTY.business,...q.data.business};
-   business.gst_registered=Boolean(business.gst_registered||business.gstin);
-   business.operating_since=business.operating_since.slice(0,4);
-   const docs={...EMPTY.docs,...q.data.docs};
-   if(!business.gst_registered&&docs.business_doc&&!docs.trade_license_doc){docs.trade_license_doc=docs.business_doc;docs.business_doc="";}
-   const hydrated={personal:{...EMPTY.personal,...q.data.personal,email:me.profile.email},address:{...EMPTY.address,...q.data.address},business,identity:{...EMPTY.identity,...q.data.identity},docs};
+  if(q.data.status!=="verified")setEditRevision(false);
+  if(loadedOwner.current!==q.data.owner_id||q.data.status==="pending"||(q.data.status==="verified"&&!editRevision)||(q.data.status==="rejected"&&!editRejected)){
+   const hydrated=hydrate(q.data,me.profile.email);
    setK(hydrated);
    const nextIncomplete=[0,1,2].find(i=>stepErrors(hydrated,i).length>0);
    setFurthest(nextIncomplete??3);
    loadedOwner.current=q.data.owner_id;
    setReady(true);
   }
- },[q.data,me,editRejected]);
- const dashboard=status==="pending"||status==="verified"||(status==="rejected"&&!editRejected);
- const photo=usePrivateFile(k.docs.photo);
- const patch=<S extends keyof KycIn>(section:S,value:Partial<KycIn[S]>)=>{setFormError("");setConsent(false);setK(old=>({...old,[section]:{...old[section],...value}}));};
+ },[q.data,me,editRejected,editRevision]);
+ const revising=status==="verified"&&editRevision;
+ const dashboard=status==="pending"||(status==="verified"&&!editRevision)||(status==="rejected"&&!editRejected);
+ const photo=usePrivateFile(k.docs.photo,!dashboard);
+ const patch=<S extends keyof KycIn>(section:S,value:Partial<KycIn[S]>)=>{setFormError("");setConsent(false);setUnsaved(true);setK(old=>({...old,[section]:{...old[section],...value}}));};
  const payload=():KycIn=>({...k,personal:{...k.personal,email:registeredEmail},business:{...k.business,legal_name:k.business.host_type==="individual"?k.personal.full_name.trim():k.business.legal_name.trim(),gstin:k.business.gst_registered?k.business.gstin.trim().toUpperCase():""},identity:{...k.identity,id_number:k.identity.id_number.trim().toUpperCase(),pan_number:k.identity.pan_number.trim().toUpperCase()},docs:{...k.docs,business_doc:k.business.gst_registered?k.docs.business_doc:"",id_proof:k.docs.id_proof_front||k.docs.id_proof_back?"":k.docs.id_proof}});
  const refresh=()=>["me","notifications","owner-props"].forEach(key=>queryClient.invalidateQueries({queryKey:[key]}));
- const save=useMutation({mutationFn:()=>apiPut<Kyc>("/owner/kyc",payload()),onSuccess:data=>{queryClient.setQueryData(["owner-kyc"],data);toast.success("Draft saved");refresh();},onError:e=>{setFormError(errMsg(e));void q.refetch();}});
+ const updateRecord=(data:Kyc)=>{queryClient.setQueryData(["owner-kyc"],data);refresh();};
+ const save=useMutation({mutationFn:()=>apiPut<Kyc>(revising?"/owner/kyc/reverification":"/owner/kyc",payload()),onSuccess:data=>{updateRecord(data);setUnsaved(false);toast.success(revising?"Re-verification draft saved":"Draft saved");},onError:e=>{setFormError(errMsg(e));void q.refetch();}});
  const submit=useMutation({
   mutationFn:async()=>{
+   if(revising)return apiPost<Kyc>("/owner/kyc/reverification/submit",{details:payload(),consent});
    await apiPut<Kyc>("/owner/kyc",payload());
    return apiPost<Kyc>("/owner/kyc/submit",{consent});
   },
-  onSuccess:data=>{queryClient.setQueryData(["owner-kyc"],data);toast.success("Submitted for verification");setEditRejected(false);setStep(0);setFurthest(0);setConsent(false);refresh();},
+  onSuccess:data=>{queryClient.setQueryData(["owner-kyc"],data);toast.success(revising?"Submitted for re-verification":"Submitted for verification");setEditRejected(false);setEditRevision(false);setUnsaved(false);setStep(0);setFurthest(0);setConsent(false);refresh();},
   onError:e=>{setFormError(errMsg(e));void q.refetch();}
  });
  const busy=save.isPending||submit.isPending||busyUploads>0;
@@ -119,6 +128,15 @@ export function OwnerProfilePage(){
  const missing=errors(effectiveK);
  const completedPercent=Math.min(75,Math.round([0,1,2].filter(i=>i<furthest&&stepErrors(effectiveK,i).length===0).length/4*100));
  const goTo=(i:number)=>{setFormError("");setStep(i);window.scrollTo({top:0,behavior:"smooth"});};
+ const startRevision=()=>{
+  if(!q.data||status!=="verified")return;
+  const next=hydrate(q.data.revision_draft||q.data,registeredEmail);
+  setK(next);setFurthest([0,1,2].find(i=>stepErrors(next,i).length>0)??3);setConsent(false);setUnsaved(false);setEditRevision(true);goTo(0);
+ };
+ const leaveEditor=()=>{
+  if(unsaved&&!window.confirm("Return to your profile? Unsaved changes will be discarded. Any saved draft will remain."))return;
+  setEditRevision(false);setEditRejected(false);setUnsaved(false);setConsent(false);goTo(0);
+ };
  const selectHost=(type:NonNullable<KycIn["business"]["host_type"]>)=>{
   if(type===(k.business.host_type||"individual"))return;
   patch("business",{host_type:type,legal_name:type==="individual"?k.personal.full_name:""});
@@ -129,53 +147,29 @@ export function OwnerProfilePage(){
   try{await save.mutateAsync();setFurthest(s=>Math.max(s,step+1));goTo(Math.min(3,step+1));}catch{/* API error shown by mutation */}
  };
  const list=props.data||[];
- const rooms=list.reduce((n,p)=>n+p.rooms_count,0);
- const beds=list.reduce((n,p)=>n+p.beds_total,0);
- const rating=list.length?(list.reduce((n,p)=>n+p.rating,0)/list.length).toFixed(1):"—";
- const submitted=q.data?.submitted_at;
- const reviewed=q.data?.reviewed_at;
  const districtList=districtOptions(k.address.state,k.address.district);
- if(!ready||!me||!q.data){return <div className="rounded-xl border border-line bg-white p-6"><h1 className="text-xl font-semibold text-ink">Owner Verification (KYC)</h1><p className="mt-2 text-sm text-ink-2">{q.isError?"Unable to load your verification. Please try again.":"Loading your verification details…"}</p>{q.isError&&<button onClick={()=>q.refetch()} className="mt-3 rounded-lg bg-violet-brand px-4 py-2 text-sm text-white">Retry</button>}</div>;}
+ if(!ready||!me||!q.data){return <div className="card-soft p-6"><h1 className="text-xl font-semibold text-ink">Owner Verification (KYC)</h1><p className="mt-2 text-sm text-ink-2">{q.isError?"Unable to load your verification. Please try again.":"Loading your verification details…"}</p>{q.isError&&<button onClick={()=>q.refetch()} className="mt-3 rounded-xl bg-violet-brand px-4 py-2 text-sm text-white">Retry</button>}</div>;}
 
  if(dashboard){
-  const record=q.data;
-  const title=status==="verified"?"Verified host":status==="pending"?"Verification under review":"Changes required";
-  const body=status==="verified"?"Your owner identity has been verified. Property listings are reviewed separately.":status==="pending"?"Your application has been received. Your information is read-only until a decision is made.":"Please address the reviewer’s feedback and resubmit your application.";
-  return <div className="mx-auto max-w-6xl space-y-5">
-   <header className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-2xl font-semibold tracking-tight text-ink">Owner profile</h1><p className="mt-1 text-sm text-ink-2">Identity verification and associated properties.</p></div><button type="button" onClick={()=>void q.refetch()} disabled={q.isFetching} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-ink disabled:opacity-50 dark:border-line">{q.isFetching?"Refreshing…":"Refresh status"}</button></header>
-   {q.isError&&<p role="alert" className="text-sm text-red-700">Unable to refresh. Showing the last loaded verification status.</p>}
-   <section className="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-line">
-    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-4 py-5 sm:px-6 dark:border-line">
-     <div className="flex min-w-0 items-center gap-4">{photo.data?<img src={photo.data} alt="Profile photograph" className="h-16 w-16 shrink-0 rounded-md object-cover"/>:<span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md bg-lav-3 text-lg font-medium text-violet-brand">{initials(record.personal.full_name||me.profile.full_name||"?")}</span>}<div className="min-w-0"><h2 className="break-words text-lg font-semibold text-ink">{record.personal.full_name}</h2><p className="mt-0.5 break-words text-sm text-ink-2">{record.business.brand_name||hostLabel(record)}</p><p className="mt-0.5 break-all text-xs text-ink-2">{registeredEmail}</p></div></div>
-     <div className="flex flex-wrap items-center gap-3"><Pill tone={statusTone(status)}>{status==="verified"?"Verified":status==="pending"?"Under review":"Action required"}</Pill>{status==="verified"&&record.host_code&&<span className="text-sm font-medium text-ink">{record.host_code}</span>}</div>
-    </div>
-    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 bg-lav-3/40 px-4 py-4 sm:px-6 dark:border-line" data-testid="owner-verification-status">
-     <div className="min-w-0 flex-1"><h3 className="flex items-center gap-2 text-sm font-semibold text-ink">{status==="verified"?<BadgeCheck className="h-4 w-4 text-emerald-600"/>:status==="pending"?<Clock className="h-4 w-4 text-amber-600"/>:<AlertTriangle className="h-4 w-4 text-red-600"/>}{title}</h3><p className="mt-1 text-sm leading-6 text-ink-2">{body}</p>{status==="rejected"&&<p className="mt-2 whitespace-pre-wrap break-words text-sm text-red-700 dark:text-red-300"><span className="font-medium">Admin feedback: </span>{record.rejection_reason||"Please contact support for the review feedback."}</p>}</div>
-     {status==="rejected"&&<button onClick={()=>{setEditRejected(true);setStep(0);}} className="inline-flex items-center gap-2 rounded-md bg-violet-brand px-4 py-2.5 text-sm font-medium text-white"><Pencil className="h-4 w-4"/>Update & resubmit</button>}
-    </div>
-    <KycRecord k={record} email={registeredEmail}/>
-    <KycTimeline k={record} joinedAt={me.profile.joined_at}/>
-   </section>
-   <section className="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-line">
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 sm:px-6 dark:border-line"><div><h2 className="text-base font-semibold text-ink">Associated properties</h2><p className="mt-1 text-xs text-ink-2">Property verification is separate from owner identity verification.</p></div>{status==="verified"&&<Link to="/owner/properties/new" className="inline-flex items-center gap-1.5 rounded-md bg-violet-brand px-3 py-2 text-sm font-medium text-white"><Plus className="h-4 w-4"/>Add property</Link>}</div>
-    <div className="grid grid-cols-2 gap-y-4 border-b border-slate-200 px-4 py-4 sm:grid-cols-4 sm:px-6 dark:border-line">{[[props.isSuccess?list.length:"—","Properties"],[props.isSuccess?rooms:"—","Rooms"],[props.isSuccess?beds:"—","Beds"],[props.isSuccess?rating:"—","Host rating"]].map(([value,label])=><div key={String(label)}><p className="text-xs text-ink-2">{label}</p><p className="mt-1 text-xl font-semibold text-ink">{value}</p></div>)}</div>
-    {props.isLoading?<p className="p-6 text-sm text-ink-2">Loading properties…</p>:props.isError?<div className="p-6 text-sm text-ink-2">Unable to load properties. <button className="text-violet-brand underline" onClick={()=>void props.refetch()}>Retry</button></div>:list.length===0?<div className="p-6 text-sm text-ink-2">No properties listed yet.</div>:<div className="divide-y divide-slate-200 dark:divide-line">{list.map(p=><Link key={p.id} to={"/owner/properties/"+p.id} className="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-lav-3/50 sm:px-6"><img src={p.images[0]||FALLBACK_IMG} alt="" className="h-12 w-16 rounded-md object-cover"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-ink">{p.name}</p><p className="mt-1 text-xs text-ink-2">{p.city} · {p.rooms_count} rooms · {p.beds_total} beds</p></div><Pill tone={statusTone(p.status)}>{p.status.replace("_"," ")}</Pill></Link>)}</div>}
-   </section>
-  </div>;
+  return <OwnerProfileSummary record={q.data} email={registeredEmail} joinedAt={me.profile.joined_at} properties={list}
+   propertiesLoading={props.isLoading} propertiesError={props.isError} onReloadProperties={()=>void props.refetch()}
+   refreshing={q.isFetching} refreshError={q.isError} onRefresh={()=>void q.refetch()} onRecord={updateRecord}
+   onReverify={startRevision} onResubmit={()=>{setEditRejected(true);setUnsaved(false);goTo(0);}}/>;
  }
  const individual=k.business.host_type!=="registered_business";
  const title=individual?"Host & property information":"Business & property information";
  return <div className="mx-auto max-w-6xl">
   <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
-   <div><h1 className="text-2xl font-semibold tracking-tight text-ink">Owner Verification (KYC)</h1><p className="mt-1 text-sm text-ink-2">Complete your profile before listing a property.</p></div><span className="inline-flex items-center gap-2 text-xs text-ink-2"><Lock className="h-3.5 w-3.5"/><Pill tone={statusTone(status)}>{status==="rejected"?"Action required":"Draft"}</Pill>{q.data.updated_at&&"Saved "+fmtDate(q.data.updated_at)}</span>
+   <div>{(revising||editRejected)&&<button type="button" onClick={leaveEditor} disabled={busy} className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-violet-brand"><ArrowLeft className="h-4 w-4"/>Back to profile</button>}<h1 className="text-2xl font-semibold tracking-tight text-ink">{revising?"Re-verify your profile":"Owner Verification (KYC)"}</h1><p className="mt-1 text-sm text-ink-2">{revising?"Update your identity or hosting details for another review.":"Complete your profile before listing a property."}</p></div><span className="inline-flex items-center gap-2 text-xs text-ink-2"><Lock className="h-3.5 w-3.5"/><Pill tone={revising?"green":statusTone(status)}>{revising?"Currently verified":status==="rejected"?"Action required":"Draft"}</Pill>{(revising?q.data.revision_updated_at:q.data.updated_at)&&"Saved "+fmtDate(revising?q.data.revision_updated_at:q.data.updated_at)}</span>
   </header>
-  <section className="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-line">
+  {revising&&<div className="mb-4 flex items-start gap-3 rounded-xl bg-emerald-50 p-4 text-sm leading-6 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0"/>Your existing verification remains active while you edit and save the draft. Once you submit, new property listings are paused until approval; existing listings are unaffected.</div>}
+  <section className="card-soft overflow-hidden">
    <div className="border-b border-slate-200 px-4 py-4 sm:px-6 dark:border-line" aria-label="Host type" data-testid="kyc-host-type">
     <h2 className="mb-2 text-sm font-semibold text-ink">Host type</h2>
     <div role="radiogroup" aria-label="Choose your host type" className="grid gap-2 sm:grid-cols-2">
      {(["individual","registered_business"] as const).map(type=>{
       const selected=(k.business.host_type||"individual")===type;
-      return <label key={type} className={"flex min-w-0 cursor-pointer items-center gap-3 rounded-md border px-3 py-3 text-sm transition-colors "+(selected?"border-violet-brand bg-lav-3/60":"border-slate-200 hover:border-slate-400 dark:border-line")}>
+      return <label key={type} className={"flex min-w-0 cursor-pointer items-center gap-3 rounded-md border px-3 py-3 text-sm transition-colors "+(selected?"border-violet-brand/30 bg-lav-3":"border-line hover:bg-lav-3/50")}>
        <input type="radio" name="host-type" checked={selected} onChange={()=>selectHost(type)} disabled={busy} className="h-4 w-4 shrink-0 accent-[var(--color-violet-brand)]" data-testid={"host-type-"+type}/>
        <span className="min-w-0"><span className="block font-medium text-ink">{HOST_LABEL[type]}</span><span className="mt-0.5 block text-xs text-ink-2">{type==="individual"?"Personal identity and PAN":"Company and legal registration details"}</span></span>
       </label>;
@@ -183,10 +177,10 @@ export function OwnerProfilePage(){
     </div>
    </div>
    {status==="rejected"&&<div className="border-b border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-900 sm:px-6"><span className="font-medium">Admin feedback: </span>{q.data.rejection_reason||"Update the requested information and resubmit."}</div>}
-   <nav aria-label="Verification steps" className="grid grid-cols-2 divide-x divide-y divide-slate-200 border-b border-slate-200 md:grid-cols-4 md:divide-y-0 dark:divide-line dark:border-line">
+   <nav aria-label="Verification steps" className="grid grid-cols-2 divide-x divide-y divide-line border-b border-line md:grid-cols-4 md:divide-y-0">
     {STEPS.map((label,i)=>{
      const done=i<3&&stepErrors(effectiveK,i).length===0&&i<furthest;
-     return <button key={label} type="button" disabled={busy||i>furthest} aria-current={i===step?"step":undefined} onClick={()=>goTo(i)} className={"flex min-w-0 items-center gap-2 border-b-2 px-3 py-3 text-left sm:px-4 "+(i===step?"border-violet-brand bg-lav-3/40 text-violet-brand":"border-transparent text-ink-2")+" disabled:cursor-not-allowed disabled:opacity-70"}>
+     return <button key={label} type="button" disabled={busy||i>furthest} aria-current={i===step?"step":undefined} onClick={()=>goTo(i)} className={"flex min-w-0 items-center gap-2 rounded-md px-3 py-3 text-left sm:px-4 "+(i===step?"bg-lav-3 text-violet-brand":"text-ink-2")+" disabled:cursor-not-allowed disabled:opacity-70"}>
       <span className={"flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium "+(i===step?"border-violet-brand bg-violet-brand text-white":done?"border-emerald-600 text-emerald-600":"border-slate-300 dark:border-line")}>{done&&i!==step?<Check className="h-3.5 w-3.5"/>:i+1}</span><span className="text-xs font-medium leading-5 sm:text-sm">{i===1?"Host details":label}</span>
      </button>;
     })}
@@ -268,7 +262,7 @@ export function OwnerProfilePage(){
     <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5 dark:border-line">
      <div>{step>0&&<button type="button" onClick={()=>goTo(step-1)} disabled={busy} className="inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2.5 text-sm font-medium text-ink disabled:opacity-50"><ArrowLeft className="h-4 w-4"/>Back</button>}</div>
      <div className="flex flex-wrap items-center gap-2"><button type="button" onClick={()=>save.mutate()} disabled={busy} className="rounded-lg border border-line px-4 py-2.5 text-sm font-medium text-ink disabled:opacity-50" data-testid="kyc-save-button">{save.isPending?"Saving…":"Save draft"}</button>
-      {step<3?<button type="button" onClick={()=>void continueStep()} disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-violet-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50" data-testid="kyc-continue">Save & continue <ArrowRight className="h-4 w-4"/></button>:<button type="button" onClick={()=>{if(!consent){toast.error("Please confirm the declaration before submitting");return;}if(missing.length){toast.error("Please complete: "+missing.join(", "));return;}submit.mutate();}} disabled={busy||!consent||missing.length>0} className="inline-flex items-center gap-2 rounded-lg bg-violet-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50" data-testid="kyc-submit-button"><ShieldCheck className="h-4 w-4"/>{submit.isPending?"Submitting…":"Submit for verification"}</button>}
+      {step<3?<button type="button" onClick={()=>void continueStep()} disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-violet-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50" data-testid="kyc-continue">Save & continue <ArrowRight className="h-4 w-4"/></button>:<button type="button" onClick={()=>{if(!consent){toast.error("Please confirm the declaration before submitting");return;}if(missing.length){toast.error("Please complete: "+missing.join(", "));return;}submit.mutate();}} disabled={busy||!consent||missing.length>0} className="inline-flex items-center gap-2 rounded-lg bg-violet-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50" data-testid="kyc-submit-button"><ShieldCheck className="h-4 w-4"/>{submit.isPending?"Submitting…":revising?"Submit for re-verification":"Submit for verification"}</button>}
      </div>
     </div>
     {busyUploads>0&&<p role="status" className="mt-2 text-right text-xs text-ink-2">Uploading documents…</p>}

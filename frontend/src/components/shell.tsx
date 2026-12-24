@@ -75,7 +75,7 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl" data-testid="page-title">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[28px]" data-testid="page-title">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-ink-2">{subtitle}</p>}
       </div>
       {action}
@@ -103,8 +103,8 @@ export function Empty({ icon, title, hint, action }: { icon?: ReactNode; title: 
 export function StatCard({ label, value, icon, testid, sub }: { label: string; value: ReactNode; icon?: ReactNode; testid: string; sub?: ReactNode }) {
   return (
     <div className="card-soft p-4 sm:p-5" data-testid={testid}>
-      <div className="flex items-center gap-2 text-xs font-medium text-ink-2">{icon}{label}</div>
-      <div className="mt-2 text-xl font-extrabold tracking-tight text-ink sm:text-[26px]">{value}</div>
+      <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink-2"><span>{label}</span>{icon&&<span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-lav-3 text-violet-brand">{icon}</span>}</div>
+      <div className="mt-2 text-xl font-semibold tracking-tight text-ink sm:text-[26px]">{value}</div>
       {sub && <div className="mt-1 text-xs text-ink-2">{sub}</div>}
     </div>
   );
@@ -205,7 +205,7 @@ const NAV: Record<Role, NavItem[]> = {
   student: [
     { to: "/student", label: "Dashboard", icon: <LayoutDashboard className="h-4 w-4" />, end: true },
     { to: "/explore", label: "Explore Hostels", icon: <Search className="h-4 w-4" /> },
-    { to: "/student/stay", label: "My Stay", icon: <Home className="h-2 w-10" /> },
+    { to: "/student/stay", label: "My Stay", icon: <Home className="h-4 w-4" /> },
     { to: "/student/smart-match", label: "Smart Match", icon: <Sparkles className="h-4 w-4" /> },
     { to: "/student/roommates", label: "Roommates", icon: <Users className="h-4 w-4" /> },
     { to: "/student/food", label: "Food Delivery", icon: <Utensils className="h-4 w-4" /> },
@@ -245,19 +245,19 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
   return (
     <div className="flex h-full flex-col">
       <div className="px-5 py-5"><Logo /></div>
-      <nav className="flex-1 space-y-1 overflow-y-auto px-2.5">
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3">
         {NAV[role].map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} onClick={onNavigate}
             data-testid={`nav-${n.label.toLowerCase().replace(/\s+/g, "-")}`}
-            className={({ isActive }) => cn("group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1 text-[13px] font-medium leading-5 transition-colors duration-150",
+            className={({ isActive }) => cn("group relative flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium leading-5 transition-colors duration-150",
               isActive
-                ? "bg-[#F2F5F9] font-semibold text-[#111827] before:absolute before:left-0 before:top-1/2 before:h-4 before:w-[3px] before:-translate-y-1/2 before:rounded-r-full before:bg-[#1765E8] dark:bg-[#101A28] dark:text-[#E8F0FC] dark:before:bg-[#60A5FA]"
+                ? "bg-lav-2 font-semibold text-violet-deep dark:text-violet-brand"
                 : "text-[#4B5563] hover:bg-[#F8FAFC] hover:text-[#111827] dark:text-[#A8B6C8] dark:hover:bg-[#0B1420] dark:hover:text-[#E8F0FC]")}>
             {({ isActive }) => (
               <>
                 <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors",
                   isActive
-                    ? "bg-white text-[#1765E8] shadow-sm dark:bg-[#16243A] dark:text-[#60A5FA]"
+                    ? "text-violet-brand"
                     : "text-[#6B7280] group-hover:text-[#1765E8] dark:text-[#A8B6C8] dark:group-hover:text-[#93C5FD]")}>
                   {n.icon}
                 </span>
@@ -304,33 +304,33 @@ function DashboardInner({ allow }: { allow?: Role[] }) {
   if (allow && !allow.includes(role)) return <Navigate to={homeFor(role)} replace />;
   const p = data.profile;
   return (
-    <div className="app-page-background min-h-screen bg-lav">
+    <div className="dashboard-shell app-page-background min-h-screen bg-lav">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-line bg-white lg:block"><SidebarNav role={role} /></aside>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="left" className="w-72 bg-white p-0" data-testid="mobile-nav-sheet">
+        <SheetContent side="left" className="dashboard-drawer w-72 bg-white p-0" data-testid="mobile-nav-sheet">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           <SidebarNav role={role} onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-line bg-white/85 px-4 backdrop-blur-md sm:px-6">
+        <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between gap-3 border-b border-line bg-white/95 px-4 backdrop-blur-md sm:px-6">
           <div className="flex items-center gap-3">
             <button className="rounded-lg p-2 text-ink hover:bg-lav-3 lg:hidden" onClick={() => setOpen(true)} data-testid="mobile-menu-button" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
             <div className="lg:hidden"><Logo size="sm" /></div>
-            <span className="hidden rounded-lg bg-lav-2 px-3 py-1 text-xs font-semibold capitalize text-violet-deep lg:inline" data-testid="role-badge">{role} portal</span>
+            <span className="hidden rounded-full bg-lav-3 px-3 py-1.5 text-xs font-medium capitalize text-ink-2 lg:inline" data-testid="role-badge">{role} portal</span>
           </div>
           <div className="flex items-center gap-2">
             <NotificationBell />
             <Link to="/messages" className="hidden rounded-lg p-2 text-ink-2 hover:bg-lav-3 sm:block" data-testid="header-messages-link" aria-label="Messages"><MessageSquare className="h-5 w-5" /></Link>
             <Link to={role === "owner" ? "/owner/profile" : "/profile"} className="flex items-center gap-2 rounded-lg p-1 pr-3 hover:bg-lav-3" data-testid="header-profile-link">
-              {p.avatar_url ? <img src={p.avatar_url} alt="" className="h-8 w-8 rounded-lg object-cover" /> :
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-brand text-xs font-bold text-white">{initials(p.full_name)}</span>}
+              {p.avatar_url ? <img src={p.avatar_url} alt="" className="h-9 w-9 rounded-full object-cover" /> :
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-lav-2 text-xs font-semibold text-violet-brand">{initials(p.full_name)}</span>}
               <span className="hidden flex-col leading-tight sm:flex"><span className="max-w-[140px] truncate text-sm font-semibold text-ink" data-testid="header-user-name">{p.full_name}</span>
                 {role === "owner" && <span className={cn("inline-flex items-center gap-1 text-[11px] font-semibold", p.kyc_status === "verified" ? "text-[#15803D]" : "text-[#B45309]")} data-testid="header-kyc-status">{p.kyc_status === "verified" ? <><BadgeCheck className="h-3 w-3" />Verified Host</> : p.kyc_status === "pending" ? "Verification pending" : "Not verified"}</span>}</span>
             </Link>
           </div>
         </header>
-        <main className="mx-auto max-w-7xl animate-fade-up px-4 py-6 sm:px-6 lg:px-8"><Outlet /></main>
+        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8"><Outlet /></main>
       </div>
     </div>
   );

@@ -73,7 +73,9 @@ export interface Kyc extends KycIn {
   reviewed_at: string | null;
   updated_at: string | null;
   consented_at?: string | null;
-  history?: { action: "submitted" | "verified" | "rejected"; at: string; reason: string }[];
+  history?: { action: "submitted" | "verified" | "rejected" | "profile_updated" | "reverification_submitted"; at: string; reason: string }[];
+  revision_draft?: KycIn | null;
+  revision_updated_at?: string | null;
 }
 
 export interface AppNotification {

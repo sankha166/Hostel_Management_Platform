@@ -38,7 +38,7 @@ def test_upload_to_admin_decision(monkeypatch):
     from lib import notify, owner_files
     from lib.authz import current_member
     from lib.db import PostgresDatabase
-    from routers import kyc
+    from routers import kyc, me, properties
     from tests.test_kyc_validation import solo
 
     test_db = PostgresDatabase(url)
@@ -52,6 +52,8 @@ def test_upload_to_admin_decision(monkeypatch):
     monkeypatch.setattr(kyc, "db", test_db)
     monkeypatch.setattr(owner_files, "db", test_db)
     monkeypatch.setattr(notify, "db", test_db)
+    monkeypatch.setattr(me, "db", test_db)
+    monkeypatch.setattr(properties, "db", test_db)
 
     async def no_email(*args, **kwargs):
         return None
@@ -63,6 +65,8 @@ def test_upload_to_admin_decision(monkeypatch):
         await test_db.open()
         for principal in principals.values():
             await test_db.users.insert_one(principal)
+        await test_db.properties.insert_one({"id": "kyc-test-property-"+suffix, "owner_id": owner,
+                                             "owner_name": "Test owner", "status": "active"})
         try:
             yield
         finally:
@@ -72,6 +76,7 @@ def test_upload_to_admin_decision(monkeypatch):
             for collection, query in [
                 (test_db.files, {"uploader_id": {"$in": [owner, other]}}),
                 (test_db.owner_kyc, {"owner_id": owner}),
+                (test_db.properties, {"owner_id": owner}),
                 (test_db.notifications, {"user_id": {"$in": [owner, other, admin]}}),
                 (test_db.users, {"user_id": {"$in": [owner, other, admin]}}),
             ]:
@@ -80,6 +85,8 @@ def test_upload_to_admin_decision(monkeypatch):
 
     app = FastAPI(lifespan=lifespan)
     app.include_router(kyc.router, prefix="/api")
+    app.include_router(me.router, prefix="/api")
+    app.include_router(properties.router, prefix="/api")
 
     async def principal(request: Request):
         uid = request.headers.get("x-test-principal")
@@ -173,3 +180,63 @@ def test_upload_to_admin_decision(monkeypatch):
         assert c.put("/api/owner/kyc",headers=h(owner),json=revised).status_code==409
         # The same stored bytes are available after later reads, not in a process-local cache.
         assert c.get("/api/files/"+replacement,headers=h(owner)).content==PNG
+
+        code = final["host_code"]
+        contacts = {"alt_phone": "9876543210", "business_email": "support@example.com", "description": "New introduction"}
+        assert c.patch("/api/owner/kyc/profile", headers=h(owner), json={**contacts, "full_name": "Bypass"}).status_code == 422
+        assert c.patch("/api/me", headers=h(owner), json={"full_name": "Bypass"}).status_code == 409
+        assert c.post("/api/me/bootstrap", headers=h(owner), json={"role":"owner","full_name":"Bypass"}).status_code == 409
+        assert c.patch("/api/owner/kyc/profile", headers=h(owner), json={**contacts, "business_email": "invalid"}).status_code == 422
+        edited=c.patch("/api/owner/kyc/profile", headers=h(owner), json=contacts)
+        assert edited.status_code==200, edited.text
+        edited=edited.json()
+        assert edited["status"]=="verified" and edited["host_code"]==code
+        assert edited["personal"]["alt_phone"]==contacts["alt_phone"] and edited["business"]["description"]==contacts["description"]
+        assert edited["identity"]==final["identity"] and edited["docs"]==final["docs"]
+        assert edited["history"][-1]["action"]=="profile_updated"
+        admin_view=next(k for k in c.get("/api/admin/kyc?status=verified",headers=h(admin)).json() if k["owner_id"]==owner)
+        assert admin_view["business"]["business_email"]==contacts["business_email"]
+
+        new_photo=upload().json()["id"]
+        revision={key:deepcopy(edited[key]) for key in ("personal","address","business","identity","docs")}
+        revision["personal"]["full_name"]="Revised Owner"
+        revision["personal"]["email"]="cannot-change@example.com"
+        revision["docs"]["photo"]=new_photo
+        revision["business"]["brand_name"]="Revised hostel"
+        saved_revision=c.put("/api/owner/kyc/reverification", headers=h(owner), json=revision)
+        assert saved_revision.status_code==200,saved_revision.text
+        saved_revision=saved_revision.json()
+        assert saved_revision["status"]=="verified" and saved_revision["host_code"]==code
+        assert saved_revision["personal"]["full_name"]==edited["personal"]["full_name"]
+        assert saved_revision["revision_draft"]["personal"]["email"]==principals[owner]["email"]
+        assert saved_revision["revision_draft"]["docs"]["photo"]==new_photo
+        assert c.get("/api/files/"+new_photo,headers=h(admin)).status_code==404
+        admin_view=next(k for k in c.get("/api/admin/kyc?status=verified",headers=h(admin)).json() if k["owner_id"]==owner)
+        assert admin_view["revision_draft"] is None and admin_view["docs"]["photo"]==replacement
+        assert c.patch("/api/owner/kyc/profile",headers=h(owner),json=contacts).status_code==409
+        assert c.get("/api/me",headers=h(owner)).json()["profile"]["kyc_status"]=="verified"
+        discarded=c.delete("/api/owner/kyc/reverification",headers=h(owner)).json()
+        assert discarded["revision_draft"] is None and discarded["status"]=="verified"
+        assert discarded["docs"]["photo"]==replacement
+        assert c.post("/api/owner/kyc/reverification/submit",headers=h(owner),json={"details":revision,"consent":False}).status_code==422
+        assert c.put("/api/owner/kyc/reverification",headers=h(owner),json=revision).status_code==200
+        submitted_revision=c.post("/api/owner/kyc/reverification/submit",headers=h(owner),json={"details":revision,"consent":True})
+        assert submitted_revision.status_code==200,submitted_revision.text
+        assert submitted_revision.json()["status"]=="pending" and submitted_revision.json()["host_code"]==code
+        assert submitted_revision.json()["revision_draft"] is None
+        assert submitted_revision.json()["history"][-1]["action"]=="reverification_submitted"
+        assert c.get("/api/me",headers=h(owner)).json()["profile"]["full_name"]==edited["personal"]["full_name"]
+        listing=c.get("/api/owner/properties",headers=h(owner)).json()[0]
+        assert listing["status"]=="active" and listing["owner_name"]==edited["personal"]["full_name"]
+        assert c.get("/api/files/"+new_photo,headers=h(admin)).content==PNG
+        assert c.patch("/api/owner/kyc/profile",headers=h(owner),json=contacts).status_code==409
+        assert c.delete("/api/owner/kyc/reverification",headers=h(owner)).status_code==409
+        assert c.post(f"/api/admin/kyc/{owner}/reject",headers=h(admin),json={"reason":"Confirm the revised name."}).status_code==200
+        resaved=c.put("/api/owner/kyc",headers=h(owner),json=revision)
+        assert resaved.json()["host_code"]==code
+        assert c.post("/api/owner/kyc/submit",headers=h(owner),json={"consent":True}).status_code==200
+        reapproved=c.post(f"/api/admin/kyc/{owner}/verify",headers=h(admin))
+        assert reapproved.status_code==200 and reapproved.json()["host_code"]==code
+        assert c.get("/api/me",headers=h(owner)).json()["profile"]["full_name"]=="Revised Owner"
+        listing=c.get("/api/owner/properties",headers=h(owner)).json()[0]
+        assert listing["status"]=="active" and listing["owner_name"]=="Revised Owner"

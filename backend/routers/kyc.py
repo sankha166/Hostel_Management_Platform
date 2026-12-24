@@ -1,6 +1,7 @@
 """Owner KYC / business verification, document uploads, admin review."""
 
 import logging
+import re
 import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, HTTPException, UploadFile
@@ -8,14 +9,14 @@ from fastapi.responses import Response
 
 from lib.authz import current_member, not_found, owner_member, require_role
 from lib.db import db
-from lib.kyc_validation import normalize_kyc, validate_kyc
+from lib.kyc_validation import PHONE_RE, normalize_kyc, validate_kyc
 from lib.notify import decision_email, notify, notify_admins
 from lib.storage import APP_NAME
 from lib.owner_files import (DOC_TYPES, IMAGE_TYPES, MAX_BYTES, UPLOAD_API_VERSION,
                              configured_storage_backend, detect_content_type, read_owner_file,
                              storage_status, store_owner_file)
 from lib.util import now_iso
-from models.nexus import FileRef, Kyc, KycIn, ReviewIn
+from models.nexus import FileRef, Kyc, KycIn, KycRevisionSubmit, OwnerProfileEdit, ReviewIn
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -183,6 +184,8 @@ async def my_kyc(member: dict = Depends(owner_member)):
     doc = await _get_kyc(member["user_id"])
     if doc:
         doc["personal"]["email"] = member["email"]
+        if doc.get("revision_draft"):
+            doc["revision_draft"]["personal"]["email"] = member["email"]
         return Kyc(**{**doc, "history": _history(doc)})
     return Kyc(owner_id=member["user_id"], personal={"full_name": member.get("full_name", ""),
                "email": member.get("email", ""), "phone": member.get("phone", "")})
@@ -199,6 +202,7 @@ async def save_kyc(body: KycIn, member: dict = Depends(owner_member)):
     await assert_photo(member["user_id"], d.photo)
     status = (cur or {}).get("status", "draft")
     kyc = Kyc(**body.model_dump(), owner_id=member["user_id"], status=status,
+              host_code=(cur or {}).get("host_code", ""),
               rejection_reason=(cur or {}).get("rejection_reason", ""), updated_at=now_iso(),
               submitted_at=(cur or {}).get("submitted_at"), reviewed_at=(cur or {}).get("reviewed_at"),
               consented_at=(cur or {}).get("consented_at"), history=_history(cur))
@@ -211,6 +215,58 @@ async def save_kyc(body: KycIn, member: dict = Depends(owner_member)):
     return kyc
 
 
+async def _verified_record(member: dict) -> dict:
+    cur = await _get_kyc(member["user_id"])
+    if not cur or cur["status"] != "verified":
+        raise HTTPException(status_code=409, detail="Only verified owners can start a new re-verification. Complete your current application first.")
+    return cur
+
+
+@router.patch("/owner/kyc/profile", response_model=Kyc)
+async def edit_verified_profile(body: OwnerProfileEdit, member: dict = Depends(owner_member)):
+    cur = await _verified_record(member)
+    if cur.get("revision_draft"):
+        raise HTTPException(status_code=409, detail="Continue or discard the saved re-verification draft before editing contact details.")
+    phone, email, bio = body.alt_phone.strip(), body.business_email.strip(), body.description.strip()
+    if phone and not PHONE_RE.fullmatch(phone):
+        raise HTTPException(status_code=422, detail="Enter a valid alternate mobile number")
+    if email and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        raise HTTPException(status_code=422, detail="Enter a valid support email")
+    personal = {**cur["personal"], "alt_phone": phone, "email": member["email"]}
+    business = {**cur["business"], "business_email": email, "description": bio}
+    now = now_iso()
+    # The verified identity, government IDs, host type and documents never change here.
+    snapshot = cur.get("review_snapshot") or KycIn.model_validate(cur).model_dump()
+    snapshot = {**snapshot, "personal": {**snapshot["personal"], "alt_phone": phone, "email": member["email"]},
+                "business": {**snapshot["business"], "business_email": email, "description": bio}}
+    doc = {**cur, "personal": personal, "business": business, "review_snapshot": snapshot,
+           "updated_at": now, "history": [*_history(cur), {"action": "profile_updated", "at": now, "reason": ""}]}
+    await _write_kyc(member["user_id"], cur, doc, {})
+    return Kyc(**doc)
+
+
+@router.put("/owner/kyc/reverification", response_model=Kyc)
+async def save_reverification(body: KycIn, member: dict = Depends(owner_member)):
+    cur = await _verified_record(member)
+    body = normalize_kyc(body, member["email"])
+    d = body.docs
+    await assert_own_files(member["user_id"], [d.photo, d.id_proof, d.id_proof_front, d.id_proof_back,
+                                               d.pan_card, d.business_doc, d.trade_license_doc], {"kyc_doc"})
+    await assert_photo(member["user_id"], d.photo)
+    now = now_iso()
+    doc = {**cur, "revision_draft": body.model_dump(), "revision_updated_at": now, "updated_at": now}
+    await _write_kyc(member["user_id"], cur, doc, {})
+    return Kyc(**doc)
+
+
+@router.delete("/owner/kyc/reverification", response_model=Kyc)
+async def discard_reverification(member: dict = Depends(owner_member)):
+    cur = await _verified_record(member)
+    doc = {**cur, "revision_draft": None, "revision_updated_at": None, "updated_at": now_iso()}
+    await _write_kyc(member["user_id"], cur, doc, {})
+    return Kyc(**doc)
+
+
 @router.post("/owner/kyc/submit", response_model=Kyc)
 async def submit_kyc(consent: bool = Body(False, embed=True), member: dict = Depends(owner_member)):
     if not consent:
@@ -220,7 +276,19 @@ async def submit_kyc(consent: bool = Body(False, embed=True), member: dict = Dep
         raise HTTPException(status_code=422, detail="Save your profile details first")
     if cur["status"] in ("pending", "verified"):
         raise HTTPException(status_code=409, detail="Already " + cur["status"])
-    body = normalize_kyc(KycIn.model_validate(cur), member["email"])
+    return await _submit_application(cur, KycIn.model_validate(cur), member, reverify=bool(cur.get("host_code")))
+
+
+@router.post("/owner/kyc/reverification/submit", response_model=Kyc)
+async def submit_reverification(body: KycRevisionSubmit, member: dict = Depends(owner_member)):
+    if not body.consent:
+        raise HTTPException(status_code=422, detail="Confirm the verification consent before submitting")
+    cur = await _verified_record(member)
+    return await _submit_application(cur, body.details, member, reverify=True)
+
+
+async def _submit_application(cur: dict, body: KycIn, member: dict, *, reverify: bool) -> Kyc:
+    body = normalize_kyc(body, member["email"])
     errs = validate_kyc(body.model_dump())
     if errs:
         raise HTTPException(status_code=422, detail="Please complete: " + "; ".join(errs))
@@ -234,13 +302,16 @@ async def submit_kyc(consent: bool = Body(False, embed=True), member: dict = Dep
     snapshot = body.model_dump()
     doc = {**cur, **snapshot, "status": "pending", "submitted_at": now, "consented_at": now,
            "reviewed_at": None, "rejection_reason": "", "updated_at": now,
-           "history": [*_history(cur), {"action": "submitted", "at": now, "reason": ""}],
-           "review_snapshot": snapshot}
-    await _write_kyc(member["user_id"], cur, doc, {"kyc_status": "pending",
-                              "full_name": body.personal.full_name.strip() or member.get("full_name", "")})
-    await _safe_notify(member["user_id"], "Profile submitted for verification",
+           "history": [*_history(cur), {"action": "reverification_submitted" if reverify else "submitted", "at": now, "reason": ""}],
+           "review_snapshot": snapshot, "revision_draft": None, "revision_updated_at": None}
+    changes = {"kyc_status": "pending"}
+    # A previously approved account name remains in use until new identity details are approved.
+    if not reverify:
+        changes["full_name"] = body.personal.full_name.strip() or member.get("full_name", "")
+    await _write_kyc(member["user_id"], cur, doc, changes)
+    await _safe_notify(member["user_id"], "Profile submitted for re-verification" if reverify else "Profile submitted for verification",
                        "Our team will review your details and documents.", "/owner/profile", "info")
-    await _safe_notify("New owner verification", f"{body.personal.full_name} submitted KYC documents.",
+    await _safe_notify("Owner re-verification" if reverify else "New owner verification", f"{body.personal.full_name} submitted KYC documents.",
                        "/admin?tab=verifications", admins=True)
     return Kyc(**doc)
 
@@ -253,7 +324,8 @@ async def kyc_queue(status: str = "pending", admin: dict = Depends(require_role(
         raise HTTPException(status_code=422, detail="Unknown verification status")
     q = {"status": {"$in": ["pending", "verified", "rejected"]}} if status == "all" else {"status": status}
     rows = await db.owner_kyc.find(q, {"_id": 0}).sort("submitted_at", -1).to_list(500)
-    return [Kyc(**{**d, **(d.get("review_snapshot") or {}), "history": _history(d)}) for d in rows]
+    return [Kyc(**{**d, **(d.get("review_snapshot") or {}), "history": _history(d),
+                   "revision_draft": None, "revision_updated_at": None}) for d in rows]
 
 
 async def _decide_kyc(owner_id: str, approve: bool, reason: str, background: BackgroundTasks) -> Kyc:
@@ -272,7 +344,13 @@ async def _decide_kyc(owner_id: str, approve: bool, reason: str, background: Bac
            "history": [*_history(cur), {"action": status, "at": now, "reason": "" if approve else reason}]}
     if approve:
         doc["host_code"] = cur.get("host_code") or f"RN-HOST-{uuid.uuid4().hex[:10].upper()}"
-    await _write_kyc(owner_id, cur, doc, {"kyc_status": status})
+    changes = {"kyc_status": status}
+    if approve:
+        changes.update({"full_name": cur["personal"]["full_name"].strip(),
+                        "phone": cur["personal"]["phone"],
+                        "business_name": cur["business"]["brand_name"],
+                        "business_address": ", ".join(filter(None, [cur["address"][key] for key in ("line1", "city", "district", "state", "pincode")]))})
+    await _write_kyc(owner_id, cur, doc, changes)
     if approve:
         await _safe_notify(owner_id, "You're a Verified Host!", "Your profile is verified. You can now add properties.", "/owner/properties/new", "success")
         background.add_task(_safe_email, owner_id, f"kyc:{owner_id}:verified:{now}", "Your host profile is verified",

@@ -29,6 +29,10 @@ async def bootstrap_me(body: BootstrapIn, member: dict = Depends(current_member)
     role = member["role"]
     if body.role != role:
         raise HTTPException(status_code=403, detail="Account role cannot be changed here")
+    if role == "owner" and member.get("kyc_status") in ("pending", "verified", "rejected"):
+        if any(getattr(body, field) and getattr(body, field) != member.get(field)
+               for field in ("full_name", "phone", "avatar_url")):
+            raise HTTPException(status_code=409, detail="Use Profile & KYC to update submitted owner identity details")
     update = {
         "role": role,
         "bootstrapped_at": now_iso(),
@@ -51,6 +55,10 @@ async def update_me(body: ProfileUpdate, member: dict = Depends(current_member))
     changes = {k: v for k, v in body.model_dump().items() if v is not None}
     if not changes:
         raise HTTPException(status_code=422, detail="nothing to update")
+    if member["role"] == "owner" and member.get("kyc_status") in ("pending", "verified", "rejected"):
+        identity = {"full_name", "phone", "avatar_url", "dob", "gender", "aadhaar", "address", "city", "business_name", "business_address"}
+        if any(key in identity and value != member.get(key, "") for key, value in changes.items()):
+            raise HTTPException(status_code=409, detail="Use Profile & KYC to update submitted owner identity details")
     if "aadhaar" in changes:
         a = str(changes["aadhaar"]).replace(" ", "")
         if a and (not a.isdigit() or len(a) != 12):

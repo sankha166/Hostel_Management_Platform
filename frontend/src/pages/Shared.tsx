@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Bell, Check, ChevronRight, Lock, MessageSquare, Palette, Send, User, Users, Building2, CreditCard, AlertTriangle, CalendarDays } from "lucide-react";
 import { apiGet, apiPatch, apiPost, errMsg } from "@/lib/api";
@@ -240,7 +240,7 @@ export function ProfilePage() {
   const v = (k: keyof Profile) => String(f[k] ?? p?.[k] ?? "");
   const save = useMutation({ mutationFn: () => apiPatch<Profile>("/me", f), onSuccess: () => { toast.success("Profile saved"); setF({}); queryClient.invalidateQueries({ queryKey: ["me"] }); }, onError: (e) => toast.error(errMsg(e)) });
   if (!p) return null;
-  const groups: Record<string, Field[]> = p.role === "owner" || p.role === "admin"
+  const groups: Record<string, Field[]> = p.role === "owner" ? { Payout: [["upi_id", "UPI ID for payouts"]] } : p.role === "admin"
     ? { Personal: [["full_name", "Full Name"], ["phone", "Phone Number"], ["city", "City"]], Business: [["business_name", "Business Name"], ["business_address", "Address"], ["upi_id", "UPI ID for payouts"]] }
     : { Personal: [["full_name", "Full Name"], ["phone", "Phone Number"], ["dob", "Date of Birth", "date"], ["gender", "Gender"], ["aadhaar", "Aadhaar Number"]], Address: [["address", "Address"], ["city", "City"]], Education: [["college", "College / Institution"], ["course", "Course & Year"]], Guardian: [["guardian_name", "Guardian Name"], ["guardian_phone", "Guardian Phone"]], Medical: [["medical_notes", "Medical notes / allergies"]] };
   return (
@@ -249,6 +249,7 @@ export function ProfilePage() {
         {p.avatar_url ? <img src={p.avatar_url} alt="" className="h-20 w-20 rounded-full object-cover ring-4 ring-white/40" /> : <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white/20 text-2xl font-extrabold">{initials(p.full_name)}</span>}
         <div><p className="text-2xl font-extrabold" data-testid="profile-name">{p.full_name}</p><p className="text-sm capitalize text-white/75">{p.role === "owner" ? "Property Owner" : p.role}</p><p className="text-sm text-white/75">{p.email}</p></div>
       </div>
+      {p.role==="owner"&&<div className="card-soft mb-5 flex flex-wrap items-center justify-between gap-3 p-5"><div><h2 className="font-semibold text-ink">Host profile & verification</h2><p className="mt-1 text-sm text-ink-2">Manage personal and host identity details in your verified owner profile.</p></div><Link to="/owner/profile" className="btn-pill">Open owner profile <ChevronRight className="h-4 w-4"/></Link></div>}
       <Tabs defaultValue={Object.keys(groups)[0]}>
         <TabsList variant="line" className="mb-4 w-full justify-start overflow-x-auto">{Object.keys(groups).map((g) => <TabsTrigger key={g} value={g} data-testid={`profile-tab-${g.toLowerCase()}`}>{g}</TabsTrigger>)}</TabsList>
         {Object.entries(groups).map(([g, fields]) => (

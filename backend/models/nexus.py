@@ -4,7 +4,7 @@ frontend/src/lib/types.ts (keep both in the same edit)."""
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 def new_id() -> str:
@@ -218,7 +218,7 @@ class KycIn(BaseModel):
 
 
 class KycEvent(BaseModel):
-    action: Literal["submitted", "verified", "rejected"]
+    action: Literal["submitted", "verified", "rejected", "profile_updated", "reverification_submitted"]
     at: str
     reason: str = ""
 
@@ -233,6 +233,22 @@ class Kyc(KycIn):
     updated_at: str | None = None
     consented_at: str | None = None
     history: list[KycEvent] = Field(default_factory=list)
+    revision_draft: KycIn | None = None
+    revision_updated_at: str | None = None
+
+
+class OwnerProfileEdit(BaseModel):
+    """Only non-verification contact and introduction fields may change directly."""
+    model_config = ConfigDict(extra="forbid")
+    alt_phone: str = Field(max_length=30)
+    business_email: str = Field(max_length=254)
+    description: str = Field(max_length=2000)
+
+
+class KycRevisionSubmit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    details: KycIn
+    consent: bool = False
 
 
 class FileRef(BaseModel):

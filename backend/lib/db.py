@@ -196,6 +196,15 @@ class PostgresDatabase:
                     "UPDATE rn_documents SET document = %s WHERE collection = 'users' AND record_key = %s",
                     (_jsonb({**user[0], **user_changes}), owner_id),
                 )
+                # Listings keep their own approval status; only refresh their denormalized
+                # owner display name once the new identity has been approved.
+                if user_changes.get("kyc_status") == "verified" and user_changes.get("full_name"):
+                    await conn.execute(
+                        "UPDATE rn_documents SET document = jsonb_set(document, '{owner_name}', to_jsonb(%s::text), true) "
+                        "WHERE collection = 'properties' AND document->>'owner_id' = %s "
+                        "AND document->>'owner_name' IS DISTINCT FROM %s",
+                        (user_changes["full_name"], owner_id, user_changes["full_name"]),
+                    )
                 return True
 
     async def create_auth_account(self, document: dict[str, Any], password_hash: str) -> None:
