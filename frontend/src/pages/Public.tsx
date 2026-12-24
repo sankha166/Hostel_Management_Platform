@@ -202,9 +202,10 @@ export function Landing() {
         </div>
       </section> 
 
-      <div className="mx-auto mt-7 max-w-7xl px-4 sm:px-6 lg:px-8">
+      <section aria-label="Upcoming offers" className="mx-auto mt-7 grid max-w-7xl gap-4 px-4 sm:px-6 md:grid-cols-2 lg:px-8">
         <LandingOffer audience="student" />
-      </div>
+        <LandingOffer audience="owner" />
+      </section>
 
       {/* ACCOMMODATIONS */}
       <section className="mx-auto max-w-7xl px-4 py-12 rounded-lg sm:px-6 lg:px-8">
@@ -294,8 +295,7 @@ export function Landing() {
 
       {/* FOR PROPERTY OWNERS */}
       <section id="for-owners" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-8 sm:px-6 lg:px-8" data-testid="for-owners-section">
-        <LandingOffer audience="owner" />
-        <div id="owner-benefits" className="mt-6 grid items-center gap-0 overflow-hidden rounded-2xl border border-[#E0E9F3] bg-white shadow-[0_8px_28px_-22px_rgba(16,46,85,.24)] md:grid-cols-[0.82fr_1.18fr]">
+        <div id="owner-benefits" className="grid items-center gap-0 overflow-hidden rounded-2xl border border-[#E0E9F3] bg-white shadow-[0_8px_28px_-22px_rgba(16,46,85,.24)] md:grid-cols-[0.82fr_1.18fr]">
           <div className="relative h-[180px] overflow-hidden bg-[#EAF3FF] sm:h-[210px] md:h-[238px]">
             <img
               src="https://images.unsplash.com/photo-1564013799919-ab600027ffc6?auto=format&fit=crop&w=1000&q=80"
