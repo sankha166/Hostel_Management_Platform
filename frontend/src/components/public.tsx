@@ -19,11 +19,11 @@ const LINKS = [
   { to: "/about", label: "About" },
 ];
 
-function SignedInActions({ data }: { data: MeResponse }) {
+function SignedInActions({ data, className }: { data: MeResponse; className: string }) {
   const { profile } = data;
   const portalLabel = profile.role === "student" ? "My Stay" : profile.role === "admin" ? "Admin Panel" : "Dashboard";
   return (
-    <Link to={homeFor(profile.role)} className="hidden shrink-0 rounded-lg bg-violet-brand px-4 py-2 text-sm font-semibold text-white shadow-sm transition-shadow hover:shadow-md sm:inline-flex" data-testid="header-dashboard-button">
+    <Link to={homeFor(profile.role)} className={cn(className, "hidden shrink-0 sm:inline-flex")} data-testid="header-dashboard-button">
       {portalLabel}
     </Link>
   );
@@ -40,6 +40,7 @@ export function PublicHeader({ overlay = false }: { overlay?: boolean }) {
   };
   const navLinkClass = (active: boolean) => cn(
     "inline-flex items-center whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+    data && "lg:max-xl:px-1.5",
     overlay
       ? "text-white/90 hover:bg-white/10 hover:text-white"
       : "text-ink-2 hover:bg-[#1765E8]/5 hover:text-[#1765E8] dark:hover:bg-[#60A5FA]/10 dark:hover:text-[#BFDBFE]",
@@ -54,7 +55,7 @@ export function PublicHeader({ overlay = false }: { overlay?: boolean }) {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-5">
           <Logo light={overlay} blueBrand={overlay} />
-          <nav className={cn("hidden items-center gap-1", data ? "xl:flex" : "lg:flex")} aria-label="Main navigation">
+          <nav className="hidden items-center gap-1 lg:flex" aria-label="Main navigation">
             {LINKS.map((l) => {
               const active = isLinkActive(l.to);
               return (
@@ -67,7 +68,7 @@ export function PublicHeader({ overlay = false }: { overlay?: boolean }) {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {data
-            ? <SignedInActions data={data} />
+            ? <SignedInActions data={data} className={navLinkClass(false)} />
             : <div className="hidden items-center gap-2 lg:flex">
                 <AuthModalLink to="/login" className={cn(
                   "rounded-lg px-4 py-2 text-sm font-semibold transition-colors",
@@ -82,13 +83,13 @@ export function PublicHeader({ overlay = false }: { overlay?: boolean }) {
                     : "btn-pill",
                 )} data-testid="header-register-button">Register</AuthModalLink>
               </div>}
-          {data && <AccountMenu profile={data.profile} publicPage onOpen={() => setOpen(false)} />}
-          <button className={cn("rounded-xl p-2", data ? "xl:hidden" : "lg:hidden", overlay && "text-white")} onClick={() => setOpen((o) => !o)} data-testid="public-mobile-menu-button" aria-label="Menu">{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
+          {data && <AccountMenu profile={data.profile} publicPage overlay={overlay} onOpen={() => setOpen(false)} />}
+          <button className={cn("rounded-xl p-2", "lg:hidden", overlay && "text-white")} onClick={() => setOpen((o) => !o)} data-testid="public-mobile-menu-button" aria-label="Menu">{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
         </div>
       </div>
       {open && (
         <div className={cn(
-          "border-t px-4 pb-4", data ? "xl:hidden" : "lg:hidden",
+          "border-t px-4 pb-4", "lg:hidden",
           overlay
             ? "border-white/15 bg-[#02050A]/80 text-white backdrop-blur-md"
             : "border-white/40 bg-white/75 backdrop-blur-xl dark:border-white/10 dark:bg-[#070C13]/80",

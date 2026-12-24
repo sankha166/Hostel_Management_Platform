@@ -33,20 +33,8 @@ function Status({ profile }: { profile: Profile }) {
   </span>;
 }
 
-export function AccountMenu({ profile, publicPage = false, onOpen }: {
-  profile: Profile;
-  publicPage?: boolean;
-  onOpen?: () => void;
-}) {
+export function useLogout() {
   const [busy, setBusy] = useState(false);
-  const owner = profile.role === "owner";
-  const links = [
-    ...(publicPage ? [{ label: "Dashboard", to: homeFor(profile.role), icon: LayoutDashboard }] : []),
-    ...(profile.role === "admin" ? [] : [{ label: "Upgrade plan", to: owner ? "/owner/billing" : "/student/nexus-plus", icon: Gem }]),
-    { label: owner ? "Profile & KYC" : "Profile", to: owner ? "/owner/profile" : "/profile", icon: UserRound },
-    { label: "Settings", to: "/settings", icon: Settings },
-    { label: "Help & Support", to: "/about#help", icon: CircleHelp },
-  ];
   async function logout() {
     setBusy(true);
     try {
@@ -58,19 +46,39 @@ export function AccountMenu({ profile, publicPage = false, onOpen }: {
       toast.error("Couldn't log out. Please try again.");
     }
   }
+  return { busy, logout };
+}
+
+export function AccountMenu({ profile, publicPage = false, overlay = false, onOpen }: {
+  profile: Profile;
+  publicPage?: boolean;
+  overlay?: boolean;
+  onOpen?: () => void;
+}) {
+  const { busy, logout } = useLogout();
+  const owner = profile.role === "owner";
+  const links = [
+    ...(publicPage ? [{ label: "Dashboard", to: homeFor(profile.role), icon: LayoutDashboard }] : []),
+    ...(profile.role === "admin" ? [] : [{ label: "Upgrade plan", to: owner ? "/owner/billing" : "/student/nexus-plus", icon: Gem }]),
+    { label: owner ? "Profile & KYC" : "Profile", to: owner ? "/owner/profile" : "/profile", icon: UserRound },
+    { label: "Settings", to: "/settings", icon: Settings },
+    { label: "Help & Support", to: "/about#help", icon: CircleHelp },
+  ];
   const row = "cursor-pointer gap-3 rounded-lg px-3 py-2.5 font-medium transition-colors data-highlighted:bg-lav-3";
   return (
     <DropdownMenu onOpenChange={open => { if (open) onOpen?.(); }}>
       <DropdownMenuTrigger
         data-testid="header-profile-button" aria-label={`Account menu for ${profile.full_name}`} disabled={busy}
-        className={cn("group flex shrink-0 items-center gap-2 rounded-lg p-1 text-left text-ink transition-colors hover:bg-lav-3 focus-visible:outline-2 focus-visible:outline-violet-brand sm:pr-2", publicPage && "bg-card shadow-sm")}
+        className={cn("group flex shrink-0 items-center gap-2 rounded-lg p-1 text-left transition-colors focus-visible:outline-2 focus-visible:outline-violet-brand sm:pr-2", overlay ? "text-white hover:bg-white/10" : "text-ink hover:bg-lav-3")}
       >
         <Avatar profile={profile} />
         <span className="hidden flex-col text-[11px] font-medium leading-tight sm:flex">
-          <span className="max-w-36 truncate text-sm font-semibold" data-testid="header-user-name">{profile.full_name}</span>
-          <Status profile={profile} />
+          <span className="max-w-36 truncate text-sm font-medium lg:max-xl:max-w-24" data-testid="header-user-name">{profile.full_name}</span>
+          {overlay ? (
+            profile.kyc_status === "verified" && <span className="flex items-center gap-1 text-white/90"><BadgeCheck size={13} />{owner ? "Verified Host" : "Verified"}</span>
+          ) : <Status profile={profile} />}
         </span>
-        <ChevronDown className="hidden size-4 text-ink-2 transition-transform group-aria-expanded:rotate-180 sm:block" />
+        <ChevronDown className="hidden size-4 opacity-75 transition-transform group-aria-expanded:rotate-180 sm:block" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={10} className="w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-card p-2 text-ink shadow-xl ring-ink/5" aria-label="Account">
         <div className="mb-2 flex items-center gap-3 rounded-lg bg-lav-3 p-3">
@@ -87,7 +95,7 @@ export function AccountMenu({ profile, publicPage = false, onOpen }: {
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator className="mx-2 my-1 bg-ink/10" />
-        <DropdownMenuItem variant="destructive" className={row} onClick={logout} data-testid="nav-logout-button">
+        <DropdownMenuItem variant="destructive" className={row} onClick={logout} data-testid="account-logout-button">
           <LogOut />Logout
         </DropdownMenuItem>
       </DropdownMenuContent>
