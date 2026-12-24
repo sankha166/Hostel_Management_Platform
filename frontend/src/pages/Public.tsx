@@ -1,3 +1,4 @@
+import { LandingOffer } from "@/components/LandingOffer";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { MapView, PropertyMap, googleMapsUrl } from "@/components/MapPicker";
 import { useEffect, useState } from "react";
@@ -137,9 +138,9 @@ export function Landing() {
   const visible = [0, 1, 2].map((i) => testimonials[(slide + i) % testimonials.length]);
 
   useEffect(() => {
-    if (location.pathname !== "/" || location.hash !== "#for-owners") return;
+    if (location.pathname !== "/" || !["#for-owners", "#owner-benefits"].includes(location.hash)) return;
     const frame = window.requestAnimationFrame(() => {
-      document.getElementById("for-owners")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [location.hash, location.pathname]);
@@ -200,6 +201,10 @@ export function Landing() {
           <div className="flex items-center justify-center gap-2 py-1 text-[11px] font-semibold text-[#27496F]"><Zap className="h-4 w-4 text-[#1765C0]" />Instant Booking</div>
         </div>
       </section> 
+
+      <div className="mx-auto mt-7 max-w-7xl px-4 sm:px-6 lg:px-8">
+        <LandingOffer audience="student" />
+      </div>
 
       {/* ACCOMMODATIONS */}
       <section className="mx-auto max-w-7xl px-4 py-12 rounded-lg sm:px-6 lg:px-8">
@@ -289,7 +294,8 @@ export function Landing() {
 
       {/* FOR PROPERTY OWNERS */}
       <section id="for-owners" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-8 sm:px-6 lg:px-8" data-testid="for-owners-section">
-        <div className="grid items-center gap-0 overflow-hidden rounded-2xl border border-[#E0E9F3] bg-white shadow-[0_8px_28px_-22px_rgba(16,46,85,.24)] md:grid-cols-[0.82fr_1.18fr]">
+        <LandingOffer audience="owner" />
+        <div id="owner-benefits" className="mt-6 grid items-center gap-0 overflow-hidden rounded-2xl border border-[#E0E9F3] bg-white shadow-[0_8px_28px_-22px_rgba(16,46,85,.24)] md:grid-cols-[0.82fr_1.18fr]">
           <div className="relative h-[180px] overflow-hidden bg-[#EAF3FF] sm:h-[210px] md:h-[238px]">
             <img
               src="https://images.unsplash.com/photo-1564013799919-ab600027ffc6?auto=format&fit=crop&w=1000&q=80"

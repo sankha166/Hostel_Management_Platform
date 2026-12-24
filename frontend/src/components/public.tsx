@@ -42,19 +42,16 @@ export function PublicHeader({ overlay = false }: { overlay?: boolean }) {
   const { data } = useMe();
   const location = useLocation();
   const isLinkActive = (to: string) => {
-    if (to === "/#for-owners") return location.pathname === "/" && location.hash === "#for-owners";
+    if (to === "/#for-owners") return location.pathname === "/" && ["#for-owners", "#owner-benefits"].includes(location.hash);
     if (to === "/") return location.pathname === "/" && !location.hash;
     return location.pathname === to;
   };
   const navLinkClass = (active: boolean) => cn(
     "inline-flex items-center whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-    active
-      ? overlay
-        ? "bg-white/15 font-semibold text-white"
-        : "bg-[#1765E8]/10 font-semibold text-[#1765E8] dark:bg-[#60A5FA]/15 dark:text-[#BFDBFE]"
-      : overlay
-        ? "text-white/90 hover:bg-white/10 hover:text-white"
-        : "text-ink-2 hover:bg-[#1765E8]/5 hover:text-[#1765E8] dark:hover:bg-[#60A5FA]/10 dark:hover:text-[#BFDBFE]",
+    overlay
+      ? "text-white/90 hover:bg-white/10 hover:text-white"
+      : "text-ink-2 hover:bg-[#1765E8]/5 hover:text-[#1765E8] dark:hover:bg-[#60A5FA]/10 dark:hover:text-[#BFDBFE]",
+    active && "underline decoration-2 underline-offset-[6px]",
   );
   return (
     <header className={cn(
