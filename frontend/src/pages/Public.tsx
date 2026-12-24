@@ -1,4 +1,4 @@
-import { LandingSnow, isChristmasSeason } from "@/components/Christmas";
+import { HeroSnow, isChristmasSeason } from "@/components/Christmas";
 import { LandingOffer } from "@/components/LandingOffer";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { MapView, PropertyMap, googleMapsUrl } from "@/components/MapPicker";
@@ -160,17 +160,15 @@ export function Landing() {
 />
         <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-28 bg-gradient-to-b from-[#07182B]/70 via-[#07182B]/35 to-transparent" aria-hidden="true" />
                 <div className="absolute inset-0 hidden bg-gradient-to-r from-[#02050A]/95 via-[#040912]/82 to-[#02050A]/35 dark:block" aria-hidden="true" />
-        <div className="relative z-10 px-4 flex min-h-[350px] flex-col justify-center animate-fade-up">
-
+        <div className="relative flex min-h-[350px] flex-col justify-center px-4">
+          {christmas && <HeroSnow />}
+          <div className="relative z-10 animate-fade-up">
             <h1 className="max-w-[1020px]  text-4xl font-extrabold leading-[1.02] tracking-tight text-[#30599b] sm:text-5xl lg:text-[50px]" data-testid="hero-title">
               Find Your Perfect  Student Hostel<br /><span className="text-grad">Smarter with AI</span>
             </h1>
             <p className="mt-4 max-w-md text-sm leading-5 text-[#3D3561]">Discover student-friendly hostels with AI,<br className="hidden sm:block" /> direct owner connections. No brokers, no hidden fees.</p>
-            
-            
           </div>
-
-        {christmas && <div className="relative z-20"><LandingSnow /></div>}
+        </div>
 
         {/* Search controls centred beneath the image, not tucked under the left headline */}
         <div className="relative z-10 mx-auto flex max-w-9xl items-center justify-center gap-3 bg-white px-4 py-3 sm:px-6 lg:px-8">

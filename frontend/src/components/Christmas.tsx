@@ -7,24 +7,24 @@ export function isChristmasSeason(date = new Date()) {
   return new Intl.DateTimeFormat("en", { timeZone: "Asia/Kolkata", month: "numeric" }).format(date) === "12";
 }
 
-// Stagger the starting positions so the whole page has snow on first paint.
-const flakes = Array.from({ length: 64 }, (_, i) => {
-  const duration = 12 + (i * 7) % 11;
+// Stagger the starting positions so the hero has snow on first paint.
+const flakes = Array.from({ length: 100 }, (_, i) => {
+  const duration = 5 + (i * 7) % 6;
   return {
     left: ((i * 37) % 100) + "%",
-    width: i % 8 === 0 ? 13 : 3 + (i % 4),
+    width: i % 8 === 0 ? 15 : 3 + (i % 5),
     animationDuration: duration + "s",
     animationDelay: -(duration * ((i * 53) % 101) / 101) + "s",
   };
 });
 
-export function LandingSnow() {
+export function HeroSnow() {
   const [paused, setPaused] = useState(false);
   const label = paused ? "Resume snowfall" : "Pause snowfall";
   return (
     <>
       <div aria-hidden="true" hidden={paused}
-        className="pointer-events-none fixed inset-0 z-20 overflow-hidden motion-reduce:hidden">
+        className="pointer-events-none absolute inset-0 overflow-hidden [container-type:size] motion-reduce:hidden">
         {flakes.map((style, i) => (
           <span key={i} className="rn-snow" style={style}>
             {i % 8 === 0 && <Snowflake size="100%" />}

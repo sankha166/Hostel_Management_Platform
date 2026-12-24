@@ -29,6 +29,12 @@ export function LandingOffer({ audience, christmas }: { audience: keyof typeof o
   const offer = offers[audience];
   const owner = audience === "owner";
   const festiveHost = christmas && owner;
+  const background = christmas
+    ? owner
+      ? "from-[#83DBBE] via-[#E2FBEE] to-[#FFE4A9] dark:from-[#114838] dark:via-[#102B31] dark:to-[#493626]"
+      : "from-[#90CBFF] via-[#E4F5FF] to-[#D6CEFF] dark:from-[#164572] dark:via-[#101C2E] dark:to-[#342B62]"
+    : "via-white to-white dark:from-[#101C2E] dark:via-[#101C2E] dark:to-[#172A40] " +
+      (owner ? "from-[#FFF3E6]" : "from-[#EAF4FF]");
   const audienceColor = festiveHost ? "text-emerald-800 dark:text-emerald-300"
     : owner ? "text-[#B65210] dark:text-orange-300" : "text-[#1765C0] dark:text-blue-300";
   const priceColor = owner && !christmas ? "text-[#CD5B10] dark:text-orange-300" : audienceColor;
@@ -39,15 +45,16 @@ export function LandingOffer({ audience, christmas }: { audience: keyof typeof o
 
   return (
     <aside aria-label={offer.audience + " offer"} data-testid={audience + "-offer"}
-      className={"mb-9 w-full overflow-hidden rounded-lg bg-gradient-to-r via-white to-white shadow-[0_2px_14px_rgba(23,65,110,0.08)] dark:from-[#101C2E] dark:via-[#101C2E] dark:to-[#172A40] " +
-        (owner ? (christmas ? "from-[#E1F5EF]" : "from-[#FFF3E6]") : "from-[#EAF4FF]")}>
+      className={"mb-9 w-full overflow-hidden rounded-lg bg-gradient-to-r shadow-[0_2px_14px_rgba(23,65,110,0.08)] " + background}>
       <div className="relative mx-auto flex max-w-7xl flex-col gap-4 px-5 py-5 sm:flex-row sm:items-center sm:gap-6 sm:px-6 sm:py-2 lg:gap-10 lg:px-8">
         <OfferArt owner={owner} christmas={christmas} />
         <div className="grow pr-[23%] sm:py-4 sm:pr-0">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs font-semibold">
             {christmas && (
-              <span className="inline-flex w-full items-center gap-1 sm:w-auto text-[#AF3044] dark:text-rose-300">
-                <Snowflake size={14} aria-hidden="true" />Christmas special
+              <span className="w-full sm:w-auto">
+                <span className="inline-flex items-center gap-1 rounded-lg bg-[#BD2442] px-2 py-1 text-white">
+                  <Snowflake size={14} aria-hidden="true" />Christmas special
+                </span>
               </span>
             )}
             <span className={"inline-flex items-center gap-1.5 " + audienceColor}>
@@ -58,9 +65,10 @@ export function LandingOffer({ audience, christmas }: { audience: keyof typeof o
             </span>
           </div>
           <h2 className="mt-2 text-balance text-xl font-semibold leading-tight tracking-tight text-ink lg:text-2xl xl:text-[26px]">
-            {offer.headline}<span className={"whitespace-nowrap " + priceColor}>{offer.highlight}</span>{offer.period}
+            {offer.headline}<span className={(christmas ? "text-[1.15em] font-extrabold " : "") + "whitespace-nowrap " + priceColor}>{offer.highlight}</span>{offer.period}
           </h2>
         </div>
+        {christmas && <Ornaments owner={owner} />}
         <div className="flex shrink-0 flex-wrap items-center gap-4 sm:flex-col sm:gap-2">
           <Action to={to} className="group inline-flex items-center gap-1.5 rounded-lg bg-[#1765C0] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#12529C]">
             {!owner ? "Explore hostels" : to.startsWith("/#") ? "Learn more" : "List your hostel"}
@@ -134,5 +142,23 @@ function DefaultArt({ owner }: { owner: boolean }) {
         </>
       )}
     </>
+  );
+}
+
+function Ornaments({ owner }: { owner: boolean }) {
+  const colors = owner ? ["#07836A", "#D0314D", "#F5A524"] : ["#286BD7", "#D0314D", "#7155CA"];
+  return (
+    <svg aria-hidden="true" viewBox="0 0 126 118" className="pointer-events-none -mt-2 hidden w-32 shrink-0 self-start xl:block">
+      {colors.map((color, i) => (
+        <g key={color} transform={`translate(${22 + i * 41} ${[53, 86, 42][i]})`}>
+          <path stroke="#B68438" d="M0-90v72" />
+          <rect x="-5" y="-21" width="10" height="8" rx="2" fill="#E3A13A" />
+          <circle r="17" fill={color} />
+          <path d="M-14 9Q3 16 13-10A17 17 0 0 1-14 9" fill="#172554" opacity=".15" />
+          <path d="M-11-6q2-4 6-5" stroke="white" strokeLinecap="round" strokeWidth="3" opacity=".7" />
+          <Snowflake x="-9" y="-9" size={18} color="white" />
+        </g>
+      ))}
+    </svg>
   );
 }
