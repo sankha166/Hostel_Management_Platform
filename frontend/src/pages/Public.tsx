@@ -1,3 +1,4 @@
+import { HeroSnow, isChristmasSeason } from "@/components/Christmas";
 import { LandingOffer } from "@/components/LandingOffer";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { MapView, PropertyMap, googleMapsUrl } from "@/components/MapPicker";
@@ -121,6 +122,7 @@ function FilterSection({ title, children }: { title: string; children: React.Rea
 }
 
 export function Landing() {
+  const christmas = isChristmasSeason();
   const navigate = useNavigate();
   const location = useLocation();
   const [city, setCity] = useState("All Cities");
@@ -158,6 +160,7 @@ export function Landing() {
 />
         <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-28 bg-gradient-to-b from-[#07182B]/70 via-[#07182B]/35 to-transparent" aria-hidden="true" />
                 <div className="absolute inset-0 hidden bg-gradient-to-r from-[#02050A]/95 via-[#040912]/82 to-[#02050A]/35 dark:block" aria-hidden="true" />
+        {christmas && <HeroSnow />}
         <div className="relative z-10 px-4 flex min-h-[350px] flex-col justify-center animate-fade-up">
 
             <h1 className="max-w-[1020px]  text-4xl font-extrabold leading-[1.02] tracking-tight text-[#30599b] sm:text-5xl lg:text-[50px]" data-testid="hero-title">
@@ -242,7 +245,7 @@ export function Landing() {
 </div>
       </section>
 
-      <LandingOffer audience="student" />
+      <LandingOffer christmas={christmas} audience="student" />
 
       {/* WHY */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -325,7 +328,7 @@ export function Landing() {
         </div>
       </section>
 
-      <LandingOffer audience="owner" />
+      <LandingOffer christmas={christmas} audience="owner" />
 
       {/* FOOD */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">

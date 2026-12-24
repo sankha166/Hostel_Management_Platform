@@ -4,7 +4,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router-dom";
 import { useState, type ReactNode } from "react";
 import {
   BadgeCheck, Gem, ReceiptText, Building2, CreditCard, Heart, Home, LayoutDashboard, LogOut, Menu, MessageSquare,
-  PlusSquare, Search, Settings, ShieldCheck, Sparkles, User, Utensils, Wallet, Star, MapPin, ArrowRight,
+  PlusSquare, Search, ShieldCheck, Sparkles, Utensils, Wallet, Star, MapPin, ArrowRight,
  Users,
  ChevronRight,
 } from "lucide-react";
@@ -214,8 +214,6 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/student/nexus-plus", label: "Nexus Plus", icon: <Gem className="h-4 w-4" /> },
     { to: "/messages", label: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
     { to: "/student/wishlist", label: "Wishlist", icon: <Heart className="h-4 w-4" /> },
-    { to: "/profile", label: "Profile", icon: <User className="h-4 w-4" /> },
-    { to: "/settings", label: "Settings", icon: <Settings className="h-4 w-4" /> },
   ],
   owner: [
     { to: "/owner", label: "Overview", icon: <LayoutDashboard className="h-4 w-4" />, end: true },
@@ -224,16 +222,12 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/owner/payments", label: "Rent Collection", icon: <CreditCard className="h-4 w-4" /> },
     { to: "/owner/billing", label: "Billing", icon: <ReceiptText className="h-4 w-4" /> },
     { to: "/messages", label: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
-    { to: "/owner/profile", label: "Profile & KYC", icon: <User className="h-4 w-4" /> },
-    { to: "/settings", label: "Settings", icon: <Settings className="h-4 w-4" /> },
   ],
   admin: [
     { to: "/admin", label: "Control Center", icon: <ShieldCheck className="h-4 w-4" />, end: true },
     { to: "/owner", label: "Owner View", icon: <Building2 className="h-4 w-4" /> },
     { to: "/explore", label: "Explore Hostels", icon: <Search className="h-4 w-4" /> },
     { to: "/messages", label: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
-    { to: "/profile", label: "Profile", icon: <User className="h-4 w-4" /> },
-    { to: "/settings", label: "Settings", icon: <Settings className="h-4 w-4" /> },
   ],
 };
 

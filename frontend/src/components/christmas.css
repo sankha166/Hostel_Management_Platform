@@ -1,0 +1,20 @@
+.rn-snow {
+  position: absolute;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 4px #6b9eca80;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rn-snow {
+    animation: rn-snowfall 4.5s ease-in-out both;
+  }
+  .rn-snow:nth-child(even) { animation-duration: 3.8s; }
+  .rn-snow:nth-child(3n) { --drift: -24px; }
+}
+@keyframes rn-snowfall {
+  0% { opacity: 0; transform: translate(0, 0); }
+  20%, 70% { opacity: .85; }
+  100% { opacity: 0; transform: translate(var(--drift, 32px), 145px); }
+}

@@ -1,4 +1,5 @@
-import { ArrowRight, Building2, GraduationCap } from "lucide-react";
+import { ChristmasArt } from "./Christmas";
+import { Snowflake, ArrowRight, Building2, GraduationCap } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useMe } from "@/lib/useMe";
 import { AuthModalLink } from "./AuthModalLink";
@@ -23,10 +24,14 @@ const offers = {
   },
 };
 
-export function LandingOffer({ audience }: { audience: keyof typeof offers }) {
+export function LandingOffer({ audience, christmas }: { audience: keyof typeof offers; christmas: boolean }) {
   const { data } = useMe();
   const offer = offers[audience];
   const owner = audience === "owner";
+  const festiveHost = christmas && owner;
+  const audienceColor = festiveHost ? "text-emerald-800 dark:text-emerald-300"
+    : owner ? "text-[#B65210] dark:text-orange-300" : "text-[#1765C0] dark:text-blue-300";
+  const priceColor = owner && !christmas ? "text-[#CD5B10] dark:text-orange-300" : audienceColor;
   const register = owner && !data;
   const Action = register ? AuthModalLink : Link;
   const to = !owner ? "/explore" : register ? "/register?role=owner"
@@ -35,19 +40,25 @@ export function LandingOffer({ audience }: { audience: keyof typeof offers }) {
   return (
     <aside aria-label={offer.audience + " offer"} data-testid={audience + "-offer"}
       className={"mb-9 w-full overflow-hidden rounded-lg bg-gradient-to-r via-white to-white shadow-[0_2px_14px_rgba(23,65,110,0.08)] dark:from-[#101C2E] dark:via-[#101C2E] dark:to-[#172A40] " +
-        (owner ? "from-[#FFF3E6]" : "from-[#EAF4FF]")}>
+        (owner ? (christmas ? "from-[#E1F5EF]" : "from-[#FFF3E6]") : "from-[#EAF4FF]")}>
       <div className="relative mx-auto flex max-w-7xl flex-col gap-4 px-5 py-5 sm:flex-row sm:items-center sm:gap-6 sm:px-6 sm:py-2 lg:gap-10 lg:px-8">
-        <OfferArt owner={owner} />
+        <OfferArt owner={owner} christmas={christmas} />
         <div className="grow pr-[23%] sm:py-4 sm:pr-0">
-          <div className="flex flex-wrap items-center gap-x-2 text-xs font-semibold">
-            <span className={"inline-flex items-center gap-1.5 " + (owner ? "text-[#B65210] dark:text-orange-300" : "text-[#1765C0] dark:text-blue-300")}>
-              <offer.icon size={16} aria-hidden="true" />For {offer.audience.toLowerCase()}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold">
+            {christmas && (
+              <span className="inline-flex w-full items-center gap-1 sm:w-auto text-[#AF3044] dark:text-rose-300">
+                <Snowflake size={14} aria-hidden="true" />Christmas special
+              </span>
+            )}
+            <span className={"inline-flex items-center gap-1.5 " + audienceColor}>
+              <offer.icon size={16} aria-hidden="true" />For {christmas && owner ? "owners" : offer.audience.toLowerCase()}
             </span>
-            <span className="text-slate-300" aria-hidden="true">·</span>
-            <span className="text-[11px] font-medium text-ink-2">Coming soon</span>
+            <span className="inline-flex items-center gap-2 whitespace-nowrap text-[11px] font-medium text-ink-2">
+              <span className="hidden text-slate-300 sm:inline" aria-hidden="true">·</span>Coming soon
+            </span>
           </div>
           <h2 className="mt-2 text-balance text-xl font-semibold leading-tight tracking-tight text-ink lg:text-2xl xl:text-[26px]">
-            {offer.headline}<span className={"whitespace-nowrap " + (owner ? "text-[#CD5B10] dark:text-orange-300" : "text-[#1765C0] dark:text-blue-300")}>{offer.highlight}</span>{offer.period}
+            {offer.headline}<span className={"whitespace-nowrap " + priceColor}>{offer.highlight}</span>{offer.period}
           </h2>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-4 sm:flex-col sm:gap-2">
@@ -69,10 +80,18 @@ export function LandingOffer({ audience }: { audience: keyof typeof offers }) {
   );
 }
 
-function OfferArt({ owner }: { owner: boolean }) {
+function OfferArt({ owner, christmas }: { owner: boolean; christmas: boolean }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 160 148" fill="none"
       className="pointer-events-none absolute right-2 top-4 w-[23%] max-w-32 sm:static sm:w-24 sm:shrink-0 lg:w-32">
+      {christmas ? <ChristmasArt owner={owner} /> : <DefaultArt owner={owner} />}
+    </svg>
+  );
+}
+
+function DefaultArt({ owner }: { owner: boolean }) {
+  return (
+    <>
       <circle cx="82" cy="76" r="63" fill={owner ? "#FFE5C9" : "#D7EAFE"} />
       <ellipse cx="82" cy="132" rx="70" ry="6" fill="#285889" opacity=".12" />
       {owner ? (
@@ -114,6 +133,6 @@ function OfferArt({ owner }: { owner: boolean }) {
           <path fill="#ED8C38" d="M128 65h8l3 15h-14z" />
         </>
       )}
-    </svg>
+    </>
   );
 }
