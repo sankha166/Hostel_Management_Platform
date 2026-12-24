@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { Pause, Play, Snowflake } from "lucide-react";
 import "./christmas.css";
 
 // Keep the campaign on the same calendar across time zones.
@@ -5,18 +7,37 @@ export function isChristmasSeason(date = new Date()) {
   return new Intl.DateTimeFormat("en", { timeZone: "Asia/Kolkata", month: "numeric" }).format(date) === "12";
 }
 
-export function HeroSnow() {
+// Stagger the starting positions so the whole page has snow on first paint.
+const flakes = Array.from({ length: 64 }, (_, i) => {
+  const duration = 12 + (i * 7) % 11;
+  return {
+    left: ((i * 37) % 100) + "%",
+    width: i % 8 === 0 ? 13 : 3 + (i % 4),
+    animationDuration: duration + "s",
+    animationDelay: -(duration * ((i * 53) % 101) / 101) + "s",
+  };
+});
+
+export function LandingSnow() {
+  const [paused, setPaused] = useState(false);
+  const label = paused ? "Resume snowfall" : "Pause snowfall";
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden motion-reduce:hidden">
-      {Array.from({ length: 36 }, (_, i) => (
-        <span key={i} className="rn-snow" style={{
-          left: (i * 37 % 100) + "%",
-          top: (i * 61 % 94 - 16) + "%",
-          width: 2 + i % 4,
-          animationDelay: (i % 6) * 90 + "ms",
-        }} />
-      ))}
-    </div>
+    <>
+      <div aria-hidden="true" hidden={paused}
+        className="pointer-events-none fixed inset-0 z-20 overflow-hidden motion-reduce:hidden">
+        {flakes.map((style, i) => (
+          <span key={i} className="rn-snow" style={style}>
+            {i % 8 === 0 && <Snowflake size="100%" />}
+          </span>
+        ))}
+      </div>
+      <button type="button" aria-label={label} title={label}
+        onClick={() => setPaused(!paused)}
+        className="absolute bottom-3 right-4 z-20 flex items-center gap-1 rounded-lg bg-white/85 p-2 text-[#1765C0] shadow-sm hover:bg-white motion-reduce:hidden">
+        <Snowflake size={16} aria-hidden="true" />
+        {paused ? <Play size={12} aria-hidden="true" /> : <Pause size={12} aria-hidden="true" />}
+      </button>
+    </>
   );
 }
 

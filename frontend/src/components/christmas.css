@@ -1,20 +1,26 @@
 .rn-snow {
   position: absolute;
+  top: -16px;
   aspect-ratio: 1;
-  border-radius: 50%;
-  background: white;
-  box-shadow: 0 0 4px #6b9eca80;
+  color: #79b1df;
   opacity: 0;
 }
+.rn-snow:empty {
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 3px 1px #86b8e6a6;
+}
+.rn-snow:nth-child(3n) { --drift: -28px; }
+.rn-snow:nth-child(5n) { --drift: 12px; }
+@media (max-width: 640px) {
+  .rn-snow:nth-child(n+29) { display: none; }
+}
 @media (prefers-reduced-motion: no-preference) {
-  .rn-snow {
-    animation: rn-snowfall 4.5s ease-in-out both;
-  }
-  .rn-snow:nth-child(even) { animation-duration: 3.8s; }
-  .rn-snow:nth-child(3n) { --drift: -24px; }
+  .rn-snow { animation: rn-snowfall linear infinite; }
 }
 @keyframes rn-snowfall {
-  0% { opacity: 0; transform: translate(0, 0); }
-  20%, 70% { opacity: .85; }
-  100% { opacity: 0; transform: translate(var(--drift, 32px), 145px); }
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  8%, 90% { opacity: .62; }
+  50% { transform: translate3d(var(--drift, 36px), calc(50vh + 8px), 0); }
+  100% { transform: translate3d(0, calc(100vh + 32px), 0); opacity: 0; }
 }
