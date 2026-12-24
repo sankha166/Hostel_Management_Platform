@@ -8,17 +8,17 @@ const offers = {
   student: {
     audience: "Students",
     icon: GraduationCap,
-    headline: "First month for ",
+    headline: "Book your first hostel for ",
     highlight: "₹1",
-    renewal: "Book your first hostel for ₹1. Regular rent starts in month two via authorised AutoPay.",
-    details: "The ₹1 offer covers the first month’s rent on your first hostel booking. You’ll need to authorise AutoPay for subsequent months at the rent shown in your booking. Check the listing for any separate security deposit.",
+    period: " for the first month",
+    details: "The ₹1 offer covers the first month’s rent on your first hostel booking. From month two, the regular monthly rent shown in your booking will be charged through AutoPay with your authorisation. Check the listing for any separate security deposit.",
   },
   owner: {
     audience: "Property owners",
     icon: Building2,
-    headline: "First year at ",
+    headline: "List your first hostel at ",
     highlight: "50% off",
-    renewal: "Save on hosting fees for your first hostel. Standard fees apply from year two.",
+    period: " for the first year",
     details: "The discount applies to the hosting fee for your first hostel for 12 months. After that, the standard hosting fee applies. The discount does not change the rent you charge tenants.",
   },
 };
@@ -34,35 +34,36 @@ export function LandingOffer({ audience }: { audience: keyof typeof offers }) {
 
   return (
     <aside aria-label={offer.audience + " offer"} data-testid={audience + "-offer"}
-      className={"relative isolate flex flex-col overflow-hidden rounded-lg bg-gradient-to-r from-white via-white p-5 shadow-[0_2px_14px_rgba(23,65,110,0.08)] sm:p-6 dark:from-[#101C2E] dark:via-[#101C2E] dark:to-[#172A40] " +
-        (owner ? "to-[#FFF3E6]" : "to-[#EAF4FF]")}>
-      <OfferArt owner={owner} />
-      <div className="flex items-center gap-2 text-xs font-semibold">
-        <span className={"inline-flex items-center gap-1.5 " + (owner ? "text-[#B65210] dark:text-orange-300" : "text-[#1765C0] dark:text-blue-300")}>
-          <offer.icon size={16} aria-hidden="true" />For {offer.audience.toLowerCase()}
-        </span>
-        <span className="text-slate-300" aria-hidden="true">·</span>
-        <span className="text-[11px] font-medium text-ink-2">Coming soon</span>
-      </div>
-      <div className="mt-2 grow pr-[22%] sm:pr-[29%] md:pr-[20%] lg:pr-[28%]">
-        <h2 className="text-xl font-semibold leading-tight tracking-tight text-ink lg:text-2xl">
-          {offer.headline}<span className={"whitespace-nowrap " + (owner ? "text-[#CD5B10] dark:text-orange-300" : "text-[#1765C0] dark:text-blue-300")}>{offer.highlight}</span>
-        </h2>
-        <p className="mt-1.5 max-w-[340px] text-[13px] leading-5 text-ink-2">{offer.renewal}</p>
-      </div>
-      <div className="mt-4 flex flex-wrap items-center gap-4">
-          <Action to={to} className="group inline-flex items-center gap-1.5 rounded-lg bg-[#1765C0] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#12529C]">
+      className={"mb-9 w-full overflow-hidden rounded-lg bg-gradient-to-r via-white to-white shadow-[0_2px_14px_rgba(23,65,110,0.08)] dark:from-[#101C2E] dark:via-[#101C2E] dark:to-[#172A40] " +
+        (owner ? "from-[#FFF3E6]" : "from-[#EAF4FF]")}>
+      <div className="relative mx-auto flex max-w-7xl flex-col gap-4 px-5 py-5 sm:flex-row sm:items-center sm:gap-6 sm:px-6 sm:py-2 lg:gap-10 lg:px-8">
+        <OfferArt owner={owner} />
+        <div className="grow pr-[23%] sm:py-4 sm:pr-0">
+          <div className="flex flex-wrap items-center gap-x-2 text-xs font-semibold">
+            <span className={"inline-flex items-center gap-1.5 " + (owner ? "text-[#B65210] dark:text-orange-300" : "text-[#1765C0] dark:text-blue-300")}>
+              <offer.icon size={16} aria-hidden="true" />For {offer.audience.toLowerCase()}
+            </span>
+            <span className="text-slate-300" aria-hidden="true">·</span>
+            <span className="text-[11px] font-medium text-ink-2">Coming soon</span>
+          </div>
+          <h2 className="mt-2 text-balance text-xl font-semibold leading-tight tracking-tight text-ink lg:text-2xl xl:text-[26px]">
+            {offer.headline}<span className={"whitespace-nowrap " + (owner ? "text-[#CD5B10] dark:text-orange-300" : "text-[#1765C0] dark:text-blue-300")}>{offer.highlight}</span>{offer.period}
+          </h2>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-4 sm:flex-col sm:gap-2">
+          <Action to={to} className="group inline-flex items-center gap-1.5 rounded-lg bg-[#1765C0] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#12529C]">
             {!owner ? "Explore hostels" : to.startsWith("/#") ? "Learn more" : "List your hostel"}
             <ArrowRight size={14} className="motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
           </Action>
           <Dialog>
-            <DialogTrigger className="text-xs text-ink-2 underline decoration-slate-300 underline-offset-4 hover:text-[#1765C0]">Terms apply</DialogTrigger>
+            <DialogTrigger className="text-xs text-ink-2 underline decoration-slate-300 underline-offset-4 hover:text-[#1765C0]">T&amp;C apply</DialogTrigger>
             <DialogContent className="rounded-lg sm:max-w-md">
               <DialogTitle>{owner ? "First hostel hosting offer" : "₹1 first-month offer"}</DialogTitle>
               <DialogDescription>{offer.details}</DialogDescription>
               <p className="rounded-lg bg-blue-500/10 p-3 text-sm">Coming soon. Current prices still apply. Opening this offer makes no changes to your payment settings.</p>
             </DialogContent>
           </Dialog>
+        </div>
       </div>
     </aside>
   );
@@ -71,7 +72,7 @@ export function LandingOffer({ audience }: { audience: keyof typeof offers }) {
 function OfferArt({ owner }: { owner: boolean }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 160 148" fill="none"
-      className="pointer-events-none absolute right-1 top-1/2 -z-10 w-[24%] max-w-40 -translate-y-1/2 sm:right-3 sm:w-[28%] md:right-1 md:w-[22%] lg:right-3 lg:w-[28%]">
+      className="pointer-events-none absolute right-2 top-4 w-[23%] max-w-32 sm:static sm:w-24 sm:shrink-0 lg:w-32">
       <circle cx="82" cy="76" r="63" fill={owner ? "#FFE5C9" : "#D7EAFE"} />
       <ellipse cx="82" cy="132" rx="70" ry="6" fill="#285889" opacity=".12" />
       {owner ? (

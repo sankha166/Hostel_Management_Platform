@@ -202,11 +202,6 @@ export function Landing() {
         </div>
       </section> 
 
-      <section aria-label="Upcoming offers" className="mx-auto mt-7 grid max-w-7xl gap-4 px-4 sm:px-6 md:grid-cols-2 lg:px-8">
-        <LandingOffer audience="student" />
-        <LandingOffer audience="owner" />
-      </section>
-
       {/* ACCOMMODATIONS */}
       <section className="mx-auto max-w-7xl px-4 py-12 rounded-lg sm:px-6 lg:px-8">
         <div className="text-center"><span className="eyebrow">Explore Best Options</span></div>
@@ -246,6 +241,8 @@ export function Landing() {
   {!props.isError && props.data?.slice(0, 3).map((p) => <PropertyCardView key={p.id} p={p} wished={wished.has(p.id)} onWish={onWish} />)}
 </div>
       </section>
+
+      <LandingOffer audience="student" />
 
       {/* WHY */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -328,8 +325,7 @@ export function Landing() {
         </div>
       </section>
 
-
-
+      <LandingOffer audience="owner" />
 
       {/* FOOD */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
