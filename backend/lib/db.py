@@ -1,5 +1,7 @@
 """PostgreSQL JSONB persistence and the small document API used by the routers."""
 
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
 import json
 import os
 from dataclasses import dataclass
@@ -42,7 +44,28 @@ class PostgresDatabase:
             check=AsyncConnectionPool.check_connection,
             kwargs={"row_factory": tuple_row, "prepare_threshold": None},
         )
+        self._transaction = ContextVar("rn_transaction", default=None)
         self._opened = False
+
+    @asynccontextmanager
+    async def connection(self):
+        bound = self._transaction.get()
+        if bound is not None:
+            yield bound
+        else:
+            async with self._pool.connection() as conn:
+                yield conn
+
+    @asynccontextmanager
+    async def atomic(self, key: str):
+        """Serialize competing writers, sharing one transaction across collections."""
+        async with self.connection() as conn, conn.transaction():
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (key,))
+            token = self._transaction.set(conn)
+            try:
+                yield
+            finally:
+                self._transaction.reset(token)
 
     def __getattr__(self, collection: str) -> "PostgresCollection":
         if collection.startswith("_"):
@@ -73,6 +96,15 @@ class PostgresDatabase:
                 record_key TEXT NOT NULL,
                 document JSONB NOT NULL,
                 PRIMARY KEY (collection, record_key)
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS rn_file_objects (
+                file_id TEXT PRIMARY KEY,
+                content BYTEA NOT NULL,
+                content_type TEXT NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                CHECK (octet_length(content) BETWEEN 1 AND 8388608)
             )
             """,
             "CREATE INDEX IF NOT EXISTS rn_documents_payload_gin ON rn_documents USING GIN (document jsonb_path_ops)",
@@ -121,6 +153,82 @@ class PostgresDatabase:
             async with conn.transaction():
                 for statement in statements:
                     await conn.execute(statement)
+
+    async def store_owner_file(self, metadata: dict, content: bytes) -> None:
+        """Persist file bytes and their authorisation metadata atomically."""
+        async with self._pool.connection() as conn:
+            async with conn.transaction():
+                await conn.execute(
+                    "INSERT INTO rn_file_objects (file_id, content, content_type) VALUES (%s, %s, %s)",
+                    (metadata["id"], content, metadata["content_type"]),
+                )
+                await conn.execute(
+                    "INSERT INTO rn_documents (collection, record_key, document) VALUES ('files', %s, %s)",
+                    (metadata["id"], _jsonb(metadata)),
+                )
+
+    async def owner_file_storage_ready(self) -> bool:
+        """Check the file tables and required privileges without writing any data."""
+        async with self._pool.connection() as conn:
+            row = await (await conn.execute("""
+                SELECT
+                    COALESCE(has_table_privilege(to_regclass('rn_file_objects'), 'SELECT'), FALSE)
+                    AND COALESCE(has_table_privilege(to_regclass('rn_file_objects'), 'INSERT'), FALSE)
+                    AND COALESCE(has_table_privilege(to_regclass('rn_documents'), 'SELECT'), FALSE)
+                    AND COALESCE(has_table_privilege(to_regclass('rn_documents'), 'INSERT'), FALSE)
+            """)).fetchone()
+        return bool(row and row[0])
+
+    async def read_owner_file(self, file_id: str) -> tuple[bytes, str] | None:
+        async with self._pool.connection() as conn:
+            row = await (await conn.execute(
+                "SELECT content, content_type FROM rn_file_objects WHERE file_id = %s",
+                (file_id,),
+            )).fetchone()
+        return (bytes(row[0]), row[1]) if row else None
+
+    async def write_owner_kyc(self, owner_id: str, expected: dict | None,
+                              document: dict, user_changes: dict) -> bool:
+        """Update application and account together; reject concurrent stale writes."""
+        async with self._pool.connection() as conn:
+            async with conn.transaction():
+                # The user row always exists, even before the first KYC draft.
+                user = await (await conn.execute(
+                    "SELECT document FROM rn_documents WHERE collection = 'users' AND record_key = %s FOR UPDATE",
+                    (owner_id,),
+                )).fetchone()
+                if not user:
+                    return False
+                row = await (await conn.execute(
+                    "SELECT document FROM rn_documents WHERE collection = 'owner_kyc' AND record_key = %s FOR UPDATE",
+                    (owner_id,),
+                )).fetchone()
+                current = row[0] if row else None
+                if (current is None) != (expected is None):
+                    return False
+                if current is not None and expected is not None:
+                    if (current.get("status"), current.get("updated_at")) != (expected.get("status"), expected.get("updated_at")):
+                        return False
+                await conn.execute(
+                    "INSERT INTO rn_documents (collection, record_key, document) "
+                    "VALUES ('owner_kyc', %s, %s) "
+                    "ON CONFLICT (collection, record_key) DO UPDATE SET document = EXCLUDED.document",
+                    (owner_id, _jsonb(document)),
+                )
+                await conn.execute(
+                    "UPDATE rn_documents SET document = %s WHERE collection = 'users' AND record_key = %s",
+                    (_jsonb({**user[0], **user_changes}), owner_id),
+                )
+                # Listings keep their own approval status; only refresh their denormalized
+                # owner display name once the new identity has been approved.
+                if user_changes.get("kyc_status") == "verified" and user_changes.get("full_name"):
+                    await conn.execute(
+                        "UPDATE rn_documents SET document = jsonb_set(document, '{owner_name}', to_jsonb(%s::text), true) "
+                        "WHERE collection = 'properties' AND document->>'owner_id' = %s "
+                        "AND document->>'owner_name' IS DISTINCT FROM %s",
+                        (user_changes["full_name"], owner_id, user_changes["full_name"]),
+                    )
+                return True
 
     async def create_auth_account(self, document: dict[str, Any], password_hash: str) -> None:
         user_id = str(document["user_id"])
@@ -222,14 +330,14 @@ class PostgresCollection:
     def find(self, query: dict | None = None, projection: dict | None = None) -> "DocumentCursor":
         return DocumentCursor(self, query or {}, projection)
 
-    async def find_one(self, query: dict | None = None, projection: dict | None = None) -> dict | None:
-        rows = await self._fetch(query or {}, projection, limit=1)
+    async def find_one(self, query: dict | None = None, projection: dict | None = None, sort=None) -> dict | None:
+        rows = await self._fetch(query or {}, projection, limit=1, sort=sort)
         return rows[0] if rows else None
 
     async def insert_one(self, document: dict) -> WriteResult:
         key = _record_key(self.name, document)
         try:
-            async with self._database._pool.connection() as conn:
+            async with self._database.connection() as conn:
                 await conn.execute(
                     "INSERT INTO rn_documents (collection, record_key, document) VALUES (%s, %s, %s)",
                     (self.name, key, _jsonb(document)),
@@ -241,7 +349,7 @@ class PostgresCollection:
     async def insert_many(self, documents: list[dict]) -> WriteResult:
         values = [(self.name, _record_key(self.name, doc), _jsonb(doc)) for doc in documents]
         try:
-            async with self._database._pool.connection() as conn:
+            async with self._database.connection() as conn:
                 async with conn.transaction():
                     async with conn.cursor() as cursor:
                         await cursor.executemany(
@@ -254,7 +362,7 @@ class PostgresCollection:
 
     async def count_documents(self, query: dict | None = None) -> int:
         where, params = _compile_filter(query or {})
-        async with self._database._pool.connection() as conn:
+        async with self._database.connection() as conn:
             row = await (await conn.execute(
                 f"SELECT COUNT(*) FROM rn_documents WHERE collection = %s AND {where}",
                 (self.name, *params),
@@ -307,14 +415,14 @@ class PostgresCollection:
         if limit is not None:
             sql += " LIMIT %s"
             values.append(limit)
-        async with self._database._pool.connection() as conn:
+        async with self._database.connection() as conn:
             rows = await (await conn.execute(sql, values)).fetchall()
         return [_project(row[1], projection) for row in rows]
 
     async def _update(self, query: dict, update: dict, *, upsert: bool, many: bool) -> WriteResult:
         where, params = _compile_filter(query)
         result = WriteResult()
-        async with self._database._pool.connection() as conn:
+        async with self._database.connection() as conn:
             async with conn.transaction():
                 sql = f"SELECT record_key, document FROM rn_documents WHERE collection = %s AND {where} FOR UPDATE"
                 rows = await (await conn.execute(sql, (self.name, *params))).fetchall()
@@ -348,7 +456,7 @@ class PostgresCollection:
         if not many:
             sql += f" AND record_key = (SELECT record_key FROM rn_documents WHERE collection = %s AND {where} LIMIT 1)"
             params = [*params, self.name, *params]
-        async with self._database._pool.connection() as conn:
+        async with self._database.connection() as conn:
             cursor = await conn.execute(sql, (self.name, *params))
         return WriteResult(deleted_count=max(0, cursor.rowcount))
 

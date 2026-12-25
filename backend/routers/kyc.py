@@ -1,37 +1,27 @@
 """Owner KYC / business verification, document uploads, admin review."""
 
-import asyncio
-import random
+import logging
 import re
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 
 from lib.authz import current_member, not_found, owner_member, require_role
 from lib.db import db
+from lib.kyc_validation import PHONE_RE, normalize_kyc, validate_kyc
 from lib.notify import decision_email, notify, notify_admins
-from lib.storage import APP_NAME, get_object, put_object
+from lib.storage import APP_NAME
+from lib.owner_files import (DOC_TYPES, IMAGE_TYPES, MAX_BYTES, UPLOAD_API_VERSION,
+                             configured_storage_backend, detect_content_type, read_owner_file,
+                             storage_status, store_owner_file)
 from lib.util import now_iso
-from models.nexus import FileRef, Kyc, KycIn, ReviewIn
+from models.nexus import FileRef, Kyc, KycIn, KycRevisionSubmit, OwnerProfileEdit, ReviewIn
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
-IMAGE_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
-DOC_TYPES = {**IMAGE_TYPES, "application/pdf": "pdf"}
 PURPOSES = {"kyc_doc": DOC_TYPES, "property_doc": DOC_TYPES, "property_image": IMAGE_TYPES, "avatar": IMAGE_TYPES}
-MAX_BYTES = 8 * 1024 * 1024
-
-PAN_RE = re.compile(r"^[A-Z]{5}[0-9]{4}[A-Z]$")
-GSTIN_RE = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
-PIN_RE = re.compile(r"^[1-9][0-9]{5}$")
-PHONE_RE = re.compile(r"^(\+91[\s-]?)?[6-9][0-9]{4}[\s-]?[0-9]{5}$")
-ID_RULES = {
-    "aadhaar": (re.compile(r"^[2-9][0-9]{3}\s?[0-9]{4}\s?[0-9]{4}$"), "Aadhaar must be 12 digits"),
-    "passport": (re.compile(r"^[A-Z][0-9]{7}$"), "Passport number looks like A1234567"),
-    "driving_license": (re.compile(r"^[A-Z]{2}[0-9]{2}[\s-]?[0-9]{4,11}$"), "Driving licence looks like WB0120231234567"),
-    "voter_id": (re.compile(r"^[A-Z]{3}[0-9]{7}$"), "Voter ID looks like ABC1234567"),
-}
 
 
 def file_url(fid: str, purpose: str) -> str:
@@ -40,37 +30,69 @@ def file_url(fid: str, purpose: str) -> str:
 
 # ---- uploads -------------------------------------------------------------------
 
+@router.get("/owner/files/status")
+async def owner_files_status(response: Response, member: dict = Depends(owner_member)):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return await storage_status()
+    except Exception as exc:
+        logger.error("Owner storage status failed error=%s sqlstate=%s", type(exc).__name__, getattr(exc, "sqlstate", None))
+        return {"upload_api": UPLOAD_API_VERSION,
+                "storage_backend": "postgres" if configured_storage_backend() == "postgres" else "unavailable",
+                "ready": False, "detail": "Storage check failed. Check the API terminal and its database connection."}
+
+
 @router.post("/owner/files", response_model=FileRef)
 async def upload_file(file: UploadFile = File(...), purpose: str = Form(...), member: dict = Depends(owner_member)):
     allowed = PURPOSES.get(purpose)
     if not allowed:
         raise HTTPException(status_code=422, detail="Unknown upload purpose")
-    ext = allowed.get(file.content_type or "")
-    if not ext:
-        raise HTTPException(status_code=415, detail="Use JPG, PNG, WEBP" + (" or PDF" if "application/pdf" in allowed else ""))
-    data = await file.read()
-    if not data or len(data) > MAX_BYTES:
+    # Read at most one byte beyond the advertised limit, never the entire
+    # arbitrary request. Keep the real detected content type, not the filename.
+    try:
+        data = await file.read(MAX_BYTES + 1)
+    finally:
+        await file.close()
+    if not data:
+        raise HTTPException(status_code=422, detail="The selected file is empty")
+    if len(data) > MAX_BYTES:
         raise HTTPException(status_code=413, detail="File must be under 8 MB")
+    content_type = detect_content_type(data)
+    ext = allowed.get(content_type or "")
+    if not ext:
+        raise HTTPException(status_code=415, detail="Select a valid JPG, PNG, WEBP" + (" or PDF" if "application/pdf" in allowed else ""))
+    if file.content_type not in (None, "", "application/octet-stream", content_type):
+        raise HTTPException(status_code=415, detail="The file type does not match its contents")
     fid = str(uuid.uuid4())
     path = f"{APP_NAME}/{purpose}/{member['user_id']}/{fid}.{ext}"
+    metadata = {"id": fid, "storage_path": path, "uploader_id": member["user_id"],
+                "purpose": purpose, "complaint_id": None, "content_type": content_type,
+                "size": len(data), "original_filename": (file.filename or "")[:255],
+                "is_deleted": False, "created_at": now_iso()}
     try:
-        res = await asyncio.to_thread(put_object, path, data, file.content_type)
-    except Exception:
-        raise HTTPException(status_code=502, detail="Upload failed — please try again")
-    await db.files.insert_one({"id": fid, "storage_path": res.get("path", path), "uploader_id": member["user_id"],
-                               "purpose": purpose, "complaint_id": None, "content_type": file.content_type,
-                               "size": len(data), "original_filename": file.filename or "", "is_deleted": False,
-                               "created_at": now_iso()})
-    return FileRef(id=fid, url=file_url(fid, purpose), content_type=file.content_type, size=len(data),
-                   original_filename=file.filename or "")
+        await store_owner_file(metadata, data)
+    except Exception as exc:
+        # Log the exception category and a non-sensitive reference, not a
+        # provider response that could include credentials or personal data.
+        logger.error("Owner upload failed ref=%s error=%s sqlstate=%s", fid, type(exc).__name__, getattr(exc, "sqlstate", None))
+        raise HTTPException(status_code=503, detail=f"File storage is unavailable. Try again or contact support (reference {fid[:8]}).") from exc
+    return FileRef(id=fid, url=file_url(fid, purpose), content_type=content_type,
+                   size=len(data), original_filename=metadata["original_filename"])
 
 
 async def _stream(f: dict, cache: str) -> Response:
     try:
-        data, ctype = await asyncio.to_thread(get_object, f["storage_path"])
-    except Exception:
-        raise HTTPException(status_code=502, detail="File unavailable")
-    return Response(content=data, media_type=f.get("content_type") or ctype, headers={"Cache-Control": cache})
+        data, ctype = await read_owner_file(f)
+    except Exception as exc:
+        logger.error("Owner file read failed ref=%s error=%s", f["id"], type(exc).__name__)
+        raise HTTPException(status_code=503, detail="This file is temporarily unavailable") from exc
+    # Do not serve HTML or active content as a private document.
+    media_type = f.get("content_type") or ctype
+    if media_type not in DOC_TYPES:
+        raise HTTPException(status_code=415, detail="Unsupported document format")
+    return Response(content=data, media_type=media_type,
+                    headers={"Cache-Control": cache, "X-Content-Type-Options": "nosniff",
+                             "Content-Disposition": "inline"})
 
 
 @router.get("/files/{file_id}")
@@ -79,7 +101,16 @@ async def private_file(file_id: str, member: dict = Depends(current_member)):
     f = await db.files.find_one({"id": file_id, "is_deleted": False, "purpose": {"$in": ["kyc_doc", "property_doc", "avatar"]}}, {"_id": 0})
     if not f or (member["role"] != "admin" and f["uploader_id"] != member["user_id"]):
         raise not_found()
-    return await _stream(f, "private, max-age=600")
+    # Admin KYC review is restricted to documents from the submitted application,
+    # not newly uploaded files in an owner's unfinished draft.
+    if member["role"] == "admin" and f["purpose"] == "kyc_doc" and f["uploader_id"] != member["user_id"]:
+        kyc = await _get_kyc(f["uploader_id"])
+        if not kyc or not kyc.get("submitted_at") or kyc.get("status") == "draft":
+            raise not_found()
+        snapshot = kyc.get("review_snapshot") or kyc
+        if file_id not in snapshot.get("docs", {}).values():
+            raise not_found()
+    return await _stream(f, "private, no-store")
 
 
 @router.get("/public/images/{file_id}")
@@ -101,6 +132,47 @@ async def assert_own_files(owner_id: str, ids: list[str], purposes: set[str]) ->
         raise HTTPException(status_code=422, detail="One of the attached files is invalid — re-upload it")
 
 
+async def assert_photo(owner_id: str, photo: str) -> None:
+    if photo and not await db.files.find_one({"id": photo, "uploader_id": owner_id,
+                                               "content_type": {"$in": list(IMAGE_TYPES)},
+                                               "purpose": "kyc_doc", "is_deleted": False}):
+        raise HTTPException(status_code=422, detail="Profile photograph must be an uploaded image")
+
+
+def _history(cur: dict | None) -> list[dict]:
+    if not cur:
+        return []
+    if cur.get("history"):
+        return list(cur["history"])
+    # Backward-compatible timeline for applications created before history was stored.
+    events = []
+    if cur.get("submitted_at"):
+        events.append({"action": "submitted", "at": cur["submitted_at"], "reason": ""})
+    if cur.get("reviewed_at") and cur.get("status") in ("verified", "rejected"):
+        events.append({"action": cur["status"], "at": cur["reviewed_at"],
+                       "reason": cur.get("rejection_reason", "")})
+    return events
+
+
+async def _write_kyc(owner_id: str, cur: dict | None, doc: dict, user_changes: dict) -> None:
+    if not await db.write_owner_kyc(owner_id, cur, doc, user_changes):
+        raise HTTPException(status_code=409, detail="Verification changed in another request. Refresh and try again.")
+
+
+async def _safe_notify(*args, admins: bool = False) -> None:
+    try:
+        await (notify_admins(*args) if admins else notify(*args))
+    except Exception as exc:
+        logger.warning("KYC notification delivery failed: %s", type(exc).__name__)
+
+
+async def _safe_email(*args) -> None:
+    try:
+        await decision_email(*args)
+    except Exception as exc:
+        logger.warning("KYC email delivery failed: %s", type(exc).__name__)
+
+
 # ---- owner KYC -------------------------------------------------------------------
 
 async def _get_kyc(owner_id: str) -> dict | None:
@@ -111,7 +183,10 @@ async def _get_kyc(owner_id: str) -> dict | None:
 async def my_kyc(member: dict = Depends(owner_member)):
     doc = await _get_kyc(member["user_id"])
     if doc:
-        return Kyc(**doc)
+        doc["personal"]["email"] = member["email"]
+        if doc.get("revision_draft"):
+            doc["revision_draft"]["personal"]["email"] = member["email"]
+        return Kyc(**{**doc, "history": _history(doc)})
     return Kyc(owner_id=member["user_id"], personal={"full_name": member.get("full_name", ""),
                "email": member.get("email", ""), "phone": member.get("phone", "")})
 
@@ -121,100 +196,179 @@ async def save_kyc(body: KycIn, member: dict = Depends(owner_member)):
     cur = await _get_kyc(member["user_id"])
     if cur and cur["status"] in ("pending", "verified"):
         raise HTTPException(status_code=409, detail="Profile is " + ("under review" if cur["status"] == "pending" else "verified") + " — it can't be edited now")
+    body = normalize_kyc(body, member["email"])
     d = body.docs
-    await assert_own_files(member["user_id"], [d.photo, d.id_proof, d.pan_card, d.business_doc], {"kyc_doc"})
+    await assert_own_files(member["user_id"], [d.photo, d.id_proof, d.id_proof_front, d.id_proof_back, d.pan_card, d.business_doc, d.trade_license_doc], {"kyc_doc"})
+    await assert_photo(member["user_id"], d.photo)
     status = (cur or {}).get("status", "draft")
     kyc = Kyc(**body.model_dump(), owner_id=member["user_id"], status=status,
+              host_code=(cur or {}).get("host_code", ""),
               rejection_reason=(cur or {}).get("rejection_reason", ""), updated_at=now_iso(),
-              submitted_at=(cur or {}).get("submitted_at"), reviewed_at=(cur or {}).get("reviewed_at"))
-    await db.owner_kyc.update_one({"owner_id": member["user_id"]}, {"$set": kyc.model_dump()}, upsert=True)
-    if status in ("draft", "rejected"):
-        await db.users.update_one({"user_id": member["user_id"]}, {"$set": {"kyc_status": status}})
+              submitted_at=(cur or {}).get("submitted_at"), reviewed_at=(cur or {}).get("reviewed_at"),
+              consented_at=(cur or {}).get("consented_at"), history=_history(cur))
+    doc = kyc.model_dump()
+    if cur and cur.get("submitted_at"):
+        # Freeze the last submitted version for admin review while the owner
+        # edits a rejected draft. Legacy submissions use their current fields.
+        doc["review_snapshot"] = cur.get("review_snapshot") or KycIn.model_validate(cur).model_dump()
+    await _write_kyc(member["user_id"], cur, doc, {"kyc_status": status})
     return kyc
 
 
-def validate_kyc(k: dict) -> list[str]:
-    p, a, b, i, d = k["personal"], k["address"], k["business"], k["identity"], k["docs"]
-    errs = []
-    if len(p["full_name"].strip()) < 3: errs.append("Full name")
-    if not p["dob"]: errs.append("Date of birth")
-    if not PHONE_RE.match(p["phone"].strip()): errs.append("Valid mobile number")
-    if not a["line1"].strip() or not a["state"] or not a["city"].strip(): errs.append("Full address (line, state, city)")
-    if not PIN_RE.match(a["pincode"].strip()): errs.append("6-digit PIN code")
-    rule, msg = ID_RULES[i["id_type"]]
-    if not rule.match(i["id_number"].strip().upper()): errs.append(msg)
-    if not PAN_RE.match(i["pan_number"].strip().upper()): errs.append("PAN must look like ABCDE1234F")
-    if b["gstin"] and not GSTIN_RE.match(b["gstin"].strip().upper()): errs.append("GSTIN must be 15 characters (e.g. 19AACCG4820K1Z2)")
-    if not b["legal_name"].strip(): errs.append("Legal business / host name")
-    if not d["photo"]: errs.append("Your photograph")
-    if not d["id_proof"]: errs.append("Identity document upload")
-    if not d["pan_card"]: errs.append("PAN card upload")
-    return errs
+async def _verified_record(member: dict) -> dict:
+    cur = await _get_kyc(member["user_id"])
+    if not cur or cur["status"] != "verified":
+        raise HTTPException(status_code=409, detail="Only verified owners can start a new re-verification. Complete your current application first.")
+    return cur
+
+
+@router.patch("/owner/kyc/profile", response_model=Kyc)
+async def edit_verified_profile(body: OwnerProfileEdit, member: dict = Depends(owner_member)):
+    cur = await _verified_record(member)
+    if cur.get("revision_draft"):
+        raise HTTPException(status_code=409, detail="Continue or discard the saved re-verification draft before editing contact details.")
+    phone, email, bio = body.alt_phone.strip(), body.business_email.strip(), body.description.strip()
+    if phone and not PHONE_RE.fullmatch(phone):
+        raise HTTPException(status_code=422, detail="Enter a valid alternate mobile number")
+    if email and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        raise HTTPException(status_code=422, detail="Enter a valid support email")
+    personal = {**cur["personal"], "alt_phone": phone, "email": member["email"]}
+    business = {**cur["business"], "business_email": email, "description": bio}
+    now = now_iso()
+    # The verified identity, government IDs, host type and documents never change here.
+    snapshot = cur.get("review_snapshot") or KycIn.model_validate(cur).model_dump()
+    snapshot = {**snapshot, "personal": {**snapshot["personal"], "alt_phone": phone, "email": member["email"]},
+                "business": {**snapshot["business"], "business_email": email, "description": bio}}
+    doc = {**cur, "personal": personal, "business": business, "review_snapshot": snapshot,
+           "updated_at": now, "history": [*_history(cur), {"action": "profile_updated", "at": now, "reason": ""}]}
+    await _write_kyc(member["user_id"], cur, doc, {})
+    return Kyc(**doc)
+
+
+@router.put("/owner/kyc/reverification", response_model=Kyc)
+async def save_reverification(body: KycIn, member: dict = Depends(owner_member)):
+    cur = await _verified_record(member)
+    body = normalize_kyc(body, member["email"])
+    d = body.docs
+    await assert_own_files(member["user_id"], [d.photo, d.id_proof, d.id_proof_front, d.id_proof_back,
+                                               d.pan_card, d.business_doc, d.trade_license_doc], {"kyc_doc"})
+    await assert_photo(member["user_id"], d.photo)
+    now = now_iso()
+    doc = {**cur, "revision_draft": body.model_dump(), "revision_updated_at": now, "updated_at": now}
+    await _write_kyc(member["user_id"], cur, doc, {})
+    return Kyc(**doc)
+
+
+@router.delete("/owner/kyc/reverification", response_model=Kyc)
+async def discard_reverification(member: dict = Depends(owner_member)):
+    cur = await _verified_record(member)
+    doc = {**cur, "revision_draft": None, "revision_updated_at": None, "updated_at": now_iso()}
+    await _write_kyc(member["user_id"], cur, doc, {})
+    return Kyc(**doc)
 
 
 @router.post("/owner/kyc/submit", response_model=Kyc)
-async def submit_kyc(member: dict = Depends(owner_member)):
+async def submit_kyc(consent: bool = Body(False, embed=True), member: dict = Depends(owner_member)):
+    if not consent:
+        raise HTTPException(status_code=422, detail="Confirm the verification consent before submitting")
     cur = await _get_kyc(member["user_id"])
     if not cur:
         raise HTTPException(status_code=422, detail="Save your profile details first")
     if cur["status"] in ("pending", "verified"):
         raise HTTPException(status_code=409, detail="Already " + cur["status"])
-    errs = validate_kyc(cur)
+    return await _submit_application(cur, KycIn.model_validate(cur), member, reverify=bool(cur.get("host_code")))
+
+
+@router.post("/owner/kyc/reverification/submit", response_model=Kyc)
+async def submit_reverification(body: KycRevisionSubmit, member: dict = Depends(owner_member)):
+    if not body.consent:
+        raise HTTPException(status_code=422, detail="Confirm the verification consent before submitting")
+    cur = await _verified_record(member)
+    return await _submit_application(cur, body.details, member, reverify=True)
+
+
+async def _submit_application(cur: dict, body: KycIn, member: dict, *, reverify: bool) -> Kyc:
+    body = normalize_kyc(body, member["email"])
+    errs = validate_kyc(body.model_dump())
     if errs:
         raise HTTPException(status_code=422, detail="Please complete: " + "; ".join(errs))
-    upd = {"status": "pending", "submitted_at": now_iso(), "rejection_reason": "",
-           "identity.pan_number": cur["identity"]["pan_number"].strip().upper(),
-           "business.gstin": cur["business"]["gstin"].strip().upper()}
-    await db.owner_kyc.update_one({"owner_id": member["user_id"]}, {"$set": upd})
-    await db.users.update_one({"user_id": member["user_id"]}, {"$set": {"kyc_status": "pending",
-                              "full_name": cur["personal"]["full_name"].strip() or member.get("full_name", "")}})
-    await notify(member["user_id"], "Profile submitted for verification",
-                 "Our team is reviewing your documents. This usually takes under 24 hours.", "/owner/profile", "info")
-    await notify_admins("New owner verification", f"{cur['personal']['full_name']} submitted KYC documents.", "/admin?tab=verifications")
-    return Kyc(**{**cur, **{k: v for k, v in upd.items() if "." not in k}})
+    docs = body.docs
+    await assert_own_files(member["user_id"], [docs.photo, docs.id_proof_front, docs.id_proof_back, docs.pan_card, docs.business_doc, docs.trade_license_doc], {"kyc_doc"})
+    await assert_photo(member["user_id"], docs.photo)
+    now = now_iso()
+    body.identity.pan_number = body.identity.pan_number.strip().upper()
+    body.identity.id_number = body.identity.id_number.strip().upper()
+    body.business.gstin = body.business.gstin.strip().upper()
+    snapshot = body.model_dump()
+    doc = {**cur, **snapshot, "status": "pending", "submitted_at": now, "consented_at": now,
+           "reviewed_at": None, "rejection_reason": "", "updated_at": now,
+           "history": [*_history(cur), {"action": "reverification_submitted" if reverify else "submitted", "at": now, "reason": ""}],
+           "review_snapshot": snapshot, "revision_draft": None, "revision_updated_at": None}
+    changes = {"kyc_status": "pending"}
+    # A previously approved account name remains in use until new identity details are approved.
+    if not reverify:
+        changes["full_name"] = body.personal.full_name.strip() or member.get("full_name", "")
+    await _write_kyc(member["user_id"], cur, doc, changes)
+    await _safe_notify(member["user_id"], "Profile submitted for re-verification" if reverify else "Profile submitted for verification",
+                       "Our team will review your details and documents.", "/owner/profile", "info")
+    await _safe_notify("Owner re-verification" if reverify else "New owner verification", f"{body.personal.full_name} submitted KYC documents.",
+                       "/admin?tab=verifications", admins=True)
+    return Kyc(**doc)
 
 
 # ---- admin review -------------------------------------------------------------------
 
 @router.get("/admin/kyc", response_model=list[Kyc])
 async def kyc_queue(status: str = "pending", admin: dict = Depends(require_role("admin"))):
-    q = {} if status == "all" else {"status": status}
-    return [Kyc(**d) for d in await db.owner_kyc.find(q, {"_id": 0}).sort("submitted_at", -1).to_list(500)]
+    if status not in ("pending", "verified", "rejected", "all"):
+        raise HTTPException(status_code=422, detail="Unknown verification status")
+    q = {"status": {"$in": ["pending", "verified", "rejected"]}} if status == "all" else {"status": status}
+    rows = await db.owner_kyc.find(q, {"_id": 0}).sort("submitted_at", -1).to_list(500)
+    return [Kyc(**{**d, **(d.get("review_snapshot") or {}), "history": _history(d),
+                   "revision_draft": None, "revision_updated_at": None}) for d in rows]
 
 
-async def _decide_kyc(owner_id: str, approve: bool, reason: str) -> Kyc:
+async def _decide_kyc(owner_id: str, approve: bool, reason: str, background: BackgroundTasks) -> Kyc:
     cur = await _get_kyc(owner_id)
     if not cur:
         raise not_found()
     if cur["status"] != "pending":
         raise HTTPException(status_code=409, detail=f"KYC is {cur['status']}, not pending")
-    if not approve and len(reason.strip()) < 5:
-        raise HTTPException(status_code=422, detail="Give the owner a reason (min 5 characters)")
+    reason = reason.strip()
+    if not approve and not 5 <= len(reason) <= 2000:
+        raise HTTPException(status_code=422, detail="Give the owner a reason (5–2,000 characters)")
     now = now_iso()
-    upd = {"status": "verified" if approve else "rejected", "reviewed_at": now,
-           "rejection_reason": "" if approve else reason.strip()}
+    status = "verified" if approve else "rejected"
+    doc = {**cur, "status": status, "reviewed_at": now, "updated_at": now,
+           "rejection_reason": "" if approve else reason,
+           "history": [*_history(cur), {"action": status, "at": now, "reason": "" if approve else reason}]}
     if approve:
-        upd["host_code"] = f"RN-HOST-{random.randint(10000, 99999)}"
-    await db.owner_kyc.update_one({"owner_id": owner_id}, {"$set": upd})
-    await db.users.update_one({"user_id": owner_id}, {"$set": {"kyc_status": upd["status"]}})
+        doc["host_code"] = cur.get("host_code") or f"RN-HOST-{uuid.uuid4().hex[:10].upper()}"
+    changes = {"kyc_status": status}
     if approve:
-        await notify(owner_id, "You're a Verified Host!", "Your profile is verified. You can now add properties.", "/owner/properties/new", "success")
-        await decision_email(owner_id, f"kyc:{owner_id}:verified:{now}", "Your host profile is verified",
+        changes.update({"full_name": cur["personal"]["full_name"].strip(),
+                        "phone": cur["personal"]["phone"],
+                        "business_name": cur["business"]["brand_name"],
+                        "business_address": ", ".join(filter(None, [cur["address"][key] for key in ("line1", "city", "district", "state", "pincode")]))})
+    await _write_kyc(owner_id, cur, doc, changes)
+    if approve:
+        await _safe_notify(owner_id, "You're a Verified Host!", "Your profile is verified. You can now add properties.", "/owner/properties/new", "success")
+        background.add_task(_safe_email, owner_id, f"kyc:{owner_id}:verified:{now}", "Your host profile is verified",
                              ["Great news — our team has verified your identity and business documents.",
                               "You can now list your hostels and PGs on Residential Nexus."], "Add a property", "/owner/properties/new")
     else:
-        await notify(owner_id, "Verification needs changes", reason.strip(), "/owner/profile", "danger")
-        await decision_email(owner_id, f"kyc:{owner_id}:rejected:{now}", "Your host verification needs changes",
-                             ["We couldn't verify your profile yet.", f"Reason: {reason.strip()}",
+        await _safe_notify(owner_id, "Verification needs changes", reason, "/owner/profile", "danger")
+        background.add_task(_safe_email, owner_id, f"kyc:{owner_id}:rejected:{now}", "Your host verification needs changes",
+                             ["We couldn't verify your profile yet.", f"Reason: {reason}",
                               "Please update the details or documents and submit again."], "Update my profile", "/owner/profile")
-    return Kyc(**{**cur, **upd})
+    return Kyc(**doc)
 
 
 @router.post("/admin/kyc/{owner_id}/verify", response_model=Kyc)
-async def verify_kyc(owner_id: str, admin: dict = Depends(require_role("admin"))):
-    return await _decide_kyc(owner_id, True, "")
+async def verify_kyc(owner_id: str, background: BackgroundTasks, admin: dict = Depends(require_role("admin"))):
+    return await _decide_kyc(owner_id, True, "", background)
 
 
 @router.post("/admin/kyc/{owner_id}/reject", response_model=Kyc)
-async def reject_kyc(owner_id: str, body: ReviewIn, admin: dict = Depends(require_role("admin"))):
-    return await _decide_kyc(owner_id, False, body.reason)
+async def reject_kyc(owner_id: str, body: ReviewIn, background: BackgroundTasks, admin: dict = Depends(require_role("admin"))):
+    return await _decide_kyc(owner_id, False, body.reason, background)

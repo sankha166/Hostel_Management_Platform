@@ -1,3 +1,5 @@
+import { HeroSnow, isChristmasSeason } from "@/components/Christmas";
+import { LandingOffer } from "@/components/LandingOffer";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { MapView, PropertyMap, googleMapsUrl } from "@/components/MapPicker";
 import { useEffect, useState } from "react";
@@ -5,7 +7,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import {
-  ArrowRight, BadgeCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Cpu, GraduationCap, Headphones, Home as HomeIcon,
+  BadgeCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Cpu, GraduationCap, Headphones, Home as HomeIcon,
   Heart, List, Map as MapIcon, MapPin, Search, ShieldCheck, SlidersHorizontal, Star, Users, Zap, ChefHat, BedDouble, Building, Landmark, Castle, Mountain, Waves,
 } from "lucide-react";
 import { apiGet, apiPost, errMsg } from "@/lib/api";
@@ -120,6 +122,7 @@ function FilterSection({ title, children }: { title: string; children: React.Rea
 }
 
 export function Landing() {
+  const christmas = isChristmasSeason();
   const navigate = useNavigate();
   const location = useLocation();
   const [city, setCity] = useState("All Cities");
@@ -137,39 +140,43 @@ export function Landing() {
   const visible = [0, 1, 2].map((i) => testimonials[(slide + i) % testimonials.length]);
 
   useEffect(() => {
-    if (location.pathname !== "/" || location.hash !== "#for-owners") return;
+    if (location.pathname !== "/" || !["#for-owners", "#owner-benefits"].includes(location.hash)) return;
     const frame = window.requestAnimationFrame(() => {
-      document.getElementById("for-owners")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [location.hash, location.pathname]);
 
   return (
-    <div className="app-page-background min-h-screen bg-[#F8F5F2]">
-      <PublicHeader />
+    <div className="app-page-background relative min-h-screen bg-[#F8F5F2] [&_.card-soft]:border-transparent">
+      <PublicHeader overlay />
       {/* HERO */}
       <section className="relative bg-white" data-testid="landing-hero">
         <img
-  src="/hero-bg.png"
-  alt="Modern apartment buildings beneath a clear blue sky"
-  className="absolute inset-0 h-full w-full object-cover"
-  fetchPriority="high"
-/>
-                <div className="absolute inset-0 hidden bg-gradient-to-r from-[#02050A]/95 via-[#040912]/82 to-[#02050A]/35 dark:block" aria-hidden="true" />
-        <div className="relative z-10 px-4 flex min-h-[300px] flex-col justify-center animate-fade-up">
-
-            <h1 className="max-w-[1020px]  text-4xl font-extrabold leading-[1.02] tracking-tight text-[#30599b] sm:text-5xl lg:text-[50px]" data-testid="hero-title">
+          src={christmas ? "/hero-winter.webp" : "/hero-bg.png"}
+          alt={christmas ? "Snow-covered trees and hostel balconies beside a winter walkway" : "Modern apartment buildings beneath a clear blue sky"}
+          className={cn("absolute inset-x-0 top-0 w-full object-cover", christmas ? "h-[350px] object-[34%_58%] sm:object-[30%_58%] lg:object-[50%_58%]" : "h-full")}
+          fetchPriority="high"
+        />
+        {christmas && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[350px] bg-gradient-to-r from-[#F1F7FF]/15 to-transparent lg:hidden dark:hidden" />
+        )}
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-28 bg-gradient-to-b from-[#07182B]/70 via-[#07182B]/35 to-transparent" aria-hidden="true" />
+        <div className="absolute inset-0 hidden bg-gradient-to-r from-[#02050A]/95 via-[#040912]/82 to-[#02050A]/35 dark:block" aria-hidden="true" />
+        <div className="relative flex min-h-[350px] flex-col justify-center px-4">
+          {christmas && <HeroSnow />}
+          <div className="relative z-10 animate-fade-up">
+            <h1 className={cn("text-4xl font-extrabold leading-[1.02] tracking-tight text-[#30599b]", christmas ? "max-w-[480px] sm:text-[40px] lg:max-w-[620px] xl:max-w-[1020px] xl:text-[50px]" : "max-w-[1020px] sm:text-5xl lg:text-[50px]")} data-testid="hero-title">
               Find Your Perfect  Student Hostel<br /><span className="text-grad">Smarter with AI</span>
             </h1>
-            <p className="mt-4 max-w-md text-sm leading-5 text-[#3D3561]">Discover student-friendly hostels with AI,<br className="hidden sm:block" /> direct owner connections. No brokers, no hidden fees.</p>
-            
-            
+            <p className={cn("mt-4 max-w-md text-sm leading-5 text-[#3D3561]", christmas && "max-sm:max-w-[75%] max-lg:[text-shadow:0_0_3px_white,0_0_6px_white] dark:[text-shadow:none]")}>Discover student-friendly hostels with AI,<br className="hidden sm:block" /> direct owner connections. No brokers, no hidden fees.</p>
           </div>
+        </div>
 
         {/* Search controls centred beneath the image, not tucked under the left headline */}
         <div className="relative z-10 mx-auto flex max-w-9xl items-center justify-center gap-3 bg-white px-4 py-3 sm:px-6 lg:px-8">
           <form
-            className="flex w-full max-w-[790px] flex-col gap-1.5 rounded-2xl border border-[#D8E3EF] bg-white p-1.5 shadow-[0_5px_18px_rgba(21,58,101,.12)] sm:flex-row sm:items-center sm:rounded-lg"
+            className="flex w-full max-w-[790px] flex-col gap-1.5 rounded-2xl border border-[#E6EDF4] bg-white p-1.5 shadow-[0_5px_18px_rgba(21,58,101,.12)] sm:flex-row sm:items-center sm:rounded-lg"
             data-testid="hero-search-form"
             onSubmit={(e) => { e.preventDefault(); navigate(`/explore?city=${encodeURIComponent(q.city)}&q=${encodeURIComponent(q.text)}`); }}
           >
@@ -211,7 +218,7 @@ export function Landing() {
           {["All Cities", ...(cities.data ?? ["Kolkata", "Delhi", "Mumbai", "Bangalore", "Pune", "Hyderabad"])].map((c) => (
             <button key={c} onClick={() => setCity(c)} data-testid={`city-filter-${c.toLowerCase().replace(/\s+/g, "-")}`}
               className={cn("flex shrink-0 items-center gap-2 rounded-lg border px-4 py-2 text-xs font-semibold transition-colors duration-150",
-                city === c ? "border-[#1765C0] bg-[#1765C0] text-white shadow-md" : "border-line bg-white text-ink-2 hover:border-violet-brand hover:text-violet-brand")}>
+                city === c ? "border-[#1765C0] bg-[#1765C0] text-white shadow-md" : "border-[#E6EDF4] bg-white text-ink-2 hover:border-violet-brand hover:text-violet-brand")}>
               {CITY_ICONS[c] ?? <MapPin className="h-4 w-4" />}{c}
             </button>
           ))}
@@ -236,9 +243,11 @@ export function Landing() {
     </div>
   )}
   {props.data?.length === 0 && <div className="sm:col-span-2 lg:col-span-3"><Empty title={`No hostels in ${city} yet`} hint="Try another city." /></div>}
-  {!props.isError && props.data?.slice(0, 3).map((p) => <PropertyCardView key={p.id} p={p} wished={wished.has(p.id)} onWish={onWish} />)}
+  {!props.isError && props.data?.slice(0, 3).map((p) => <PropertyCardView landing key={p.id} p={p} wished={wished.has(p.id)} onWish={onWish} />)}
 </div>
       </section>
+
+      <LandingOffer christmas={christmas} audience="student" />
 
       {/* WHY */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -249,17 +258,17 @@ export function Landing() {
             <p className="mt-3 text-sm text-ink-2">Enjoy a seamless experience with our AI-powered platform.</p>
             <Link to="/about" className="btn-pill rounded-lg mt-5" data-testid="learn-more-button">Learn More <ChevronRight className="h-4 w-4" /></Link>
           </div>
-          <div className="grid grid-cols-2  rounded-lg  gap-3 md:grid-cols-4">
+          <div className="grid gap-3 min-[360px]:grid-cols-2 md:grid-cols-4">
             {[
-              { i: <Cpu className="h-7 w-7" />, t: "AI Recommendations", d: "Find hostels that match your needs" },
-              { i: <BadgeCheck className="h-7 w-7"  />, t: "Verified Properties", d: "Trusted and verified listings" },
-              { i: <Zap className="h-7 w-7" />, t: "End-to-End Support", d: "From booking to move-in" },
-              { i: <HomeIcon className="h-7 w-7" />, t: "Student Friendly", d: "Designed for students" },
+              { tone: "bg-blue-50 text-[#1765C0]", i: <Cpu className="h-7 w-7" />, t: "AI Recommendations", d: "Find hostels that match your needs" },
+              { tone: "bg-emerald-50 text-emerald-700", i: <BadgeCheck className="h-7 w-7"  />, t: "Verified Properties", d: "Trusted and verified listings" },
+              { tone: "bg-amber-50 text-amber-700", i: <Zap className="h-7 w-7" />, t: "End-to-End Support", d: "From booking to move-in" },
+              { tone: "bg-violet-50 text-violet-700", i: <HomeIcon className="h-7 w-7" />, t: "Student Friendly", d: "Designed for students" },
             ].map((f) => (
-              <div key={f.t} className="card-soft rounded-lg  card-hover flex flex-col items-center p-4 text-center">
-                <span className="text-violet-brand">{f.i}</span>
-                <p className="mt-3 text-sm font-bold text-ink">{f.t}</p>
-                <p className="mt-1 text-xs text-ink-2">{f.d}</p>
+              <div key={f.t} className="card-soft rounded-lg card-hover flex min-w-0 flex-col items-center px-2 py-4 text-center xl:px-4">
+                <span className={cn("grid h-12 w-12 place-items-center rounded-lg", f.tone)}>{f.i}</span>
+                <p className="mt-3 text-balance text-xs font-bold text-ink min-[820px]:text-sm">{f.t}</p>
+                <p className="mt-1 text-balance text-xs text-ink-2">{f.d}</p>
               </div>
             ))}
           </div>
@@ -270,17 +279,17 @@ export function Landing() {
       <section className="mx-auto max-w-5xl px-4 py-14 text-center sm:px-6">
         <span className="eyebrow">Simple Process</span>
         <h2 className="mt-3 text-2xl font-extrabold text-ink sm:text-3xl">How It <span className="text-violet-brand">Works</span></h2>
-        <div className="mt-10 grid gap-8 sm:grid-cols-3">
+        <div className="mt-10 grid grid-cols-3">
           {[
             { n: 1, i: <Search className="h-6 w-6" />, t: "Discover", d: "Search hostels in your preferred city." },
             { n: 2, i: <CalendarDays className="h-6 w-6" />, t: "Connect & Visit", d: "Book or schedule a visit." },
             { n: 3, i: <HomeIcon className="h-6 w-6" />, t: "Move In", d: "Start your new journey!" },
           ].map((s) => (
-            <div key={s.n} className="flex flex-col items-center">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-brand text-sm font-bold text-white">{s.n}</span>
+            <div key={s.n} className="relative flex flex-col items-center px-1 after:absolute after:left-1/2 after:top-4 after:w-full after:border-t after:border-violet-brand/25 last:after:hidden sm:px-4">
+              <span className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full bg-violet-brand text-sm font-bold text-white">{s.n}</span>
               <span className="mt-3 flex h-14 w-14 items-center justify-center rounded-full bg-lav-2 text-violet-brand">{s.i}</span>
-              <p className="mt-3 font-bold text-ink">{s.t}</p>
-              <p className="mt-1 text-sm text-ink-2">{s.d}</p>
+              <p className="mt-3 text-sm font-bold text-ink sm:text-base">{s.t}</p>
+              <p className="mt-1 text-xs text-ink-2 sm:text-sm">{s.d}</p>
             </div>
           ))}
         </div>
@@ -288,7 +297,7 @@ export function Landing() {
 
       {/* FOR PROPERTY OWNERS */}
       <section id="for-owners" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-8 sm:px-6 lg:px-8" data-testid="for-owners-section">
-        <div className="grid items-center gap-0 overflow-hidden rounded-2xl border border-[#E0E9F3] bg-white shadow-[0_8px_28px_-22px_rgba(16,46,85,.24)] md:grid-cols-[0.82fr_1.18fr]">
+        <div id="owner-benefits" className="grid items-center gap-0 overflow-hidden rounded-2xl bg-white shadow-[0_8px_28px_-22px_rgba(16,46,85,.24)] md:grid-cols-[0.82fr_1.18fr]">
           <div className="relative h-[180px] overflow-hidden bg-[#EAF3FF] sm:h-[210px] md:h-[238px]">
             <img
               src="https://images.unsplash.com/photo-1564013799919-ab600027ffc6?auto=format&fit=crop&w=1000&q=80"
@@ -312,8 +321,8 @@ export function Landing() {
               <div className="flex items-center gap-2 text-xs font-medium text-[#405B78]"><ShieldCheck className="h-4 w-4 shrink-0 text-[#1765C0]" />Keep property details organised</div>
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              <AuthModalLink to="/register?role=owner" className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#E87924] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#D96816]" data-testid="owners-list-property-button">
-                <Building className=" h-3.5 w-3.5 text-[#FFFFF]" />List Your Property 
+              <AuthModalLink to="/register?role=owner" className="btn-pill text-xs" data-testid="owners-list-property-button">
+                <Building className="h-3.5 w-3.5" />List Your Property
               </AuthModalLink>
               <span className="text-[11px] text-[#8798AA]">Simple setup · Owner dashboard</span>
             </div>
@@ -321,12 +330,11 @@ export function Landing() {
         </div>
       </section>
 
-
-
+      <LandingOffer christmas={christmas} audience="owner" />
 
       {/* FOOD */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid items-center gap-6 overflow-hidden rounded-3xl bg-gradient-to-r from-[#FFF6EC] to-[#FFF1E6] p-6 sm:p-8 dark:from-[#070C13] dark:to-[#0B1420] lg:grid-cols-[1.2fr_1fr_0.9fr]">
+        <div className="grid items-center gap-6 overflow-hidden rounded-3xl bg-gradient-to-r from-[#FFF6EC] to-[#FFF1E6] p-6 sm:p-8 dark:from-[#070C13] dark:to-[#0B1420] lg:grid-cols-[1.2fr_1fr]">
           <div>
             <span className="inline-flex rounded-lg bg-[#FFE4CC] px-3 py-1 text-xs font-semibold text-[#9A3412]">Home Food Delivery</span>
             <h2 className="mt-3 text-2xl font-extrabold leading-tight text-ink sm:text-3xl">Delicious Home-Cooked Meals, Right at Your Hostel!</h2>
@@ -340,11 +348,6 @@ export function Landing() {
             <img src={IMAGES.chef} alt="Home cook" className="h-56 w-56 rounded-full object-cover shadow-xl ring-8 ring-white dark:ring-[#263A54] sm:h-64 sm:w-64" />
             <img src={IMAGES.thali} alt="Thali" className="absolute -bottom-2 left-2 h-24 w-24 rounded-full object-cover shadow-lg ring-4 ring-white dark:ring-[#263A54] sm:left-6" />
           </div>
-          <div className="card-soft p-5">
-            <p className="flex items-center gap-2 font-bold text-ink"><ChefHat className="h-5 w-5 text-violet-brand" />Become a Home Cook</p>
-            <p className="mt-2 text-sm text-ink-2">Share your cooking talent and start earning!</p>
-            <Link to="/about" className="btn-pill mt-4 w-full rounded-lg" data-testid="become-cook-button">Register Now <ArrowRight className="h-4 w-4" /></Link>
-          </div>
         </div>
       </section>
 
@@ -352,9 +355,9 @@ export function Landing() {
       <section className="mx-auto max-w-7xl px-4 py-14 text-center sm:px-6 lg:px-8">
         <span className="eyebrow">Testimonials</span>
         <h2 className="mt-3 text-2xl font-extrabold text-ink sm:text-3xl">What Our <span className="text-violet-brand">Users Say</span></h2>
-        <div className="relative mt-8 flex items-center gap-3">
+        <div className="mx-auto mt-8 grid max-w-5xl items-center gap-2 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
           <button onClick={() => setSlide((s) => (s - 1 + testimonials.length) % testimonials.length)} className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white shadow sm:flex" data-testid="testimonial-prev-button" aria-label="Previous"><ChevronLeft className="h-4 w-4" /></button>
-          <div className="grid flex-1 gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-3">
             {visible.map((t, i) => (
               <div key={t.n + i} className={cn("card-soft p-5 text-left", i > 0 && "hidden md:block")} data-testid={`testimonial-card-${i}`}>
                 <div className="flex gap-3">
@@ -599,9 +602,10 @@ export function PropertyPage() {
   const [roomId, setRoomId] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
   const q = useQuery({ queryKey: ["property", id], queryFn: () => apiGet<PropertyDetail>(`/properties/${id}`) });
+  const selected=q.data?.rooms.find(r=>r.label===roomId);
   const book = useMutation({
-    mutationFn: () => apiPost<Booking>("/bookings", { property_id: id, room_id: roomId, message: msg }),
-    onSuccess: () => { toast.success("Booking request sent! The owner will respond in Messages."); setMsg(""); queryClient.invalidateQueries({ queryKey: ["my-bookings"] }); },
+    mutationFn: (priority:boolean) => apiPost<Booking>("/bookings", {property_id:id,category:roomId,priority,expected_rent:selected?.rent_amount,expected_deposit:selected?.deposit_amount,message:msg}),
+    onSuccess: (b) => { if(b.status==="holding"){queryClient.invalidateQueries();navigate("/student/stay");return} toast.success(b.status==="approved"?"Allocated. Open My Stay for your agreement and payment.":"Booking request sent! The owner will respond in Messages.");queryClient.invalidateQueries(); setMsg(""); queryClient.invalidateQueries({ queryKey: ["my-bookings"] }); },
     onError: (e) => toast.error(errMsg(e)),
   });
   const p = q.data;
@@ -635,31 +639,28 @@ export function PropertyPage() {
                 {p.contact_phone && <p className="mt-3 text-sm text-ink-2" data-testid="property-contact">Contact: <b className="text-ink">{p.contact_name || p.owner_name}</b> · <a href={`tel:${p.contact_phone.replace(/\s/g, "")}`} className="font-semibold text-violet-brand">{p.contact_phone}</a></p>}
               </div>
               <div className="card-soft p-5 sm:p-6">
-                <h2 className="font-bold text-ink">Rooms</h2>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2" data-testid="property-rooms-list">
-                  {p.rooms.map((r) => {
-                    const left = r.beds_left ?? 0;
-                    return (
-                      <button key={r.id} disabled={left === 0} onClick={() => setRoomId(r.id === roomId ? null : r.id)} data-testid={`room-option-${r.room_number}`}
-                        className={cn("flex items-center justify-between rounded-xl border p-3 text-left transition-colors", roomId === r.id ? "border-violet-brand bg-lav-3" : "border-line bg-white hover:border-violet-brand/50", left === 0 && "opacity-50")}>
-                        <div><p className="flex items-center gap-1.5 text-sm font-bold text-ink"><BedDouble className="h-4 w-4 text-violet-brand" />Room {r.room_number} · {roomTypeLabel(r.room_type)}</p><p className="text-xs text-ink-2">Floor {r.floor} · {left} bed{left !== 1 ? "s" : ""} left</p></div>
-                        <p className="text-sm font-extrabold text-violet-brand">{inr(r.rent_amount)}</p>
-                      </button>
-                    );
-                  })}
+                <h2 className="font-semibold text-ink">Available room types</h2>
+                <div className="mt-4 grid gap-3" data-testid="property-rooms-list">
+                  {!p.rooms.length && <p>No beds currently available</p>}
+                  {p.rooms.map(r=><button key={r.label} aria-pressed={roomId===r.label} onClick={()=>setRoomId(r.label)} data-testid={"room-option-"+r.label}
+                    className={cn("flex flex-wrap items-center justify-between gap-3 rounded-lg p-4 text-left text-sm transition",roomId===r.label?"bg-blue-50 ring-1 ring-blue-400":"bg-slate-50 hover:shadow-md")}>
+                    <span className="flex items-center gap-3"><BedDouble className="text-violet-brand"/><span><strong>{r.room_type==="custom"?r.label:roomTypeLabel(r.room_type)}</strong><small className="block text-emerald-700">{r.beds_left} available {r.discount>0&&" · "+r.discount+"% off"}</small></span></span>
+                    <span className="text-right"><strong>{inr(r.rent_amount)}{r.max_price>r.rent_amount&&" – "+inr(r.max_price)}</strong> / month<small className="block text-ink-2">{r.deposit_amount?"Security deposit "+inr(r.deposit_amount):"No security deposit"}</small></span>
+                  </button>)}
                 </div>
               </div>
             </div>
             <aside className="lg:sticky lg:top-24 lg:self-start">
               <div className="card-soft p-5 sm:p-6" data-testid="booking-panel">
-                <p className="text-sm text-ink-2">Starting from</p>
-                <p className="text-3xl font-extrabold text-violet-brand">{inr(p.price_from)}<span className="text-sm font-medium text-ink-2"> / month</span></p>
-                <p className="mt-3 text-sm text-ink-2">{roomId ? <>Selected: <b className="text-ink">Room {p.rooms.find((r) => r.id === roomId)?.room_number}</b></> : "Pick a room, or let the owner assign the best bed."}</p>
+                <p className="text-sm text-ink-2">{selected?"Monthly rent":"Starting from"}</p>
+                <p className="text-3xl font-extrabold text-violet-brand">{inr(selected?.rent_amount??p.price_from)}<span className="text-sm font-medium text-ink-2"> / month</span></p>
+                <p className="mt-3 text-sm text-ink-2">{selected?<><strong className="capitalize">{selected.label}</strong> · {inr(selected.rent_amount)} / month</>:"Choose an available room type to continue."}</p>
+                {!!p.house_rules?.length&&<section className="my-4 rounded-lg bg-slate-50 p-4 text-sm"><strong>Hostel rules</strong><ul className="mt-2 list-disc space-y-1 pl-4 break-words">{p.house_rules.map((rule,i)=><li key={i}>{rule}</li>)}</ul></section>}
                 <textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} placeholder="Introduce yourself — college, move-in date…" className="mt-3 w-full rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-violet-brand" data-testid="booking-message-input" />
                 {meLoading ? <div className="mt-3 h-11 animate-pulse rounded-full bg-lav-2" />
                   : !me ? <AuthModalLink to={`/login?redirect=${encodeURIComponent(`/property/${id}`)}`} className="btn-pill mt-3 w-full" data-testid="booking-login-button">Sign in to book</AuthModalLink>
                   : me.profile.role !== "student" ? <p className="mt-3 rounded-xl bg-lav-3 p-3 text-xs text-ink-2" data-testid="booking-role-note">Booking requests are made from a student account.</p>
-                  : <button onClick={() => book.mutate()} disabled={book.isPending} className="btn-pill mt-3 w-full" data-testid="booking-submit-button">{book.isPending ? "Sending…" : "Request to Book"}</button>}
+                  : <>{!!selected?.deposit_amount&&<><p className="my-3 text-xs text-ink-2">Reserve a bed and pay the security deposit in My Stay. Your booking is confirmed as soon as payment is verified. Standard requests need owner approval.</p><button className="btn-pill w-full" disabled={book.isPending} onClick={()=>book.mutate(true)}>Reserve with {inr(selected.deposit_amount)} deposit</button></>}<button onClick={() => book.mutate(false)} disabled={book.isPending||!selected} className={cn(selected?.deposit_amount?"btn-soft":"btn-pill","mt-3 w-full")} data-testid="booking-submit-button">{book.isPending ? "Sending…" : p.quick&&!selected?.deposit_amount?"Book now":"Request to Book"}</button></>}
                 {me?.profile.role === "student" && <Link to={`/student/smart-match?property=${p.id}`} className="btn-soft mt-2 w-full" data-testid="property-smart-match-button">See my best-match room</Link>}
               </div>
             </aside>
@@ -672,6 +673,10 @@ export function PropertyPage() {
 }
 
 export function About() {
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash === "#help") document.getElementById("help")?.focus();
+  }, [hash]);
   return (
     <div className="app-page-background min-h-screen bg-lav">
       <PublicHeader />
@@ -684,7 +689,7 @@ export function About() {
             <div key={t} className="card-soft p-5"><p className="font-bold text-ink">{t}</p><p className="mt-1 text-sm text-ink-2">{d}</p></div>
           ))}
         </div>
-        <div className="card-soft mt-8 p-5"><p className="flex items-center gap-2 font-bold text-ink"><Headphones className="h-5 w-5 text-violet-brand" />Help & Contact</p><p className="mt-1 text-sm text-ink-2">Questions or want to list as a home cook? Sign in and message the Support Team from Messages.</p></div>
+        <div id="help" tabIndex={-1} className="card-soft mt-8 scroll-mt-20 p-5"><p className="flex items-center gap-2 font-bold text-ink"><Headphones className="h-5 w-5 text-violet-brand" />Help & Contact</p><p className="mt-1 text-sm text-ink-2">Questions or want to list as a home cook? Sign in and message the Support Team from Messages.</p></div>
       </div>
       <PublicFooter />
     </div>

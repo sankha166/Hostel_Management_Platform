@@ -1,6 +1,5 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "@fontsource-variable/jetbrains-mono";
 @import "@fontsource-variable/plus-jakarta-sans";
 
 @custom-variant dark (&:is(.dark *));
@@ -8,7 +7,7 @@
 @theme inline {
     --font-heading: 'Plus Jakarta Sans Variable', sans-serif;
     --font-sans: 'Plus Jakarta Sans Variable', sans-serif;
-    --font-mono: 'JetBrains Mono Variable', monospace;
+    --font-mono: 'Plus Jakarta Sans Variable', sans-serif;
     /* Brand colours — overridden at runtime by ThemeProvider via CSS custom props */
     --color-violet-brand: var(--color-brand, #1765E8);
     --color-violet-deep:  var(--color-brand-deep, #1252C0);
@@ -359,4 +358,76 @@
 
 .dark [class~="border-white/60"] {
   border-color: #152338 !important;
+}
+
+/* Keep dashboard surfaces separate from the original navigation and public theme. */
+.dashboard-content,
+body:has(.dashboard-content) [data-slot="dialog-content"] {
+  --color-brand-line: #E2E7EF;
+  --border: #E2E7EF;
+  --input: #DCE2EA;
+}
+.dark .dashboard-content,
+.dark body:has(.dashboard-content) [data-slot="dialog-content"] {
+  --color-brand-line: #273341;
+  --border: #273341;
+  --input: #344253;
+}
+.dashboard-content .btn-outline:not(:hover) {
+  border-color: var(--border);
+}
+.dashboard-content :is(.card-soft, .rounded-md, .rounded-xl, .rounded-2xl, .rounded-3xl, button.rounded-full, a.rounded-full),
+body:has(.dashboard-content) [data-slot="dialog-content"] {
+  @apply rounded-lg;
+}
+
+.dashboard-content .card-soft {
+  border-width: 0;
+  box-shadow: 0 1px 3px rgb(25 38 64 / 5%), 0 5px 18px -12px rgb(25 38 64 / 12%);
+}
+.dashboard-content :is(.rn-stat, [data-testid="owner-profile-stats"] > section, .card-hover) {
+  transition: box-shadow 180ms ease, transform 180ms ease;
+}
+@media (hover:hover) {
+  .dashboard-content :is(.rn-stat, [data-testid="owner-profile-stats"] > section, .card-hover):hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px -4px rgb(22 40 78 / 12%), 0 12px 25px -10px rgb(22 40 78 / 15%);
+  }
+}
+.rn-loading, .dashboard-content .animate-pulse {
+  border-radius: var(--radius);
+  background: linear-gradient(105deg,var(--muted) 30%,var(--color-brand-bg2) 48%,var(--muted) 66%);
+  background-size: 260% 100%;
+  animation: rn-load 1.6s linear infinite;
+}
+@keyframes rn-load { from {background-position:100% 0} to {background-position:0 0} }
+@media (prefers-reduced-motion:reduce) {
+  .rn-loading,.dashboard-content .animate-pulse { animation:none }
+  .dashboard-content :is(.rn-stat,[data-testid="owner-profile-stats"] > section,.card-hover) {transition:none;transform:none!important}
+}
+.rn-field { @apply block w-full rounded-lg border border-input bg-card px-3 py-2 text-sm text-ink focus:border-violet-brand; }
+.rn-table { @apply w-full text-left text-sm; }
+.rn-table :is(th,td) { @apply px-4 py-4; }
+.rn-table th { @apply font-medium text-ink-2; }
+.rn-table tbody tr { @apply border-t border-line hover:bg-lav-3; }
+
+/* Keep amounts and verification actions together on compact screens. */
+@media (max-width: 767px) {
+  .rn-ledger, .rn-ledger tbody, .rn-ledger tr, .rn-ledger td { display: block; width: 100%; }
+  .rn-ledger thead { @apply sr-only; }
+  .rn-ledger tbody tr { @apply p-4; }
+  .rn-ledger tbody td { @apply px-0 py-1; overflow-wrap: anywhere; }
+  .rn-ledger td[data-label] { display: flex; justify-content: space-between; gap: 0.75rem; }
+  .rn-ledger td[data-label]::before { content: attr(data-label); @apply text-ink-2; }
+  .rn-ledger td:last-child { @apply pt-3 font-medium; }
+}
+
+/* Neutral text on light dashboard surfaces. Preserve status and action colours. */
+:root:not(.dark) .dashboard-content {
+  --color-brand-ink: #000;
+  --color-brand-ink2: #262626;
+  --foreground: #000;
+  --card-foreground: #000;
+  --muted-foreground: #262626;
+  color: var(--foreground);
 }

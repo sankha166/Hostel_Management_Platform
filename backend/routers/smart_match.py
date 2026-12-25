@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query
 
 from lib.authz import current_member
 from lib.db import db
+from lib.inventory import quote,reserved,category
 from models.nexus import Recommendation, SmartPrefs
 
 router = APIRouter()
@@ -21,19 +22,21 @@ async def _score_rooms(prefs: SmartPrefs, property_filter: dict | None = None, l
         return []
     prop_ids = list({r["property_id"] for r in rooms})
     props = {p["id"]: p for p in await db.properties.find(
-        {"id": {"$in": prop_ids}, "status": "active"}, {"_id": 0}).to_list(500)}
+        {"id": {"$in": prop_ids}, "status": "active","listed":{"$ne":False}}, {"_id": 0}).to_list(500)}
 
     # intelligence signals per property (Phase-2 heuristics over available data)
     complaints: dict[str, int] = {}
     async for c in db.complaints.find({"category": {"$exists": True}}, {"_id": 0, "property_id": 1}):
         complaints[c.get("property_id", "")] = complaints.get(c.get("property_id", ""), 0) + 1
 
+    holds=await reserved(prop_ids)
     results: list[Recommendation] = []
     for r in rooms:
         p = props.get(r["property_id"])
         if not p:
             continue
-        beds_left = max(0, int(r.get("beds_total", 0)) - int(r.get("beds_occupied", 0)))
+        r.update(quote(p,r))
+        beds_left = max(0, int(r.get("beds_total", 0)) - int(r.get("beds_occupied", 0))-holds[r["id"]])
         if beds_left <= 0:
             continue  # hard constraint: only available beds
         if prefs.city and p.get("city", "").lower() != prefs.city.lower():
@@ -112,14 +115,21 @@ async def _score_rooms(prefs: SmartPrefs, property_filter: dict | None = None, l
         results.append(Recommendation(
             property_id=p["id"], property_name=p.get("name", ""), property_city=p.get("city", ""),
             property_image=(p.get("images") or [""])[0], property_rating=rating,
-            room_id=r["id"], room_number=r.get("room_number", ""), room_type=r.get("room_type", ""),
+            label=category(r),room_id=r["id"], room_number="", room_type=r.get("room_type", ""),
             floor=int(r.get("floor", 0)), rent_amount=rent, beds_left=beds_left,
-            match_percentage=match_pct,
+            deposit_amount=r["deposit_amount"],quick=p.get("rules",{}).get("quick",False),match_percentage=match_pct,
             match_breakdown={"preference": int(round(pref)), "intelligence": int(round(intel))},
             reasoning=reasoning[:4],
         ))
     results.sort(key=lambda x: x.match_percentage, reverse=True)
-    return results[:limit]
+    groups={}
+    for result in results:
+        key=(result.property_id,result.label)
+        if key in groups:
+            groups[key].beds_left+=result.beds_left
+            groups[key].rent_amount=min(groups[key].rent_amount,result.rent_amount)
+        else:groups[key]=result
+    return list(groups.values())[:limit]
 
 
 @router.get("/smart-match", response_model=list[Recommendation])

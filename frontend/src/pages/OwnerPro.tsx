@@ -1,3 +1,4 @@
+import {Metrics,Portfolio} from "@/components/PropertyPanels"
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -15,7 +16,7 @@ import { DocUpload, ImagesUpload } from "@/components/uploads";
 import { MapPicker } from "@/components/MapPicker";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FALLBACK_IMG, fmtDate, initials, inr } from "@/lib/format";
-import { GSTIN_RE, INDIA, PAN_RE, PHONE_RE, PIN_RE, STATES, cityFromDistrict } from "@/lib/india";
+import { GSTIN_RE, PAN_RE, PHONE_RE, PIN_RE, STATES, cityFromDistrict, districtOptions } from "@/lib/india";
 import { queryClient } from "@/lib/queryClient";
 import { useMe } from "@/lib/useMe";
 import { cn } from "@/lib/utils";
@@ -50,7 +51,7 @@ export function KycBanner({ status, reason }: { status: string; reason?: string 
   const cfg = {
     none: { tone: "border-line bg-lav-3", icon: <ShieldCheck className="h-5 w-5 text-violet-brand" />, t: "Complete your host profile to start listing", d: "Add your personal details, address, photograph, identity document and PAN card. Our team verifies it before you can add properties." },
     draft: { tone: "border-line bg-lav-3", icon: <ShieldCheck className="h-5 w-5 text-violet-brand" />, t: "Your host profile isn't submitted yet", d: "Finish the remaining details and documents, then submit for verification." },
-    pending: { tone: "border-[#FCD34D] bg-[#FFFBEB]", icon: <Clock className="h-5 w-5 text-[#B45309]" />, t: "Profile verification pending", d: "Our team is reviewing your documents (usually within 24 hours). You'll be notified by email and here." },
+    pending: { tone: "border-amber-100 bg-[#FFFBEB] dark:border-line", icon: <Clock className="h-5 w-5 text-[#B45309]" />, t: "Profile verification pending", d: "Our team is reviewing your documents. You can check the result in your profile." },
     rejected: { tone: "border-[#FCA5A5] bg-[#FEF2F2]", icon: <XCircle className="h-5 w-5 text-[#B91C1C]" />, t: "Verification needs changes", d: reason || "Please update your details and submit again." },
   }[status as "none" | "draft" | "pending" | "rejected"] ?? null;
   if (!cfg) return null;
@@ -58,7 +59,7 @@ export function KycBanner({ status, reason }: { status: string; reason?: string 
     <div className={cn("mb-5 flex flex-wrap items-center gap-3 rounded-2xl border p-4", cfg.tone)} data-testid="kyc-banner">
       {cfg.icon}
       <div className="min-w-0 flex-1"><p className="text-sm font-bold text-ink" data-testid="kyc-banner-title">{cfg.t}</p><p className="text-xs text-ink-2">{cfg.d}</p></div>
-      {status !== "pending" && <Link to="/owner/profile" className="btn-pill !py-2 text-xs" data-testid="kyc-banner-action">{status === "rejected" ? "Fix & resubmit" : "Complete profile"}<ArrowRight className="h-3.5 w-3.5" /></Link>}
+      <Link to="/owner/profile" className={status==="pending"?"btn-outline !py-2 text-xs":"btn-pill !py-2 text-xs"} data-testid="kyc-banner-action">{status === "rejected" ? "Fix & resubmit" : status==="pending"?"View status":"Complete profile"}<ArrowRight className="h-3.5 w-3.5" /></Link>
     </div>
   );
 }
@@ -83,7 +84,7 @@ function RevenueBars({ data }: { data: { month: string; revenue: number }[] }) {
 function RequestRow({ b }: { b: Booking }) {
   const act = useMutation({
     mutationFn: (a: "approve" | "reject") => apiPost(`/owner/bookings/${b.id}/${a}`),
-    onSuccess: (_, a) => { toast.success(a === "approve" ? "Accepted — stay created and tenant notified" : "Request declined"); inv("owner-dash", "owner-bookings", "owner-tenants", "owner-prop", "owner-props"); },
+    onSuccess: (_, a) => { toast.success(a === "approve" ? "Accepted — stay created and tenant notified" : "Request declined"); queryClient.invalidateQueries(); },
     onError: (e) => toast.error(errMsg(e)),
   });
   return (
@@ -132,45 +133,8 @@ export function OwnerOverview() {
       </div>
       <KycBanner status={me?.profile.kyc_status ?? "none"} reason={kyc.data?.rejection_reason} />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="card-soft p-5" data-testid="overview-card-properties">
-          <div className="flex items-start justify-between"><p className="text-sm font-semibold text-ink-2">Total Properties</p><IconBubble><Building2 className="h-5 w-5" /></IconBubble></div>
-          <p className="-mt-2 text-3xl font-extrabold text-ink">{x?.total_properties ?? "—"}</p>
-          <p className="mt-1 text-xs text-ink-2">{x ? `${x.properties_active} Active · ${x.properties_pending} Under Review` : ""}</p>
-        </div>
-        <div className="card-soft p-5" data-testid="overview-card-occupancy">
-          <div className="flex items-start justify-between"><p className="text-sm font-semibold text-ink-2">Occupancy Rate</p><IconBubble><Bed className="h-5 w-5" /></IconBubble></div>
-          <p className="-mt-2 text-3xl font-extrabold text-ink">{x ? `${x.occupancy}%` : "—"}</p>
-          <div className="mt-2 flex items-center gap-3"><p className="whitespace-nowrap text-xs text-ink-2">{x ? `${x.beds_occupied}/${x.beds_total} Beds Occupied` : ""}</p><div className="h-2 flex-1 rounded-full bg-lav-2"><div className="h-2 rounded-full bg-gradient-to-r from-violet-brand to-[#A855F7] transition-[width] duration-700" style={{ width: `${x?.occupancy ?? 0}%` }} /></div></div>
-        </div>
-        <div className="card-soft p-5" data-testid="overview-card-monthly">
-          <div className="flex items-start justify-between"><p className="text-sm font-semibold text-ink-2">Monthly Revenue</p><IconBubble><IndianRupee className="h-5 w-5" /></IconBubble></div>
-          <p className="-mt-2 text-3xl font-extrabold text-ink">{x ? inr(x.monthly_revenue) : "—"}</p>
-          <p className="mt-1 text-xs text-ink-2">Expected this month: {x ? inr(x.expected_monthly) : "—"}</p>
-          {x && <div className="mt-2"><Trend v={x.revenue_growth} /></div>}
-        </div>
-        <div className="card-soft p-5" data-testid="overview-card-requests">
-          <div className="flex items-start justify-between"><p className="text-sm font-semibold text-ink-2">Pending Requests</p><IconBubble><AlertTriangle className="h-5 w-5" /></IconBubble></div>
-          <div className="-mt-2 flex items-center gap-2"><p className="text-3xl font-extrabold text-ink">{x?.pending_requests ?? "—"}</p>{!!x?.pending_requests && <span className="rounded-full bg-[#FEE2E2] px-2 py-0.5 text-[11px] font-semibold text-[#B91C1C]">Action required</span>}</div>
-          <p className="mt-1 text-xs text-ink-2">{x ? `${x.pending_requests} bookings · ${x.open_complaints} open complaints` : ""}</p>
-        </div>
-      </div>
-
-      <div className="mt-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
-        {[
-          { t: "Total Tenants", v: x?.total_tenants ?? "—", s: x ? `Across ${x.properties_active} active properties` : "", ic: <Users className="h-4 w-4" />, id: "tenants" },
-          { t: "Rooms & Beds", v: x ? `${x.total_rooms} rooms` : "—", s: x ? `${x.beds_total} beds · ${x.beds_occupied} occupied · ${x.beds_total - x.beds_occupied} vacant` : "", ic: <Bed className="h-4 w-4" />, id: "rooms" },
-          { t: "Total Revenue", v: x ? inr(x.total_revenue) : "—", s: "All-time rent & bills collected", ic: <Wallet className="h-4 w-4" />, id: "total-revenue" },
-          { t: "Due Revenue", v: x ? inr(x.due_revenue) : "—", s: x ? `${inr(x.overdue_revenue)} overdue` : "", ic: <Clock className="h-4 w-4" />, id: "due-revenue" },
-        ].map((c) => (
-          <div key={c.id} className="card-soft p-4" data-testid={`overview-stat-${c.id}`}>
-            <p className="flex items-center gap-2 text-xs font-semibold text-ink-2"><span className="text-violet-brand">{c.ic}</span>{c.t}</p>
-            <p className={cn("mt-1.5 text-xl font-extrabold text-ink", c.id === "due-revenue" && x && x.due_revenue > 0 && "text-[#B45309]")}>{c.v}</p>
-            <p className="mt-0.5 text-[11px] text-ink-2">{c.s}</p>
-          </div>
-        ))}
-      </div>
-
+      {x?<Metrics items={[["Properties",x.total_properties],["Tenants",x.total_tenants],["Occupancy",x.occupancy+"%"],["Collected",inr(x.total_revenue)],["Rent due",inr(x.outstanding)],["Occupied beds",x.beds_occupied+"/"+x.beds_total]]}/>:d.isError?<button onClick={()=>d.refetch()}>Retry dashboard</button>:<div className="rn-loading h-36"/>}
+      <Portfolio preview/>
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <div className="card-soft p-5" data-testid="overview-revenue-chart">
           <div className="flex items-center justify-between"><p className="text-lg font-bold text-ink">Revenue Overview</p><span className="rounded-lg border border-line px-3 py-1 text-xs font-semibold text-ink-2">Last 6 Months</span></div>
@@ -211,210 +175,13 @@ export function OwnerOverview() {
         </div>
       </div>
 
-      <div className="card-soft mt-5 p-5" data-testid="overview-property-management">
-        <p className="text-lg font-bold text-ink">Property Management</p>
-        {x && x.property_summary.length === 0 && <div className="mt-3"><Empty icon={<Building2 className="h-5 w-5" />} title="No properties yet" hint={verified ? "Add your first hostel or PG." : "Get verified, then add your first hostel or PG."} action={addBtn} /></div>}
-        <div className="mt-2 divide-y divide-line">
-          {x?.property_summary.map((p) => (
-            <div key={p.id} className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 py-3 md:grid-cols-[auto_2fr_1fr_1fr_1fr_auto]" data-testid={`pm-row-${p.id}`}>
-              <img src={p.image || FALLBACK_IMG} alt="" className="h-12 w-12 rounded-lg object-cover" />
-              <div className="min-w-0"><p className="truncate font-bold text-ink">{p.name}</p><p className="text-xs text-ink-2">{p.city}{p.state && `, ${p.state}`}</p></div>
-              <p className="text-sm text-ink md:block" data-testid={`pm-occupied-${p.id}`}>{p.beds_occupied}/{p.beds_total} Occupied</p>
-              <p className="text-sm font-semibold text-ink">{inr(p.price_from)}/mo</p>
-              <div><Pill tone={statusTone(p.status)}>{STATUS_LABEL[p.status] ?? p.status}</Pill></div>
-              <div className="col-span-2 flex gap-2 md:col-span-1">
-                <Link to={`/owner/properties/${p.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:border-violet-brand" data-testid={`pm-manage-${p.id}`}><Settings2 className="h-3.5 w-3.5" />Manage</Link>
-                <Link to={`/owner/properties/${p.id}/edit`} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:border-violet-brand" data-testid={`pm-edit-${p.id}`}><Pencil className="h-3.5 w-3.5" />Edit</Link>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+
     </div>
   );
 }
 
-/* ============================ Owner profile & KYC ============================ */
-
-const EMPTY_KYC: KycIn = {
-  personal: { full_name: "", dob: "", gender: "", phone: "", alt_phone: "", email: "" },
-  address: { line1: "", state: "", district: "", city: "", pincode: "" },
-  business: { legal_name: "", brand_name: "", gstin: "", trade_license: "", business_email: "", operating_since: "", description: "" },
-  identity: { id_type: "aadhaar", id_number: "", pan_number: "" },
-  docs: { photo: "", id_proof: "", pan_card: "", business_doc: "" },
-};
-const ID_LABEL = { aadhaar: "Aadhaar Card", passport: "Passport", driving_license: "Driving Licence", voter_id: "Voter ID" } as const;
-
-function clientKycErrors(k: KycIn): string[] {
-  const e: string[] = [];
-  if (k.personal.full_name.trim().length < 3) e.push("Full name");
-  if (!k.personal.dob) e.push("Date of birth");
-  if (!PHONE_RE.test(k.personal.phone.trim())) e.push("Valid mobile number");
-  if (!k.address.line1.trim() || !k.address.state || !k.address.city.trim()) e.push("Full address");
-  if (!PIN_RE.test(k.address.pincode.trim())) e.push("6-digit PIN code");
-  if (!k.identity.id_number.trim()) e.push(`${ID_LABEL[k.identity.id_type]} number`);
-  if (!PAN_RE.test(k.identity.pan_number.trim().toUpperCase())) e.push("PAN (ABCDE1234F)");
-  if (k.business.gstin && !GSTIN_RE.test(k.business.gstin.trim().toUpperCase())) e.push("Valid GSTIN");
-  if (!k.business.legal_name.trim()) e.push("Legal business / host name");
-  if (!k.docs.photo) e.push("Photograph");
-  if (!k.docs.id_proof) e.push("Identity document");
-  if (!k.docs.pan_card) e.push("PAN card");
-  return e;
-}
-
-function useBlobUrl(id: string) {
-  return useQuery({ queryKey: ["file-blob", id], queryFn: () => apiBlobUrl(`/files/${id}`), enabled: !!id, staleTime: Infinity });
-}
-
-export function OwnerProfilePage() {
-  const { data: me } = useMe();
-  const kycQ = useQuery({ queryKey: ["owner-kyc"], queryFn: () => apiGet<Kyc>("/owner/kyc") });
-  const props = useQuery({ queryKey: ["owner-props"], queryFn: () => apiGet<OwnerProperty[]>("/owner/properties") });
-  const [k, setK] = useState<KycIn>(EMPTY_KYC);
-  const [tab, setTab] = useState("business");
-  useEffect(() => { if (kycQ.data) { const { personal, address, business, identity, docs } = kycQ.data; setK({ personal, address, business, identity, docs }); } }, [kycQ.data]);
-  const status = kycQ.data?.status ?? "draft";
-  const locked = status === "pending" || status === "verified";
-  const photo = useBlobUrl(k.docs.photo);
-  const set = <S extends keyof KycIn>(sec: S, patch: Partial<KycIn[S]>) => setK((cur) => ({ ...cur, [sec]: { ...cur[sec], ...patch } }));
-  const refresh = () => inv("owner-kyc", "me", "notifications");
-  const save = useMutation({ mutationFn: () => apiPut<Kyc>("/owner/kyc", k), onSuccess: () => { toast.success("Profile saved"); refresh(); }, onError: (e) => toast.error(errMsg(e)) });
-  const submit = useMutation({
-    mutationFn: async () => { await apiPut<Kyc>("/owner/kyc", k); return apiPost<Kyc>("/owner/kyc/submit"); },
-    onSuccess: () => { toast.success("Submitted for verification — we'll notify you once reviewed"); refresh(); },
-    onError: (e) => { toast.error(errMsg(e)); refresh(); },
-  });
-  const missing = clientKycErrors(k);
-  const p = props.data ?? [];
-  const beds = p.reduce((s, x) => s + x.beds_total, 0);
-  const occ = beds ? Math.round((p.reduce((s, x) => s + x.beds_occupied, 0) / beds) * 100) : 0;
-  const rating = p.length ? (p.reduce((s, x) => s + x.rating, 0) / p.length).toFixed(1) : "—";
-  const withDocs = p.filter((x) => x.status === "active").length;
-  const checks: [string, boolean][] = [
-    [`Identity Proof (${ID_LABEL[k.identity.id_type]} & PAN)`, !!k.docs.id_proof && !!k.docs.pan_card],
-    ["Photograph", !!k.docs.photo],
-    [`Property Ownership Deeds (${withDocs}/${p.length})`, p.length > 0 && withDocs === p.length],
-    ["Trade Licence / GSTIN Registration", !!(k.business.gstin || k.business.trade_license)],
-  ];
-  const districts = INDIA[k.address.state] ?? [];
-
-  return (
-    <div>
-      <p className="text-xs text-ink-2">Portal / My Account / <span className="font-semibold text-ink">Owner Profile</span></p>
-      <div className="mb-5 mt-1 flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">Owner Profile & Business Verification</h1><p className="mt-1 text-sm text-ink-2">Manage your personal identity, business details, documents and verified properties.</p></div>
-        {!locked && <div className="flex gap-2">
-          <button onClick={() => save.mutate()} disabled={save.isPending} className="rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:border-violet-brand" data-testid="kyc-save-button">{save.isPending ? "Saving…" : "Save Changes"}</button>
-          <button onClick={() => { if (missing.length) { toast.error(`Please complete: ${missing.join(", ")}`); return; } submit.mutate(); }} disabled={submit.isPending} className="btn-pill" data-testid="kyc-submit-button"><ShieldCheck className="h-4 w-4" />{submit.isPending ? "Submitting…" : "Submit for Verification"}</button>
-        </div>}
-      </div>
-      <KycBanner status={status} reason={kycQ.data?.rejection_reason} />
-
-      <div className="grid gap-5 lg:grid-cols-[340px_1fr]">
-        <div className="space-y-5">
-          <div className="card-soft overflow-hidden" data-testid="owner-profile-card">
-            <div className="h-20" style={{ backgroundImage: "linear-gradient(to right, var(--color-brand-bg2), var(--color-brand-bg3), var(--color-brand-line))" }} />
-            <div className="-mt-12 px-5 pb-5 text-center">
-              {photo.data ? <img src={photo.data} alt="" className="mx-auto h-24 w-24 rounded-full border-4 border-white object-cover shadow" data-testid="owner-profile-photo" />
-                : <span className="mx-auto flex h-24 w-24 items-center justify-center rounded-full border-4 border-white bg-violet-brand text-2xl font-extrabold text-white shadow">{initials(k.personal.full_name || me?.profile.full_name || "?")}</span>}
-              <p className="mt-2 text-xl font-extrabold text-ink" data-testid="owner-profile-name">{k.personal.full_name || me?.profile.full_name}</p>
-              <div className="mt-1.5 flex flex-wrap justify-center gap-2">
-                {status === "verified" ? <><span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-semibold text-[#B45309]"><Star className="h-3 w-3 fill-current" />Verified Host</span><span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]" data-testid="owner-kyc-status-pill"><BadgeCheck className="h-3 w-3" />KYC Verified</span></>
-                  : <span data-testid="owner-kyc-status-pill"><Pill tone={statusTone(status)}>{status === "pending" ? "Verification pending" : status === "rejected" ? "Needs changes" : "Not verified"}</Pill></span>}
-              </div>
-              {k.business.brand_name && <p className="mt-1.5 text-xs text-ink-2">{k.business.legal_name || k.business.brand_name}</p>}
-              <div className="mt-4 grid grid-cols-4 gap-1 border-y border-line py-3">
-                {[[p.length, "Properties"], [beds, "Total Beds"], [`${occ}%`, "Occupancy"], [rating, "Host Rating"]].map(([v, l]) => <div key={String(l)}><p className="font-extrabold text-ink">{v}</p><p className="text-[10px] text-ink-2">{l}</p></div>)}
-              </div>
-              <div className="mt-3 space-y-1.5 text-left text-xs text-ink-2">
-                <p className="flex items-center gap-2"><Mail className="h-3.5 w-3.5" />{k.personal.email || me?.profile.email}</p>
-                {k.personal.phone && <p className="flex items-center gap-2"><Phone className="h-3.5 w-3.5" />{k.personal.phone}</p>}
-                {k.address.city && <p className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5" />{[k.address.line1, k.address.city, k.address.state, k.address.pincode].filter(Boolean).join(", ")}</p>}
-              </div>
-              {status === "verified" && kycQ.data?.reviewed_at && <p className="mt-3 flex items-center gap-1.5 border-t border-line pt-3 text-left text-xs text-ink-2"><CheckCircle2 className="h-3.5 w-3.5 text-[#15803D]" />Verified Partner since {fmtDate(kycQ.data.reviewed_at)}</p>}
-            </div>
-          </div>
-          <div className="card-soft p-5" data-testid="kyc-checklist">
-            <p className="flex items-center gap-2 font-bold text-ink"><ShieldCheck className="h-4 w-4 text-violet-brand" />KYC & Legal Verification</p>
-            <div className="mt-3 space-y-2">{checks.map(([l, ok]) => (
-              <p key={l} className="flex items-center gap-2 text-xs">{ok ? <CheckCircle2 className="h-4 w-4 text-[#15803D]" /> : <span className="h-4 w-4 rounded-full border-2 border-line" />}<span className={cn("font-semibold", ok ? (status === "verified" ? "text-[#15803D]" : "text-ink") : "text-ink-2")}>{ok ? (status === "verified" ? "Verified" : "Provided") : "Missing"}</span><span className="text-ink">{l}</span></p>))}</div>
-            {status === "verified" && <div className="mt-4 flex items-center gap-2 rounded-xl bg-lav-3 p-3"><BadgeCheck className="h-6 w-6 text-[#15803D]" /><div><p className="text-xs font-bold text-ink">Residential Nexus Verified Host</p><p className="text-[11px] text-ink-2" data-testid="owner-host-code">#{kycQ.data?.host_code}</p></div></div>}
-            {!locked && missing.length > 0 && <p className="mt-3 text-[11px] text-[#B45309]" data-testid="kyc-missing-list">Still needed: {missing.join(", ")}</p>}
-          </div>
-        </div>
-
-        <div className="card-soft p-5">
-          <Tabs value={tab} onValueChange={setTab}>
-            <TabsList variant="line" className="mb-5 w-full justify-start overflow-x-auto">
-              {[["business", "Business Information"], ["personal", "Personal & Address"], ["documents", "Documents & Verification"], ["properties", "Properties Managed"]].map(([v, l]) => <TabsTrigger key={v} value={v} data-testid={`kyc-tab-${v}`}>{l}</TabsTrigger>)}
-            </TabsList>
-            <TabsContent value="business">
-              <p className="mb-4 font-bold text-ink">Business Profile Details</p>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Legal Business Name" req hint="As on GST / trade licence — or your full name if you rent as an individual"><input disabled={locked} value={k.business.legal_name} onChange={(e) => set("business", { legal_name: e.target.value })} className={input} data-testid="kyc-legal-name-input" /></Field>
-                <Field label="Brand / Host Name"><input disabled={locked} value={k.business.brand_name} onChange={(e) => set("business", { brand_name: e.target.value })} className={input} data-testid="kyc-brand-name-input" /></Field>
-                <Field label="GSTIN / Tax Registration" hint="Optional if turnover is below GST threshold"><div className="relative"><input disabled={locked} value={k.business.gstin} onChange={(e) => set("business", { gstin: e.target.value.toUpperCase().slice(0, 15) })} placeholder="19AACCG4820K1Z2" className={input} data-testid="kyc-gstin-input" />{GSTIN_RE.test(k.business.gstin) && <span className="absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-semibold text-[#15803D]"><Check className="h-3 w-3" />Valid</span>}</div></Field>
-                <Field label="Trade Licence No."><input disabled={locked} value={k.business.trade_license} onChange={(e) => set("business", { trade_license: e.target.value })} className={input} data-testid="kyc-trade-license-input" /></Field>
-                <Field label="Business Email"><input disabled={locked} type="email" value={k.business.business_email} onChange={(e) => set("business", { business_email: e.target.value })} className={input} data-testid="kyc-business-email-input" /></Field>
-                <Field label="Operating Since"><input disabled={locked} type="month" value={k.business.operating_since} onChange={(e) => set("business", { operating_since: e.target.value })} className={input} data-testid="kyc-operating-since-input" /></Field>
-                <Field label="Business Description" className="sm:col-span-2"><textarea disabled={locked} rows={3} value={k.business.description} onChange={(e) => set("business", { description: e.target.value })} className={input} data-testid="kyc-business-description-input" /></Field>
-              </div>
-            </TabsContent>
-            <TabsContent value="personal">
-              <p className="mb-4 font-bold text-ink">Personal Information</p>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Full Name (as on ID)" req><input disabled={locked} value={k.personal.full_name} onChange={(e) => set("personal", { full_name: e.target.value })} className={input} data-testid="kyc-full-name-input" /></Field>
-                <Field label="Date of Birth" req><input disabled={locked} type="date" value={k.personal.dob} onChange={(e) => set("personal", { dob: e.target.value })} className={input} data-testid="kyc-dob-input" /></Field>
-                <Field label="Gender"><select disabled={locked} value={k.personal.gender} onChange={(e) => set("personal", { gender: e.target.value })} className={input} data-testid="kyc-gender-select"><option value="">Select</option><option>Male</option><option>Female</option><option>Other</option></select></Field>
-                <Field label="Primary Mobile" req><input disabled={locked} value={k.personal.phone} onChange={(e) => set("personal", { phone: e.target.value })} placeholder="+91 98765 43210" className={input} data-testid="kyc-phone-input" /></Field>
-                <Field label="Alternate Contact"><input disabled={locked} value={k.personal.alt_phone} onChange={(e) => set("personal", { alt_phone: e.target.value })} className={input} data-testid="kyc-alt-phone-input" /></Field>
-                <Field label="Email"><input disabled={locked} type="email" value={k.personal.email} onChange={(e) => set("personal", { email: e.target.value })} className={input} data-testid="kyc-email-input" /></Field>
-              </div>
-              <p className="mb-4 mt-6 font-bold text-ink">Residential / Registered Address</p>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Address Line" req className="sm:col-span-2"><input disabled={locked} value={k.address.line1} onChange={(e) => set("address", { line1: e.target.value })} placeholder="House / plot no., street, locality" className={input} data-testid="kyc-address-line-input" /></Field>
-                <Field label="State" req><select disabled={locked} value={k.address.state} onChange={(e) => set("address", { state: e.target.value, district: "", city: "" })} className={input} data-testid="kyc-state-select"><option value="">Select state</option>{STATES.map((s) => <option key={s}>{s}</option>)}</select></Field>
-                <Field label="District"><select disabled={locked || !k.address.state} value={k.address.district} onChange={(e) => set("address", { district: e.target.value, city: e.target.value === "__other" ? "" : cityFromDistrict(e.target.value) })} className={input} data-testid="kyc-district-select"><option value="">Select district</option>{districts.map((d) => <option key={d}>{d}</option>)}<option value="__other">Other</option></select></Field>
-                <Field label="City / Town" req><input disabled={locked} value={k.address.city} onChange={(e) => set("address", { city: e.target.value })} className={input} data-testid="kyc-city-input" /></Field>
-                <Field label="PIN Code" req><input disabled={locked} inputMode="numeric" value={k.address.pincode} onChange={(e) => set("address", { pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} placeholder="700091" className={input} data-testid="kyc-pincode-input" /></Field>
-              </div>
-            </TabsContent>
-            <TabsContent value="documents">
-              <p className="mb-1 font-bold text-ink">Identity & Documents</p>
-              <p className="mb-4 text-xs text-ink-2">Documents are visible only to you and the Residential Nexus verification team.</p>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Identity Document Type" req><select disabled={locked} value={k.identity.id_type} onChange={(e) => set("identity", { id_type: e.target.value as KycIn["identity"]["id_type"] })} className={input} data-testid="kyc-id-type-select">{Object.entries(ID_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-                <Field label={`${ID_LABEL[k.identity.id_type]} Number`} req><input disabled={locked} value={k.identity.id_number} onChange={(e) => set("identity", { id_number: e.target.value.toUpperCase() })} placeholder={k.identity.id_type === "aadhaar" ? "1234 5678 9012" : ""} className={input} data-testid="kyc-id-number-input" /></Field>
-                <Field label="PAN Number" req><input disabled={locked} value={k.identity.pan_number} onChange={(e) => set("identity", { pan_number: e.target.value.toUpperCase().slice(0, 10) })} placeholder="ABCDE1234F" className={input} data-testid="kyc-pan-input" /></Field>
-                <div />
-                <DocUpload label="Your Photograph" hint="Clear face photo, JPG/PNG" imageOnly purpose="kyc_doc" required disabled={locked} value={k.docs.photo} onChange={(id) => set("docs", { photo: id })} testid="kyc-doc-photo" />
-                <DocUpload label={`${ID_LABEL[k.identity.id_type]} (front & back)`} purpose="kyc_doc" required disabled={locked} value={k.docs.id_proof} onChange={(id) => set("docs", { id_proof: id })} testid="kyc-doc-id-proof" />
-                <DocUpload label="PAN Card" purpose="kyc_doc" required disabled={locked} value={k.docs.pan_card} onChange={(id) => set("docs", { pan_card: id })} testid="kyc-doc-pan" />
-                <DocUpload label="GST Certificate / Trade Licence" hint="Optional now — required per property" purpose="kyc_doc" disabled={locked} value={k.docs.business_doc} onChange={(id) => set("docs", { business_doc: id })} testid="kyc-doc-business" />
-              </div>
-              <div className="mt-5 rounded-xl bg-lav-3 p-4 text-xs text-ink-2">
-                <p className="font-bold text-ink">How verification works</p>
-                <ol className="mt-1 list-decimal space-y-0.5 pl-4"><li>Fill Business, Personal & Address and Documents.</li><li>Click <b>Submit for Verification</b> — your profile locks while under review.</li><li>Our admin team checks your documents and you get an email + notification.</li><li>Once verified, you can add properties (each property is also reviewed before going live).</li></ol>
-              </div>
-            </TabsContent>
-            <TabsContent value="properties">
-              {p.length === 0 ? <Empty icon={<Building2 className="h-5 w-5" />} title="No properties yet" hint={status === "verified" ? "Add your first property." : "Get verified to start listing."} /> : (
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{p.map((x) => (
-                  <Link key={x.id} to={`/owner/properties/${x.id}`} className="card-hover flex gap-3 rounded-xl border border-line p-3" data-testid={`kyc-property-${x.id}`}>
-                    <img src={x.images[0] || FALLBACK_IMG} alt="" className="h-14 w-14 rounded-lg object-cover" />
-                    <div className="min-w-0"><p className="truncate text-sm font-bold text-ink">{x.name}</p><p className="text-[11px] text-ink-2">{x.city}</p><p className="mt-1 flex items-center gap-2 text-[11px] text-ink-2">{x.beds_total} Beds · {inr(x.price_from)}/mo <Pill tone={statusTone(x.status)}>{STATUS_LABEL[x.status] ?? x.status}</Pill></p></div>
-                  </Link>))}</div>)}
-            </TabsContent>
-          </Tabs>
-          {!locked && <div className="mt-6 flex justify-end gap-2 border-t border-line pt-4">
-            <button onClick={() => save.mutate()} disabled={save.isPending} className="rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:border-violet-brand" data-testid="kyc-save-bottom-button">Save Changes</button>
-            <button onClick={() => { if (missing.length) { toast.error(`Please complete: ${missing.join(", ")}`); return; } submit.mutate(); }} disabled={submit.isPending} className="btn-pill" data-testid="kyc-submit-bottom-button">Submit for Verification</button>
-          </div>}
-        </div>
-      </div>
-    </div>
-  );
-}
+// Keep existing imports of this page compatible with the canonical KYC flow.
+export { OwnerProfilePage } from "@/pages/OwnerProfilePage";
 
 /* ============================ Add / edit property wizard ============================ */
 
@@ -430,7 +197,7 @@ const STEPS = ["Legal & Location", "Property Details", "Photos", "Review & Submi
 
 function stepErrors(step: number, f: PropertyIn, editing: boolean): string[] {
   const e: string[] = [];
-  if (step === 0) {
+  if (step === 0 && !editing) {
     if (!f.docs.ownership_doc) e.push("Property ownership document");
     if (!f.docs.business_doc) e.push("GST certificate or trade licence");
     if (!f.state) e.push("State");
@@ -456,7 +223,7 @@ export function PropertyWizard() {
   const { data: me } = useMe();
   const existing = useQuery({ queryKey: ["owner-prop", id], queryFn: () => apiGet<OwnerPropertyDetail>(`/owner/properties/${id}`), enabled: editing });
   const [f, setF] = useState<PropertyIn>(EMPTY_PROP);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(editing?1:0);
   const [customAmenity, setCustomAmenity] = useState("");
   useEffect(() => {
     if (!editing && me) setF((c) => ({ ...c, contact_name: c.contact_name || me.profile.full_name, contact_phone: c.contact_phone || me.profile.phone, contact_email: c.contact_email || me.profile.email }));
@@ -470,11 +237,11 @@ export function PropertyWizard() {
   const totals = useMemo(() => ({ rooms: f.room_configs.reduce((s, r) => s + r.rooms_count, 0), beds: f.room_configs.reduce((s, r) => s + r.rooms_count * r.beds_per_room, 0), from: f.room_configs.length ? Math.min(...f.room_configs.map((r) => r.price)) : 0 }), [f.room_configs]);
   const save = useMutation({
     mutationFn: () => (editing ? apiPatch<{ id: string }>(`/owner/properties/${id}`, f) : apiPost<{ id: string; status: string }>("/owner/properties", f)),
-    onSuccess: (r) => { toast.success(editing ? "Property updated" : "Submitted for review — you'll be notified when it's live"); inv("owner-props", "owner-prop", "owner-dash", "properties", "notifications"); navigate(`/owner/properties/${r.id}`); },
+    onSuccess: (r) => { toast.success(editing ? "Property updated" : "Submitted for review — you'll be notified when it's live"); queryClient.invalidateQueries(); navigate(`/owner/properties/${r.id}`); },
     onError: (e) => toast.error(errMsg(e)),
   });
 
-  if (me && me.profile.role !== "admin" && me.profile.kyc_status !== "verified") {
+  if (!editing && me && me.profile.role !== "admin" && me.profile.kyc_status !== "verified") {
     return (
       <div className="mx-auto max-w-xl" data-testid="property-wizard-locked">
         <div className="card-soft p-8 text-center">
@@ -488,27 +255,28 @@ export function PropertyWizard() {
   }
 
   const next = () => { const e = stepErrors(step, f, editing); if (e.length) { toast.error(`Please add: ${e.join(", ")}`); return; } setStep((s) => Math.min(3, s + 1)); window.scrollTo({ top: 0, behavior: "smooth" }); };
-  const districts = INDIA[f.state] ?? [];
+  const districts = districtOptions(f.state, f.district);
   const query = [f.address, f.landmark, f.city, f.state, f.pincode].filter(Boolean).join(", ");
 
   return (
     <div>
       <Link to={editing ? `/owner/properties/${id}` : "/owner/properties"} className="inline-flex items-center gap-1 text-xs font-semibold text-ink-2 hover:text-violet-brand"><ArrowLeft className="h-3.5 w-3.5" />Back</Link>
       <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">{editing ? "Edit Property" : "Add New Property"}</h1>
-      <p className="mt-1 text-sm text-ink-2">{editing ? "Changes to a rejected listing re-submit it for review." : "Every listing is verified by our team before students can see it."}</p>
+      <p className="mt-1 text-sm text-ink-2">{editing ? "The registered address and verification documents are locked. Saving a rejected listing sends it for review." : "Every listing is verified by our team before students can see it."}</p>
       {existing.data?.status === "rejected" && <div className="mt-3 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]" data-testid="wizard-rejection-note"><b>Needs changes:</b> {existing.data.review_note}</div>}
 
-      <ol className="mt-5 grid grid-cols-4 gap-2" data-testid="wizard-steps">
+      {editing&&<Link className="btn-soft mt-4" to={"/owner/properties/"+id+"?tab=rooms"}>Manage rooms & room types</Link>}
+      <ol className={cn("mt-5 grid gap-2",editing?"grid-cols-3":"grid-cols-4")} data-testid="wizard-steps">
         {STEPS.map((s, i) => (
-          <li key={s}><button type="button" onClick={() => i < step && setStep(i)} className="w-full text-left" data-testid={`wizard-step-${i}`}>
+          <li key={s} hidden={editing && i===0}><button type="button" onClick={() => i < step && (!editing||i>0) && setStep(i)} className="w-full text-left" data-testid={`wizard-step-${i}`}>
             <div className={cn("h-1.5 rounded-full transition-colors", i <= step ? "bg-violet-brand" : "bg-lav-2")} />
-            <p className={cn("mt-1.5 hidden text-xs font-semibold sm:block", i === step ? "text-violet-brand" : "text-ink-2")}>{i + 1}. {s}</p>
+            <p className={cn("mt-1.5 hidden text-xs font-semibold sm:block", i === step ? "text-violet-brand" : "text-ink-2")}>{editing?i:i + 1}. {s}</p>
           </button></li>))}
       </ol>
-      <p className="mt-2 text-xs font-semibold text-violet-brand sm:hidden">Step {step + 1} of 4 · {STEPS[step]}</p>
+      <p className="mt-2 text-xs font-semibold text-violet-brand sm:hidden">Step {editing?step:step + 1} of {editing?3:4} · {STEPS[step]}</p>
 
       <div className="card-soft mt-5 p-5 sm:p-6" data-testid={`wizard-panel-${step}`}>
-        {step === 0 && (
+        {!editing && step === 0 && (
           <div className="space-y-6">
             <div>
               <p className="font-bold text-ink">Property & business documents</p>
@@ -552,7 +320,7 @@ export function PropertyWizard() {
               <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-bold text-ink">Room types & pricing</p>
                 {!editing && <div className="flex flex-wrap gap-1.5">{(["single", "double", "triple", "custom"] as const).map((t) => <button type="button" key={t} onClick={() => set({ room_configs: [...f.room_configs, newConfig(t)] })} className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-xs font-semibold capitalize hover:border-violet-brand" data-testid={`wizard-add-room-${t}`}><Plus className="h-3 w-3" />{t === "custom" ? "Custom" : `${t} sharing`}</button>)}</div>}
               </div>
-              {editing ? <p className="mt-2 rounded-xl bg-lav-3 p-3 text-xs text-ink-2">Rooms already exist for this property — add, edit or price them individually in the <b>Rooms</b> tab.</p> : (
+              {editing ? <p className="mt-2 rounded-xl bg-lav-3 p-3 text-xs text-ink-2"><Link className="font-semibold text-violet-brand" to={"/owner/properties/"+id+"?tab=rooms"}>Manage rooms, types and prices →</Link> Save basic changes first.</p> : (
                 <div className="mt-3 space-y-3">
                   {f.room_configs.map((r, i) => (
                     <div key={i} className="grid grid-cols-2 gap-3 rounded-xl border border-line p-3 sm:grid-cols-6" data-testid={`wizard-room-config-${i}`}>
@@ -618,7 +386,7 @@ export function PropertyWizard() {
         )}
 
         <div className="mt-6 flex justify-between gap-2 border-t border-line pt-4">
-          <button type="button" disabled={step === 0} onClick={() => setStep((s) => s - 1)} className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-ink disabled:opacity-40" data-testid="wizard-back-button"><ArrowLeft className="h-4 w-4" />Back</button>
+          <button type="button" disabled={step <= (editing?1:0)} onClick={() => setStep((s) => s - 1)} className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-ink disabled:opacity-40" data-testid="wizard-back-button"><ArrowLeft className="h-4 w-4" />Back</button>
           {step < 3 ? <button type="button" onClick={next} className="btn-pill" data-testid="wizard-next-button">Continue<ArrowRight className="h-4 w-4" /></button>
             : <button type="button" disabled={save.isPending} onClick={() => { const all = [0, 1, 2].flatMap((s) => stepErrors(s, f, editing)); if (all.length) { toast.error(`Please add: ${all.join(", ")}`); return; } save.mutate(); }} className="btn-pill" data-testid="wizard-submit-button">{save.isPending ? "Submitting…" : editing ? "Save Changes" : "Submit for Review"}</button>}
         </div>

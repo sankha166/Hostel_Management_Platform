@@ -73,10 +73,14 @@ export async function apiUpload<T>(path: string, file: File, fields: Record<stri
 }
 
 /** Authenticated binary GET → object URL for <img src> (img tags can't send auth headers). */
+export async function apiFileBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  const res = await fetch(`${BASE}${path}`, { credentials: "include", signal, cache: "no-store" });
+  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+  return res.blob();
+}
+
 export async function apiBlobUrl(path: string): Promise<string> {
-  const res = await fetch(`${BASE}${path}`, { credentials: "include" });
-  if (!res.ok) throw new ApiError(res.status, null);
-  return URL.createObjectURL(await res.blob());
+  return URL.createObjectURL(await apiFileBlob(path));
 }
 
 // The response type is yours to declare: nothing infers across the Python boundary, so a

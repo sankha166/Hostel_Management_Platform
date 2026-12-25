@@ -1,31 +1,55 @@
-import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { AccountMenu, useLogout } from "./AccountMenu";
+import {PropertyNav} from "./PropertyNav"
+import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router-dom";
 import { useState, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import {
-  BadgeCheck, Building2, CreditCard, Heart, Home, LayoutDashboard, LogOut, Menu, MessageSquare,
-  PlusSquare, Search, Settings, ShieldCheck, Sparkles, User, Utensils, Wallet, Star, MapPin, ArrowRight,
+  BadgeCheck, Gem, ReceiptText, Building2, CreditCard, Heart, Home, LayoutDashboard, LogOut, Menu, MessageSquare,
+  PlusSquare, Search, ShieldCheck, Sparkles, Utensils, Wallet, Star, MapPin, ArrowRight,
  Users,
  ChevronRight,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useMe, homeFor } from "@/lib/useMe";
-import { FALLBACK_IMG, initials, inr } from "@/lib/format";
+import { FALLBACK_IMG, inr } from "@/lib/format";
 import type { PropertyCard, Role } from "@/lib/types";
 import { NotificationBell } from "@/components/NotificationBell";
-import { ApiError, apiPost } from "@/lib/api";
-import { toast } from "sonner";
+import { ApiError } from "@/lib/api";
 
-export function Logo({ light = false, size = "md" }: { light?: boolean; size?: "sm" | "md" }) {
+export function Logo({
+  light = false,
+  blueBrand = false,
+  size = "md",
+}: {
+  light?: boolean;
+  blueBrand?: boolean;
+  size?: "sm" | "md";
+}) {
+  const iconClass = size === "sm" ? "h-6 w-6" : "h-8 w-8";
+
   return (
-    <Link to="/" className="flex items-center gap-2" data-testid="brand-logo-link">
-      <svg viewBox="0 0 40 40" className={size === "sm" ? "h-8 w-8" : "h-9 w-9"} aria-hidden>
-        <path d="M5 19 20 6l15 13" fill="none" stroke={light ? "#fff" : "var(--color-brand)"} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M10 17v16h20V17" fill="none" stroke={light ? "#fff" : "var(--color-brand)"} strokeWidth="3.4" strokeLinejoin="round" />
-        <path d="M16 33v-9h8v9" fill="none" stroke={light ? "#DBEAFE" : "var(--color-brand-deep)"} strokeWidth="3" strokeLinejoin="round" />
-      </svg>
-      <span className={cn("font-extrabold leading-[1.05] tracking-tight", size === "sm" ? "text-sm" : "text-[15px]", light ? "text-white" : "text-ink")}>
-        Residential <span className={light ? "text-[#DBEAFE]" : "text-violet-brand"}>Nexus</span>
+    <Link
+      to="/"
+      className="flex items-center gap-2"
+      data-testid="brand-logo-link"
+    >
+      <img
+        src="/favicon.png"
+        onError={e=>{e.currentTarget.hidden=true}}
+        alt="Residential Nexus logo"
+        className={`${iconClass} shrink-0 rounded-md object-contain`}
+      />
+      <span
+        className={cn(
+          "font-extrabold leading-[1.05] tracking-tight",
+          size === "sm" ? "text-base" : "text-xl",
+          blueBrand && "text-[#152338]",
+        )}
+      >
+        Residential{" "}
+        <span className={blueBrand ? "text-[#1765C0]" : light ? "text-[#DBEAFE]" : "text-violet-brand"}>
+          Nexus
+        </span>
       </span>
     </Link>
   );
@@ -79,7 +103,7 @@ export function Empty({ icon, title, hint, action }: { icon?: ReactNode; title: 
 
 export function StatCard({ label, value, icon, testid, sub }: { label: string; value: ReactNode; icon?: ReactNode; testid: string; sub?: ReactNode }) {
   return (
-    <div className="card-soft p-4 sm:p-5" data-testid={testid}>
+    <div className="card-soft rn-stat p-4 sm:p-5" data-testid={testid}>
       <div className="flex items-center gap-2 text-xs font-medium text-ink-2">{icon}{label}</div>
       <div className="mt-2 text-xl font-extrabold tracking-tight text-ink sm:text-[26px]">{value}</div>
       {sub && <div className="mt-1 text-xs text-ink-2">{sub}</div>}
@@ -95,18 +119,18 @@ function propertyMapsUrl(p: PropertyCard): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
-export function PropertyCardView({ p, wished, onWish, testid }: { p: PropertyCard; wished?: boolean; onWish?: (id: string) => void; testid?: string }) {
+export function PropertyCardView({ p, wished, onWish, testid, landing }: { landing?: boolean; p: PropertyCard; wished?: boolean; onWish?: (id: string) => void; testid?: string }) {
   return (
     <div
-      className="card-soft card-hover flex h-[270px] overflow-hidden rounded-lg border border-[#DCE5EF] bg-white sm:h-[300px]"
+      className={cn("card-soft card-hover flex overflow-hidden rounded-lg bg-white", landing ? "min-h-[270px] sm:min-h-[300px]" : "h-[270px] border border-[#DCE5EF] sm:h-[300px]")}
       data-testid={testid ?? `property-card-${p.id}`}
     >
       {/* Left 40% Full-Height Image */}
-      <div className="relative h-full w-[40%] shrink-0 overflow-hidden">
+      <div className="relative w-[40%] shrink-0 overflow-hidden">
         <img
           src={p.images[0] || FALLBACK_IMG}
           alt={p.name}
-          className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
+          className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 hover:scale-105"
           loading="lazy"
         />
       </div>
@@ -116,8 +140,8 @@ export function PropertyCardView({ p, wished, onWish, testid }: { p: PropertyCar
         {/* Top: Title + Heart + Rating + City */}
         <div>
           <div className="flex items-start justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <h3 className="line-clamp-2 text-[15px] font-bold leading-snug text-[#17375F]">{p.name}</h3>
+            <div className={cn("flex min-w-0 gap-y-1", landing ? "flex-col items-start" : "flex-wrap items-center gap-x-2")}>
+              <h3 className={cn("line-clamp-2 text-[15px] font-bold leading-snug text-[#17375F]", landing && "min-h-[2lh] break-words")}>{p.name}</h3>
               {p.status === "active" && <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700" title="Approved property listing"><BadgeCheck className="h-3 w-3" />Verified</span>}
             </div>
             {onWish && (
@@ -182,47 +206,38 @@ const NAV: Record<Role, NavItem[]> = {
   student: [
     { to: "/student", label: "Dashboard", icon: <LayoutDashboard className="h-4 w-4" />, end: true },
     { to: "/explore", label: "Explore Hostels", icon: <Search className="h-4 w-4" /> },
-    { to: "/student/stay", label: "My Stay", icon: <Home className="h-2 w-10" /> },
+    { to: "/student/stay", label: "My Stay", icon: <Home className="h-4 w-4" /> },
     { to: "/student/smart-match", label: "Smart Match", icon: <Sparkles className="h-4 w-4" /> },
     { to: "/student/roommates", label: "Roommates", icon: <Users className="h-4 w-4" /> },
     { to: "/student/food", label: "Food Delivery", icon: <Utensils className="h-4 w-4" /> },
     { to: "/student/wallet", label: "Wallet", icon: <Wallet className="h-4 w-4" /> },
+    { to: "/student/nexus-plus", label: "Nexus Plus", icon: <Gem className="h-4 w-4" /> },
     { to: "/messages", label: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
     { to: "/student/wishlist", label: "Wishlist", icon: <Heart className="h-4 w-4" /> },
-    { to: "/profile", label: "Profile", icon: <User className="h-4 w-4" /> },
-    { to: "/settings", label: "Settings", icon: <Settings className="h-4 w-4" /> },
   ],
   owner: [
     { to: "/owner", label: "Overview", icon: <LayoutDashboard className="h-4 w-4" />, end: true },
-    { to: "/owner/properties", label: "My Properties", icon: <Building2 className="h-4 w-4" /> },
+    { to: "/owner/properties", label: "My Properties", end: true, icon: <Building2 className="h-4 w-4" /> },
     { to: "/owner/properties/new", label: "Add Property", icon: <PlusSquare className="h-4 w-4" /> },
     { to: "/owner/payments", label: "Rent Collection", icon: <CreditCard className="h-4 w-4" /> },
+    { to: "/owner/billing", label: "Billing", icon: <ReceiptText className="h-4 w-4" /> },
     { to: "/messages", label: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
-    { to: "/owner/profile", label: "Profile & KYC", icon: <User className="h-4 w-4" /> },
-    { to: "/settings", label: "Settings", icon: <Settings className="h-4 w-4" /> },
   ],
   admin: [
     { to: "/admin", label: "Control Center", icon: <ShieldCheck className="h-4 w-4" />, end: true },
     { to: "/owner", label: "Owner View", icon: <Building2 className="h-4 w-4" /> },
     { to: "/explore", label: "Explore Hostels", icon: <Search className="h-4 w-4" /> },
     { to: "/messages", label: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
-    { to: "/profile", label: "Profile", icon: <User className="h-4 w-4" /> },
-    { to: "/settings", label: "Settings", icon: <Settings className="h-4 w-4" /> },
   ],
 };
 
 function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void }) {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const logout = async () => {
-    await apiPost("/auth/logout");
-    queryClient.removeQueries({ queryKey: ["me"] });
-    navigate("/");
-  };
+  const selected=useLocation().pathname.match(/^\/owner\/properties\/([^/]+)(?:\/edit)?\/?$/)?.[1];
+  const { busy, logout } = useLogout();
   return (
     <div className="flex h-full flex-col">
       <div className="px-5 py-5"><Logo /></div>
-      <nav className="flex-1 space-y-1 overflow-y-auto px-2.5">
+      {selected&&selected!=="new"?<PropertyNav id={selected} close={onNavigate}/>:<nav className="flex-1 space-y-1 overflow-y-auto px-2.5">
         {NAV[role].map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} onClick={onNavigate}
             data-testid={`nav-${n.label.toLowerCase().replace(/\s+/g, "-")}`}
@@ -243,9 +258,9 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
             )}
           </NavLink>
         ))}
-      </nav>
+      </nav>}
       <div className="border-t border-line p-3">
-        <button onClick={() => void logout().catch(() => toast.error("Couldn't log out. Please try again."))} data-testid="nav-logout-button"
+        <button onClick={logout} disabled={busy} data-testid="nav-logout-button"
           className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-ink-2 transition-colors hover:bg-[#FEE2E2] hover:text-[#B91C1C]">
           <LogOut className="h-4 w-4" /> Logout
         </button>
@@ -258,7 +273,7 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
 export function DashboardLayout({ allow }: { allow?: Role[] }) {
   const { data, isLoading, error } = useMe();
   const location = useLocation();
-  if (isLoading) return <div className="app-page-background flex min-h-screen items-center justify-center bg-lav"><div className="h-10 w-10 animate-spin rounded-lg border-4 border-lav-2 border-t-violet-brand" /></div>;
+  if (isLoading) return <div className="app-page-background flex min-h-screen items-center justify-center bg-lav"><div role="status" aria-label="Loading dashboard" className="rn-loading h-2 w-48" /></div>;
   if (error && (!(error instanceof ApiError) || error.status !== 401)) {
     return <div className="app-page-background flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't reach your account.</p><button className="btn-pill" onClick={() => window.location.reload()}>Try again</button></div>;
   }
@@ -272,24 +287,31 @@ export function DashboardLayout({ allow }: { allow?: Role[] }) {
 }
 
 function DashboardInner({ allow }: { allow?: Role[] }) {
+  const [width,setWidth]=useState(256)
+  const resize=(v:number)=>setWidth(Math.min(380,Math.max(216,v)))
   const { data, isLoading, isError } = useMe();
   const [open, setOpen] = useState(false);
-  if (isLoading) return <div className="app-page-background flex min-h-screen items-center justify-center bg-lav"><div className="h-10 w-10 animate-spin rounded-lg border-4 border-lav-2 border-t-violet-brand" /></div>;
+  if (isLoading) return <div className="app-page-background flex min-h-screen items-center justify-center bg-lav"><div role="status" aria-label="Loading dashboard" className="rn-loading h-2 w-48" /></div>;
   if (isError || !data) return <div className="app-page-background flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't load your account.</p><Link to="/" className="btn-pill">Back home</Link></div>;
   if (!data.bootstrapped) return <Navigate to="/app" replace />;
   const role = data.profile.role;
   if (allow && !allow.includes(role)) return <Navigate to={homeFor(role)} replace />;
   const p = data.profile;
   return (
-    <div className="app-page-background min-h-screen bg-lav">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-line bg-white lg:block"><SidebarNav role={role} /></aside>
+    <div className="app-page-background min-h-screen bg-lav" style={{"--nav-width":width+"px"} as React.CSSProperties}>
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[var(--nav-width)] border-r border-line bg-white lg:block"><SidebarNav role={role} />
+      <div role="separator" tabIndex={0} aria-label="Resize navigation" aria-orientation="vertical" aria-valuemin={216} aria-valuemax={380} aria-valuenow={width}
+        className="absolute inset-y-0 -right-1 w-2 cursor-col-resize touch-none hover:bg-blue-400/20 focus-visible:bg-blue-400/30"
+        onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(e.clientX)}} onDoubleClick={()=>resize(256)}
+        onKeyDown={e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();resize(width+(e.key==="ArrowLeft"?-12:12))}}}/>
+      </aside>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="left" className="w-72 bg-white p-0" data-testid="mobile-nav-sheet">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           <SidebarNav role={role} onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
-      <div className="lg:pl-64">
+      <div className="dashboard-content lg:pl-[var(--nav-width)]">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-line bg-white/85 px-4 backdrop-blur-md sm:px-6">
           <div className="flex items-center gap-3">
             <button className="rounded-lg p-2 text-ink hover:bg-lav-3 lg:hidden" onClick={() => setOpen(true)} data-testid="mobile-menu-button" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
@@ -299,12 +321,7 @@ function DashboardInner({ allow }: { allow?: Role[] }) {
           <div className="flex items-center gap-2">
             <NotificationBell />
             <Link to="/messages" className="hidden rounded-lg p-2 text-ink-2 hover:bg-lav-3 sm:block" data-testid="header-messages-link" aria-label="Messages"><MessageSquare className="h-5 w-5" /></Link>
-            <Link to={role === "owner" ? "/owner/profile" : "/profile"} className="flex items-center gap-2 rounded-lg p-1 pr-3 hover:bg-lav-3" data-testid="header-profile-link">
-              {p.avatar_url ? <img src={p.avatar_url} alt="" className="h-8 w-8 rounded-lg object-cover" /> :
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-brand text-xs font-bold text-white">{initials(p.full_name)}</span>}
-              <span className="hidden flex-col leading-tight sm:flex"><span className="max-w-[140px] truncate text-sm font-semibold text-ink" data-testid="header-user-name">{p.full_name}</span>
-                {role === "owner" && <span className={cn("inline-flex items-center gap-1 text-[11px] font-semibold", p.kyc_status === "verified" ? "text-[#15803D]" : "text-[#B45309]")} data-testid="header-kyc-status">{p.kyc_status === "verified" ? <><BadgeCheck className="h-3 w-3" />Verified Host</> : p.kyc_status === "pending" ? "Verification pending" : "Not verified"}</span>}</span>
-            </Link>
+            <AccountMenu profile={p} />
           </div>
         </header>
         <main className="mx-auto max-w-7xl animate-fade-up px-4 py-6 sm:px-6 lg:px-8"><Outlet /></main>

@@ -4,7 +4,7 @@ frontend/src/lib/types.ts (keep both in the same edit)."""
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 def new_id() -> str:
@@ -79,13 +79,21 @@ PropertyType = Literal["hostel", "pg", "coliving", "apartment"]
 PropertyStatus = Literal["pending_review", "active", "suspended", "rejected"]
 
 
-class RoomConfig(BaseModel):
+class RoomCategory(BaseModel):
+    @field_validator("label", check_fields=False)
+    @classmethod
+    def category_name(cls,value):
+        if value.strip() in ("*","__proto__","constructor","toString","single","double","triple"):
+            raise ValueError("Choose a distinct custom type name")
+        return value.strip()
+
+class RoomConfig(RoomCategory):
     """One room category the owner offers; rooms are generated from it on create."""
     room_type: Literal["single", "double", "triple", "custom"]
-    label: str = ""
+    label: str = Field(default="",max_length=40)
     beds_per_room: int = Field(ge=1, le=8)
     rooms_count: int = Field(ge=1, le=200)
-    price: float = Field(gt=0)
+    price: float = Field(gt=0,le=10000000,allow_inf_nan=False)
     price_max: float | None = None  # optional custom price range upper bound
 
 
@@ -182,6 +190,8 @@ class KycAddress(BaseModel):
 
 
 class KycBusiness(BaseModel):
+    host_type: Literal["individual", "registered_business"] = "individual"
+    gst_registered: bool = False
     legal_name: str = ""
     brand_name: str = ""
     gstin: str = ""
@@ -199,9 +209,12 @@ class KycIdentity(BaseModel):
 
 class KycDocs(BaseModel):
     photo: str = ""         # file ids
-    id_proof: str = ""
+    id_proof: str = ""     # legacy combined identity document
+    id_proof_front: str = ""
+    id_proof_back: str = ""
     pan_card: str = ""
-    business_doc: str = ""  # optional GST certificate / trade licence
+    business_doc: str = ""  # GST certificate (legacy: GST / licence)
+    trade_license_doc: str = ""  # optional trade licence / registration proof
 
 
 class KycIn(BaseModel):
@@ -212,6 +225,12 @@ class KycIn(BaseModel):
     docs: KycDocs = Field(default_factory=KycDocs)
 
 
+class KycEvent(BaseModel):
+    action: Literal["submitted", "verified", "rejected", "profile_updated", "reverification_submitted"]
+    at: str
+    reason: str = ""
+
+
 class Kyc(KycIn):
     owner_id: str
     status: Literal["draft", "pending", "verified", "rejected"] = "draft"
@@ -220,6 +239,24 @@ class Kyc(KycIn):
     submitted_at: str | None = None
     reviewed_at: str | None = None
     updated_at: str | None = None
+    consented_at: str | None = None
+    history: list[KycEvent] = Field(default_factory=list)
+    revision_draft: KycIn | None = None
+    revision_updated_at: str | None = None
+
+
+class OwnerProfileEdit(BaseModel):
+    """Only non-verification contact and introduction fields may change directly."""
+    model_config = ConfigDict(extra="forbid")
+    alt_phone: str = Field(max_length=30)
+    business_email: str = Field(max_length=254)
+    description: str = Field(max_length=2000)
+
+
+class KycRevisionSubmit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    details: KycIn
+    consent: bool = False
 
 
 class FileRef(BaseModel):
@@ -242,6 +279,7 @@ class Notification(BaseModel):
 
 
 class Room(BaseModel):
+    label: str = ""
     id: str = Field(default_factory=new_id)
     property_id: str
     room_number: str
@@ -249,24 +287,28 @@ class Room(BaseModel):
     floor: int = 1
     beds_total: int = Field(default=2, ge=1, le=8)
     beds_occupied: int = Field(default=0, ge=0)
-    rent_amount: float
+    rent_amount: float = Field(gt=0,le=10000000,allow_inf_nan=False)
     amenities: list[str] = []
     status: Literal["active", "maintenance"] = "active"
     created_at: str | None = None
 
 
-class RoomIn(BaseModel):
-    room_number: str
+class RoomIn(RoomCategory):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    label: str = Field(default="", max_length=40)
+    status: Literal["active","maintenance"] = "active"
+    room_number: str = Field(min_length=1,max_length=25)
     room_type: Literal["single", "double", "triple", "custom"] = "double"
     floor: int = Field(default=1, ge=0, le=30)
     beds_total: int = Field(default=2, ge=1, le=8)
-    rent_amount: float
+    rent_amount: float = Field(gt=0,le=10000000,allow_inf_nan=False)
     amenities: list[str] = []
 
 
 # ---- bookings & stays -------------------------------------------------------
 
 class Booking(BaseModel):
+    payment_id:str|None=None
     id: str = Field(default_factory=new_id)
     property_id: str
     property_name: str = ""
@@ -279,12 +321,16 @@ class Booking(BaseModel):
     room_type_pref: str = ""
     message: str = ""
     move_in_date: str | None = None
-    status: Literal["new", "approved", "rejected"] = "new"
+    status: Literal["new", "approved", "rejected","holding"] = "new"
     created_at: str | None = None
     decided_at: str | None = None
 
 
 class BookingIn(BaseModel):
+    priority:bool=False
+    category:str|None=None
+    expected_rent:float|None=None
+    expected_deposit:float|None=None
     property_id: str
     room_id: str | None = None
     message: str = ""
@@ -292,6 +338,11 @@ class BookingIn(BaseModel):
 
 
 class Stay(BaseModel):
+    advance: float = 0
+    bed: int | None = None
+    signature: str = ""
+    resident: dict = {}
+    location: dict = {}
     id: str = Field(default_factory=new_id)
     student_id: str
     student_name: str = ""
@@ -314,6 +365,7 @@ class Stay(BaseModel):
 # ---- payments ---------------------------------------------------------------
 
 class Payment(BaseModel):
+    period:str=""
     id: str = Field(default_factory=new_id)
     student_id: str
     student_name: str = ""
@@ -327,7 +379,7 @@ class Payment(BaseModel):
     due_date: str
     paid_date: str | None = None
     status: Literal["pending", "paid", "overdue", "waived"] = "pending"
-    method: Literal["stripe", "cash", "wallet", "demo", None] = None
+    method: Literal["stripe", "cash", "wallet", "demo", "upi","bank","qr",None] = None
     transaction_id: str | None = None
     rent_month: str = ""
     created_at: str | None = None
@@ -335,10 +387,11 @@ class Payment(BaseModel):
 
 class PaymentIn(BaseModel):
     """Owner creates a bill/charge for a tenant."""
+    period:str=Field(default="",max_length=48)
     stay_id: str
     type: Literal["rent", "electricity", "water", "maintenance", "deposit", "mess", "other"] = "other"
-    description: str = ""
-    amount: float = Field(gt=0)
+    description: str = Field(default="",max_length=250)
+    amount: float = Field(gt=0,le=10000000,allow_inf_nan=False)
     due_date: str
 
 
@@ -503,6 +556,9 @@ class SmartPrefs(BaseModel):
 
 
 class Recommendation(BaseModel):
+    label:str=""
+    deposit_amount:float=0
+    quick:bool=False
     property_id: str
     property_name: str
     property_city: str
