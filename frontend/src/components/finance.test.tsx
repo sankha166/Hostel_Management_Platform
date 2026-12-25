@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { Payment, Stay } from "@/lib/types";
+import { CollectCash } from "./CashCollection";
 import { Ledger, Directory, Receipt } from "./ResidentActions";
 import { ChargeMark, FilePicker, MethodMark } from "./FinanceTools";
 import { ActivityHighlights } from "./NotificationBell";
@@ -48,18 +49,36 @@ describe("Owner and tenant payment states",()=>{
       <FilePicker label="Proof" file={null} onChange={()=>{}}/></>);
     for(const text of ["Meals","Bank transfer","Choose file","Camera","environment"])expect(html).toContain(text);
   });
+  it("keeps bill attachments separate from the receipt camera",()=>{
+    const bill=render(<FilePicker cameraEnabled={false} file={null} label="Bill" onChange={()=>{}}/>);
+    expect(bill).toContain("application/pdf");
+    expect(bill).toContain("Choose file");
+    expect(bill).not.toContain("Camera");
+    expect(bill).not.toContain("capture=");
+  });
+  it("only offers cash collection for open, unconfirmed charges",()=>{
+    for(const p of [{...payment,review_pending:true},{...payment,cash_request:"req"},
+      {...payment,status:"paid" as const},{...payment,status:"waived" as const}]){
+      expect(render(<CollectCash payments={[p]}/>)).toBe("");
+    }
+    const requested=render(<Ledger pays={[{...payment,cash_collection_requested:"2026-12-25"}]}/>);
+    expect(requested).toContain("Cash requested");
+    expect(requested).toContain("Collect cash");
+    expect(requested).not.toContain("Send reminder");
+  });
   it("scopes new activity to the requested property",()=>{
     expect(render(<ActivityHighlights propertyId="h1"/>)).toContain("Verify payment");
     expect(render(<ActivityHighlights propertyId="h2"/>)).toBe("");
   });
-  it("renders the collection overview and resident cards",()=>{
+  it("renders the collection overview and full tenant table",()=>{
     const html=render(<OwnerPaymentsDashboard propertyId="h1" pays={[payment]}/>);
     expect(html).toContain("•••• 1234");
     expect(html).toContain("₹550");
     expect(html).toContain("Send reminder");
-    const tenant={...payment,room_number:"201",bed:1,rent_amount:5000,pending_dues:1,status:"active"} as unknown as Stay;
-    const cards=render(<Directory tenants={[tenant]} pays={[payment]} bookings={[]} reports={[]}/>);
-    expect(cards).toContain("View profile");
-    expect(cards).toContain("1 due");
+    const tenant={...payment,id:"s1",room_number:"201",bed:1,rent_amount:5000,pending_dues:1,status:"active"} as unknown as Stay;
+    const directory=render(<Directory tenants={[tenant]} pays={[payment]} bookings={[]} reports={[]}/>);
+    for(const label of ["<table","Monthly rent","Room / Bed","Contact","View profile","1 due","Collect cash","₹550"]){
+      expect(directory).toContain(label);
+    }
   });
 });

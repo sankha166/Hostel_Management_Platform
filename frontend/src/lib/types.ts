@@ -286,6 +286,9 @@ export interface Payment {
   invoice_file?: string;
   student_note?: string;
   approval_file?: string;
+  approval_method?: "saved" | "drawn";
+  approval_id?: string;
+  cash_collection_requested?: string | null;
   approved_at?: string;
   approver_name?: string;
   room_number?: string;

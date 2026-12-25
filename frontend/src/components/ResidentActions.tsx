@@ -1,5 +1,6 @@
+import { CollectCash, CashDialog, canCollectCash } from "./CashCollection";
 import { ChargeMark, MethodMark, ReviewDialog, IssueDocument, Invoice } from "./FinanceTools";
-import { BedDouble, ChevronRight as ProfileArrow, CalendarDays, UsersRound, BadgeCheck, Clock3, FileCheck2 } from "lucide-react";
+import { ChevronRight as ProfileArrow, UsersRound, BadgeCheck, FileCheck2 } from "lucide-react";
 import { PayButton } from "./Collections";
 import { Download, Search, BellRing, ChevronLeft, ChevronRight } from "lucide-react";
 import { TenantProfileDialog, TenantProfileButton, PaymentBadge, exportPayments } from "./TenantProfile";
@@ -26,7 +27,7 @@ export function Receipt({ p, owner = false }: { p: Payment; owner?: boolean }) {
     </button>
   );
 }
-export function Person({ name, src }: { name: string; src?: string }) {
+export function Person({ name, src, status }: { name: string; src?: string; status?: string }) {
   return (
     <span className="inline-flex min-w-0 max-w-full items-center gap-2.5 text-left">
       <span className="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-blue-50 text-sm font-semibold text-blue-700">
@@ -41,11 +42,13 @@ export function Person({ name, src }: { name: string; src?: string }) {
           />
         )}
       </span>
-      <span className="min-w-0 break-words font-semibold [overflow-wrap:anywhere]">{name}</span>
+      <span className="min-w-0 break-words font-semibold [overflow-wrap:anywhere]">{name}
+        {status&&<small className="font-normal">{status}</small>}
+      </span>
     </span>
   );
 }
-export function Ledger({ pays, allPayments = pays }: { pays: Payment[]; allPayments?: Payment[] }) {
+export function Ledger({ pays, allPayments = pays, title="Transactions & rent ledger" }: { pays: Payment[]; allPayments?: Payment[]; title?:string }) {
   const [filter,setFilter] = useState("all"), [search,setSearch]=useState(""), [page,setPage]=useState(0);
   const a = useAction();
   const [sp,change]=useSearchParams(), [selected,setSelected]=useState<Payment|null>(null);
@@ -59,9 +62,10 @@ export function Ledger({ pays, allPayments = pays }: { pays: Payment[]; allPayme
   const today=new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Kolkata"});
   return (
     <>
+      {current&&canCollectCash(current)&&current.cash_collection_requested&&<CashDialog options={[current]} close={close}/>}
       {target&&<ReviewDialog key={target.id+"-"+target.review_id+"-"+target.status} p={target} close={close}/>}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-4 sm:p-5">
-        <div><h2 className="text-base font-semibold text-ink">Transactions & rent ledger</h2><p className="mt-1 text-xs text-ink-2">{rows.length} matching charges</p></div>
+        <div><h2 className="text-base font-semibold text-ink">{title}</h2><p className="mt-1 text-xs text-ink-2">{rows.length} matching charges</p></div>
         <button className="btn-outline !py-2 text-xs" disabled={!rows.length} onClick={()=>exportPayments(rows)}><Download size={15}/> Export CSV</button>
         <div className="flex w-full flex-wrap items-center gap-2">
           <div className="relative min-w-[180px] flex-1"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-2"/><input aria-label="Search payment ledger" className="rn-field !pl-9" placeholder="Search tenant, room, property or reference" value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/></div>
@@ -90,36 +94,16 @@ export function Ledger({ pays, allPayments = pays }: { pays: Payment[]; allPayme
                 </td>
                 <td data-label={p.status==="paid"?"Paid":"Due"}>{fmtDate(p.paid_date||p.due_date)}</td>
                 <td data-label="Amount">{inr(p.amount)}</td>
-                <td data-label="Method"><MethodMark method={p.review_pending?p.review_method:p.cash_request?"cash":p.method}/></td>
+                <td data-label="Method"><MethodMark method={p.review_pending?p.review_method:p.cash_request||p.cash_collection_requested?"cash":p.method}/></td>
                 <td data-label="Status"><PaymentBadge payment={p}/></td>
                 <td>
                   <div className="flex flex-wrap gap-3 text-xs">
                     <TenantProfileButton initialTab={1} target={{propertyId:p.property_id,studentId:p.student_id,name:p.student_name,avatar:p.avatar_url,stayId:p.stay_id??undefined}}>History</TenantProfileButton>
-                    {due(p)&&!p.review_pending&&!p.cash_request&&<button disabled={a.isPending||p.reminder_date===today} className="inline-flex items-center gap-1 text-violet-brand disabled:opacity-50" onClick={()=>a.mutate({run:()=>apiPost("/owner/payments/"+p.id+"/reminder"),message:"In-app reminder sent"})}><BellRing size={13}/>{p.reminder_date===today?"Reminded today":"Send reminder"}</button>}
+                    {due(p)&&!p.review_pending&&!p.cash_request&&!p.cash_collection_requested&&<button disabled={a.isPending||p.reminder_date===today} className="inline-flex items-center gap-1 text-violet-brand disabled:opacity-50" onClick={()=>a.mutate({run:()=>apiPost("/owner/payments/"+p.id+"/reminder"),message:"In-app reminder sent"})}><BellRing size={13}/>{p.reminder_date===today?"Reminded today":"Send reminder"}</button>}
                     {p.review_pending&&<button className="fin-primary" onClick={()=>setSelected(p)}><FileCheck2 size={15}/> Review & sign</button>}
                     {p.status==="paid"&&<button className="fin-link" onClick={()=>setSelected(p)}>Details</button>}
                     <Invoice p={p} owner/>
-                    {due(p) && !p.review_pending && !p.cash_request && (
-                      <button
-                        disabled={a.isPending}
-                        className="font-semibold text-violet-brand"
-                        onClick={() =>
-                          confirm(
-                            "Confirm receipt of " +
-                              inr(p.amount) +
-                              " in cash from " +
-                              p.student_name +
-                              "? The tenant must countersign.",
-                          ) &&
-                          a.mutate({
-                            run: () => apiPost("/owner/payments/" + p.id + "/record-cash"),
-                            message: "Waiting for tenant confirmation",
-                          })
-                        }
-                      >
-                        Collect cash
-                      </button>
-                    )}
+                    <CollectCash payments={[p]}/>
                     {p.status === "paid" && <Receipt p={p} owner />}
                   </div>
                 </td>
@@ -136,73 +120,116 @@ export function Ledger({ pays, allPayments = pays }: { pays: Payment[]; allPayme
     </>
   );
 }
-export function Directory({
-  tenants,
-  bookings,
-}: {
+export function Directory({tenants, bookings, pays}: {
   bookings: Booking[];
   reports: Complaint[];
   tenants: Stay[];
   pays: Payment[];
 }) {
   const [scope, setScope]=useState("all");
-  const [q, set] = useState(""),
-    [sp, change] = useSearchParams();
-  const invites = bookings.filter(
-    (b) => b.status==="invited" &&
-      [b.student_name, b.student_email, b.room_number].join(" ").toLowerCase().includes(q.toLowerCase()),
-  );
-  const rows = tenants.filter(t=>scope==="all"||(scope==="dues"?!!t.pending_dues:!t.pending_dues)).filter((t) =>
-    [t.student_name, t.room_number, t.resident?.phone, t.resident?.email]
-      .join(" ")
-      .toLowerCase()
-      .includes(q.toLowerCase()),
-  );
-  const t = tenants.find((x) => x.id === sp.get("stay"));
+  const [q, setQuery]=useState("");
+  const [sp, change]=useSearchParams();
+  const query=q.trim().toLowerCase();
+  const matches=(...values:unknown[])=>values.join(" ").toLowerCase().includes(query);
+  const invites=bookings.filter(b=>b.status==="invited"&&matches(b.student_name,b.student_email,b.room_number));
+  const byStay=new Map<string,Payment[]>();
+  for (const p of pays) {
+    if(!p.stay_id||!due(p)) continue;
+    const charges=byStay.get(p.stay_id)??[];
+    charges.push(p);
+    byStay.set(p.stay_id,charges);
+  }
+  const hasDues=(t:Stay)=>byStay.has(t.id)||!!t.pending_dues;
+  const rows=tenants.filter(t=>(scope==="all"||hasDues(t)===(scope==="dues"))&&
+    matches(t.student_name,t.room_number,t.bed,t.resident?.phone,t.resident?.email,t.resident?.college));
+  const [reviewId,setReviewId]=useState("");
+  const review=pays.find(p=>p.id===reviewId&&p.review_pending);
+  const selected=tenants.find(t=>t.id===sp.get("stay"));
+  const view=(id:string)=>change({tab:"tenants",stay:id});
 
-  return (
-    <>
-      <section className="card-soft fin-head mb-5 flex flex-wrap items-center justify-between gap-3 p-4">
-        <div className="flex items-center gap-3"><span className="fin-mark blue"><UsersRound size={19}/></span><div><h2 className="font-semibold">Tenant directory</h2><p className="text-xs text-ink-2">{tenants.length} residents · {tenants.filter(t=>t.pending_dues).length} with dues</p></div></div>
-        <input aria-label="Find tenant" className="rn-field max-w-xs" placeholder="Name, room, phone or email" value={q} onChange={e=>set(e.target.value)}/>
-        <div className="fin-segment">{["all","dues","clear"].map(k=><button key={k} aria-pressed={scope===k} onClick={()=>setScope(k)}>{k==="dues"?"With dues":k==="clear"?"Clear":"All"}</button>)}</div>
-      </section>
-      {!!invites.length && (
-        <section className="card-soft mb-5 p-5">
-          <h2 className="mb-2 font-semibold">Tenant invitations</h2>
-          {invites.map((b) => (
-            <div key={b.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
-              <TenantProfileButton target={{propertyId:b.property_id,studentId:b.student_id,name:b.student_name,avatar:b.avatar_url}}><Person name={b.student_name} src={b.avatar_url}/></TenantProfileButton>
-              <span>{b.student_email}</span>
-              <span>
-                Room {b.room_number} · Bed {b.bed}
-              </span>
-              <span className="rounded-lg bg-blue-50 px-3 py-1 text-blue-800">
-                {b.status === "invited"
-                  ? "Awaiting tenant"
-                  : b.status === "approved"
-                    ? "Accepted"
-                    : b.decision || "Declined or cancelled"}
-              </span>
-            </div>
-          ))}
-        </section>
-      )}
-      <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
-        {rows.map(x=><button key={x.id} className="card-soft fin-resident min-w-0 p-5 text-left" onClick={()=>change({tab:"tenants",stay:x.id})}>
-          <span className="flex flex-wrap items-center justify-between gap-2"><Person name={x.student_name} src={x.resident?.avatar_url}/>
-            {x.pending_dues?<span className="fin-tag amber"><Clock3 size={14}/>{x.pending_dues} due</span>:<span className="fin-tag teal"><BadgeCheck size={14}/> Clear</span>}</span>
-          <span className="mt-3 block truncate text-xs text-ink-2">{[x.resident?.phone,x.resident?.email].filter(Boolean).join(" · ")||"Contact not provided"}</span>
-          <span className="my-4 flex flex-wrap items-center gap-2"><span className="fin-tag blue"><BedDouble size={14}/> Room {x.room_number}{x.bed?" · Bed "+x.bed:""}</span>
-          <span className="fin-tag slate"><CalendarDays size={13}/> Since {fmtDate(x.check_in)}</span></span>
-          <span className="flex items-center justify-between border-t border-line pt-3"><span className="text-sm font-semibold">{inr(x.rent_amount)} <span className="text-xs font-normal text-ink-2">/ month</span></span>
-            <span className="fin-link">View profile <ProfileArrow size={14}/></span></span>
-        </button>)}
+  return <>
+    <section className="card-soft w-full min-w-0 overflow-hidden rounded-lg">
+      <header className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5">
+        <div className="flex items-center gap-3">
+          <span className="fin-mark blue"><UsersRound size={19}/></span>
+          <div><h2 className="font-semibold">Tenant directory</h2>
+            <p className="text-xs text-ink-2">{tenants.length} residents · {tenants.filter(hasDues).length} with dues</p>
+          </div>
+        </div>
+        <div className="flex flex-1 flex-wrap items-center justify-start gap-3 sm:justify-end">
+          <div className="relative min-w-[210px] flex-1 sm:max-w-xs">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-2" size={15}/>
+            <input type="search" aria-label="Find tenant" className="rn-field !pl-9"
+              placeholder="Name, room, phone or email" value={q} onChange={e=>setQuery(e.target.value)}/>
+          </div>
+          <div className="fin-segment" role="group" aria-label="Filter tenant balances">
+            {["all","dues","clear"].map(k=><button key={k} className="whitespace-nowrap" aria-pressed={scope===k}
+              onClick={()=>setScope(k)}>{k==="dues"?"With dues":k==="clear"?"Clear":"All"}</button>)}
+          </div>
+        </div>
+      </header>
+      <div className="overflow-x-auto" role="region" aria-label="Tenant directory" tabIndex={0}>
+        <p className="px-4 pb-3 text-xs text-ink-2 md:hidden">Scroll sideways for room, rent and payment details.</p>
+        <table className="rn-table rn-tenants" data-testid="tenants-table">
+          <thead><tr>{["Tenant","Contact","Room / Bed","Move-in","Monthly rent","Dues","Actions"].map(label=>
+            <th key={label} scope="col">{label}</th>)}</tr></thead>
+          <tbody>{rows.map(x=>{
+            const charges=byStay.get(x.id)??[];
+            const reviews=charges.filter(p=>p.review_pending);
+            const count=charges.length||x.pending_dues||0;
+            const total=charges.reduce((n,p)=>n+p.amount,0);
+            const overdue=charges.some(p=>p.status==="overdue"&&canCollectCash(p));
+            return <tr key={x.id}>
+              <td>
+                <button type="button" className="text-left hover:text-violet-brand" onClick={()=>view(x.id)}>
+                  <Person name={x.student_name} src={x.resident?.avatar_url} status={x.status==="notice_given"?"Notice given":"Active"}/>
+                </button>
+              </td>
+              <td>{x.resident?.phone||"—"}<small>{x.resident?.email||"Email unavailable"}</small></td>
+              <td><span className="whitespace-nowrap font-medium">{x.room_number||"—"}{x.bed?" · Bed "+x.bed:""}</span>
+                <small className="capitalize">{[x.room_type?.replaceAll("_"," "),x.floor!=null?"Floor "+x.floor:""].filter(Boolean).join(" · ")}</small>
+              </td>
+              <td className="whitespace-nowrap">{fmtDate(x.check_in)}
+                {x.expected_check_out&&<small>Until {fmtDate(x.expected_check_out)}</small>}
+              </td>
+              <td className="whitespace-nowrap font-medium">{inr(x.rent_amount)}
+                {x.deposit_amount!=null&&<small className="font-normal">{inr(x.deposit_amount)} deposit</small>}
+              </td>
+              <td>{count?<><span className={"fin-tag "+(overdue?"coral":"amber")}>
+                {total?inr(total):count+" due"}</span>
+                {total>0&&<small>{reviews.length===count?"In review":charges.every(p=>p.cash_request)?"Awaiting tenant":count+" due"}</small>}
+              </>:<span className="fin-tag teal"><BadgeCheck size={14}/> Clear</span>}</td>
+              <td><div className="flex flex-col items-start gap-2 whitespace-nowrap">
+                <button className="fin-link" onClick={()=>view(x.id)}>View profile <ProfileArrow size={14}/></button>
+                {reviews.length===1&&<button className="fin-link" onClick={()=>setReviewId(reviews[0].id)}>Review & sign</button>}
+                <CollectCash payments={charges}/>
+              </div></td>
+            </tr>;
+          })}</tbody>
+        </table>
+        {!rows.length&&<p className="p-8 text-center text-sm text-ink-2">{tenants.length?"No matching residents.":"No tenants have moved in yet."}</p>}
       </div>
-      {!rows.length&&<p className="card-soft p-6 text-center text-sm text-ink-2">No matching residents.</p>}
-      {t&&<TenantProfileDialog key={t.id} target={{propertyId:t.property_id,studentId:t.student_id,name:t.student_name,avatar:t.resident?.avatar_url,stayId:t.id}} onClose={()=>change({tab:"tenants"})}/>}
-    </>
-  );
+      <footer className="border-t border-line px-5 py-3 text-xs text-ink-2" aria-live="polite">Showing {rows.length} of {tenants.length} residents</footer>
+    </section>
+    {!!invites.length&&scope==="all"&&<section className="card-soft mt-5 overflow-hidden rounded-lg">
+      <h2 className="p-4 font-semibold">Tenant invitations</h2>
+      <div className="overflow-x-auto">
+        <table className="rn-table min-w-[680px]" aria-label="Tenant invitations">
+          <thead className="bg-muted"><tr>{["Tenant","Email","Room / Bed","Status"].map(k=><th scope="col" key={k}>{k}</th>)}</tr></thead>
+          <tbody>{invites.map(b=><tr key={b.id}>
+            <td><TenantProfileButton target={{propertyId:b.property_id,studentId:b.student_id,name:b.student_name,avatar:b.avatar_url}}>
+              <Person name={b.student_name} src={b.avatar_url}/></TenantProfileButton></td>
+            <td>{b.student_email}</td><td>{b.room_number} · Bed {b.bed}</td>
+            <td><span className="fin-tag blue">Awaiting tenant</span></td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </section>}
+    {review&&<ReviewDialog key={review.id+"-"+review.review_id} p={review} close={()=>setReviewId("")}/>}
+    {selected&&<TenantProfileDialog key={selected.id}
+      target={{propertyId:selected.property_id,studentId:selected.student_id,name:selected.student_name,avatar:selected.resident?.avatar_url,stayId:selected.id}}
+      onClose={()=>change({tab:"tenants"})}/>}
+  </>;
 }
 export function StudentActions() {
   const bookings = useQuery({

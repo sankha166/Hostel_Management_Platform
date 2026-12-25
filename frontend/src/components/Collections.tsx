@@ -1,7 +1,7 @@
 import { FilePicker, fileData, MethodMark } from "./FinanceTools";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Landmark, Smartphone, QrCode } from "lucide-react";
+import { Banknote, Landmark, Smartphone, QrCode } from "lucide-react";
 import { toast } from "sonner";
 import { apiGet, apiPost, errMsg } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
@@ -84,12 +84,21 @@ export function PayButton({
   const q = useQuery({
     queryKey: ["options", p.id],
     queryFn: () =>
-      apiGet<{ accounts: Account[]; amount: number; demo: boolean; gateway: boolean }>(url + "/accounts"),
+      apiGet<{ accounts: Account[]; amount: number; demo: boolean; gateway: boolean; cash_requested:boolean }>(url + "/accounts"),
     enabled: open,
     staleTime: 0,
   });
   const data = q.data,
     account = data?.accounts.find((a) => a.id === selected);
+  const cash=useMutation({
+    mutationFn:()=>apiPost(url+"/request-cash"),
+    onSuccess:()=>{
+      toast.success("Owner notified. Confirm payment after handing over the cash.");
+      reset();
+      queryClient.invalidateQueries();
+    },
+    onError:e=>toast.error(errMsg(e)),
+  });
   const pay = useMutation({
     mutationFn: async (reference: string | null) => {
       if (reference === null) return startCheckout({ payment_id: p.id });
@@ -117,7 +126,7 @@ export function PayButton({
       <button className="btn-pill" data-testid={testid} onClick={() => setOpen(true)}>
         Pay now
       </button>
-      <Dialog open={open} onOpenChange={v=>{if(!v&&!pay.isPending)reset()}}>
+      <Dialog open={open} onOpenChange={v=>{if(!v&&!pay.isPending&&!cash.isPending)reset()}}>
         <DialogContent className="max-h-[92dvh] overflow-auto sm:!max-w-lg !p-5 !text-ink">
           <DialogTitle>Pay {data && inr(data.amount)}</DialogTitle>
           {q.isLoading ? (
@@ -166,7 +175,7 @@ export function PayButton({
                         <label>Note to owner (optional)<textarea className="rn-field mt-1" value={note} maxLength={500} onChange={e=>setNote(e.target.value)} placeholder="Payment date or other details"/></label>
                         <FilePicker file={proof} onChange={setProof} label="Payment proof (optional)"/>
                         <p className="text-xs text-ink-2">Show only this transaction. Hide unrelated balances and account details.</p>
-                        <button className="btn-pill" disabled={pay.isPending}>
+                        <button className="btn-pill" disabled={pay.isPending||cash.isPending}>
                           Submit for owner verification
                         </button>
                       </>
@@ -174,13 +183,16 @@ export function PayButton({
                   </form>
                 )}
                 {!account && (data.gateway || data.demo) && (
-                  <button className="btn-soft" disabled={pay.isPending} onClick={() => pay.mutate(null)}>
+                  <button className="btn-soft" disabled={pay.isPending||cash.isPending} onClick={() => pay.mutate(null)}>
                     {data.demo ? "Simulate payment · development only" : "Pay online"}
                   </button>
                 )}
-                {!data.accounts.length && !data.gateway && !data.demo && (
-                  <p>Contact your host for cash collection or payment details.</p>
-                )}
+                {!account&&<div className="space-y-2 border-t border-line pt-4">
+                  {data.cash_requested?<p className="fin-tag teal"><Banknote size={15}/> Cash collection requested</p>:
+                    <button type="button" className="fin-control w-full" disabled={cash.isPending||pay.isPending}
+                      onClick={()=>cash.mutate()}><Banknote size={17}/> {cash.isPending?"Requesting…":"Request cash collection"}</button>}
+                  <p className="text-xs text-ink-2">Your owner records the cash when you hand it over. You’ll then be asked to confirm the amount with your registered name.</p>
+                </div>}
               </>
             )
           )}

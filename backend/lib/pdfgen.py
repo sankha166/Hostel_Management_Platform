@@ -142,6 +142,8 @@ def receipt_pdf(pay: dict) -> bytes:
     if pay.get("approved_at"):
         lines.append(("Reviewed by", pay.get("approver_name") or "Property owner"))
         lines.append(("Approved (UTC)", pay["approved_at"][:16].replace("T", " ")))
+    if pay.get("approval_id"):
+        lines.append(("Approval ID", pay["approval_id"]))
     if pay.get("signature"):
         lines.append(("Cash confirmed by", pay["signature"]))
     if t.get("footer"):

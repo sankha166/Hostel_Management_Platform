@@ -16,7 +16,7 @@ def test_owner_finance_portal(monkeypatch):
 
     pid, sid, pay_id = (str(uuid4()) for _ in range(3))
     owner, student, outsider = [
-        dict(user_id=str(uuid4()), role=role, full_name=role.title(), email=f"{role}{pid}@example.test")
+        dict(user_id=str(uuid4()), role=role, full_name=role.title(), email=f"{uuid4().hex}@example.test")
         for role in ("owner", "student", "owner")
     ]
     who = owner

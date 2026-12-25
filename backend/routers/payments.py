@@ -16,13 +16,15 @@ from lib.payment_docs import (
 )
 from starlette.concurrency import run_in_threadpool
 from routers.operations import template
-from pydantic import Field
+from pydantic import Field, SecretStr
+from routers import payment_signatures
 from lib.email import receipt_email, send_once
 from lib.pdfgen import receipt_pdf
 from lib.util import month_label, next_due_date, now_iso, today_iso
 from models.nexus import CheckoutIn, CheckoutOut, Payment, PaymentIn, WalletTxn, new_id
 
 router = APIRouter()
+router.include_router(payment_signatures.router)
 
 WALLET_PACKAGES: dict[str, float] = {
     "topup_500": 500.0,
@@ -234,6 +236,24 @@ async def generate_rents(member: dict = Depends(owner_member), property_id: str 
     return {"created": created, "rent_month": label, "due_date": due}
 
 
+@router.post("/student/payments/{pid}/request-cash")
+async def request_collection(pid: str, member: dict = Depends(current_member)):
+    # A preference only. The payment stays open until the owner actually takes cash.
+    async with db.atomic("payment:" + pid):
+        pay = await db.payments.find_one({"id": pid, "student_id": member["user_id"]})
+        if not pay:
+            raise not_found()
+        await check_open(pay)
+        if not pay.get("cash_collection_requested"):
+            await db.payments.update_one({"id": pid}, {"$set": {"cash_collection_requested": now_iso()}})
+            await notify(
+                pay["owner_id"], "Cash collection requested",
+                f"{pay['student_name']} · {pay['description']} · ₹{pay['amount']:,.2f}",
+                f"/owner/properties/{pay['property_id']}?tab=payments&payment={pid}",
+            )
+    return {"ok": True}
+
+
 @router.post("/owner/payments/{payment_id}/record-cash")
 async def record_cash(payment_id: str, member: dict = Depends(owner_member)):
     pay = await db.payments.find_one({"id": payment_id}, {"_id": 0})
@@ -253,13 +273,13 @@ async def record_cash(payment_id: str, member: dict = Depends(owner_member)):
             raise HTTPException(409, "Resolve online checkout before collecting cash")
         await db.payments.update_one(
             {"id": payment_id},
-            {"$set": {"cash_request": new_id(), "requested_at": now_iso(), "collector": member["user_id"]}},
+            {"$set": {"cash_collection_requested": None, "cash_request": new_id(), "requested_at": now_iso(), "collector": member["user_id"]}},
         )
         await notify(
             pay["student_id"],
             "Confirm cash payment",
-            f"{pay['property_name']} · ₹{pay['amount']}",
-            "/student/stay",
+            f"{pay['description']} · ₹{pay['amount']}",
+            student_link(pay),
         )
     return {"ok": True}
 
@@ -570,6 +590,7 @@ async def settle(pay, method, ref, verified=False, account=None, receipt=None):
             {
                 "$set": dict(
                     status="pending",
+                    cash_collection_requested=None,
                     review_pending=True,
                     review_method=method,
                     review_reference=ref,
@@ -607,6 +628,7 @@ async def settle(pay, method, ref, verified=False, account=None, receipt=None):
                 method=method,
                 transaction_id=ref,
                 cash_request=None,
+                cash_collection_requested=None,
                 template=t,
                 manual=manual,
                 **attachment,
@@ -640,6 +662,7 @@ async def payment_options(pid: str, member: dict = Depends(current_member)):
             None
         ),
         amount=pay["amount"],
+        cash_requested=bool(pay.get("cash_collection_requested")),
         demo=demo_enabled(),
         gateway=bool(os.getenv("STRIPE_API_KEY")),
     )
@@ -705,6 +728,9 @@ async def transfer(pid: str, body: Transfer, member: dict = Depends(current_memb
 
 
 class Review(BaseModel):
+    saved_signature_id: str = Field(default="", max_length=64)
+    password: SecretStr = SecretStr("")
+    invoice: str = Field(default="", max_length=MAX_ENCODED)
     review_id: str = Field(default="", max_length=100)
     strokes: list[list[tuple[int, int]]] = Field(default_factory=list, max_length=100)
     receipt: str = Field(default="", max_length=MAX_ENCODED)
@@ -715,6 +741,10 @@ class Review(BaseModel):
 
 @router.post("/owner/payments/{pid}/review")
 async def review_payment(pid: str, body: Review, member: dict = Depends(owner_member)):
+    if body.accept and body.saved_signature_id:
+        if body.strokes:
+            raise HTTPException(422, "Choose one signature method")
+        await payment_signatures.confirm_password(member["user_id"], body.password)
     async with db.atomic("payment:" + pid):
         pay = await db.payments.find_one(
             {
@@ -737,12 +767,23 @@ async def review_payment(pid: str, body: Review, member: dict = Depends(owner_me
             )
             await notify(pay["student_id"], "Check payment reference", body.note, student_link(pay))
             return {"ok": True}
-        signature = render_signature(body.strokes)
+        if body.saved_signature_id:
+            signature = await payment_signatures.approval_mark(member["user_id"], body.saved_signature_id)
+        else:
+            signature = render_signature(body.strokes)
+        attachments = {}
+        if body.invoice:
+            if pay.get("invoice_file"):
+                raise HTTPException(409, "This bill already has an attachment. Reopen the review.")
+            invoice = await run_in_threadpool(normalize_document, decode_upload(body.invoice), as_pdf=True)
+            attachments["invoice_file"] = await save_attachment(db, invoice)
         receipt = None
         if body.receipt:
             receipt = await run_in_threadpool(normalize_document, decode_upload(body.receipt), as_pdf=True)
         approval_id = await save_attachment(db, signature)
         await db.payments.update_one({"id": pid}, {"$set": {
+            **attachments, "approval_id": new_id(),
+            "approval_method": "saved" if body.saved_signature_id else "drawn",
             "approval_file": approval_id, "approved_at": now_iso(), "approved_by": member["user_id"],
             "approver_name": member.get("full_name", "Property owner"),
         }})

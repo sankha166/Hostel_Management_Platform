@@ -23,7 +23,7 @@ function Avatar({ profile }: { profile: Profile }) {
 function Status({ profile }: { profile: Profile }) {
   const host = profile.role === "owner";
   if (profile.kyc_status === "verified") {
-    return <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400" data-testid="header-kyc-status">
+    return <span className="flex items-center gap-1 text-emerald-700 text-green dark:text-emerald-400" data-testid="header-kyc-status">
       <BadgeCheck size={13} />{host ? "Verified Host" : "Verified"}
     </span>;
   }
@@ -81,7 +81,7 @@ export function AccountMenu({ profile, publicPage = false, overlay = false, onOp
         <ChevronDown className="hidden size-4 opacity-75 transition-transform group-aria-expanded:rotate-180 sm:block" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={10} className="w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-card p-2 text-ink shadow-xl ring-ink/5" aria-label="Account">
-        <div className="fin-head mb-2 flex items-center gap-3 rounded-lg border border-line p-3">
+        <div className="mb-2 flex items-center gap-3 rounded-lg bg-lav-3 p-3">
           <Avatar profile={profile} />
           <div className="min-w-0 text-xs font-medium">
             <p className="truncate text-sm font-semibold">{profile.full_name}</p>
@@ -91,7 +91,7 @@ export function AccountMenu({ profile, publicPage = false, overlay = false, onOp
         </div>
         {links.map(({ label, to, icon: Icon }) => (
           <DropdownMenuItem key={to} render={<Link to={to} />} className={cn(row, Icon === Gem && "text-violet-brand", Icon === LayoutDashboard && "sm:hidden")}>
-            <span className={"fin-mark "+(Icon===Gem?"amber":Icon===UserRound?"blue":Icon===Settings?"violet":"teal")}><Icon /></span>{label}
+            <Icon />{label}
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator className="mx-2 my-1 bg-ink/10" />

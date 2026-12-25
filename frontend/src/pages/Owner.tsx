@@ -1,3 +1,4 @@
+import { CollectCash } from "@/components/CashCollection";
 import { ActivityHighlights } from "@/components/NotificationBell";
 import { ChargeMark, FilePicker, fileData } from "@/components/FinanceTools";
 import { ListFilter, Inbox } from "lucide-react";
@@ -192,10 +193,12 @@ function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
         </div>
       </div>
       {b.status === "holding" && (payment?.review_pending || payment?.cash_request) ? (
-        <Link to="?tab=payments" className="btn-soft">
+        <Link to={"?tab=payments&payment="+payment.id} className="btn-soft">
           {payment.review_pending ? "Review payment" : "Awaiting cash confirmation"}
         </Link>
       ) : b.status === "holding" ? (
+        <div className="flex flex-wrap items-center gap-3">
+        {payment&&<CollectCash payments={[payment]}/>}
         <button
           className="btn-soft"
           disabled={act.isPending}
@@ -203,6 +206,7 @@ function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
         >
           Release unpaid bed
         </button>
+        </div>
       ) : b.status === "invited" ? (
         <button className="btn-outline" disabled={act.isPending} onClick={() => act.mutate("reject")}>
           Cancel invitation
@@ -595,13 +599,14 @@ export function OwnerPropertyDetail() {
                 data-testid="bill-due-input"
               />
             </label>
-            <div className="sm:col-span-2"><FilePicker file={invoice} onChange={setInvoice} label="Attach bill now or add it later (optional)"/></div>
+            <div className="sm:col-span-2"><FilePicker cameraEnabled={false} file={invoice} onChange={setInvoice} label="Bill document or image (optional)"/>
+              <p className="mt-2 text-xs text-ink-2">Attach a bill or meter reading now, during review or after payment. Issue the payment receipt separately.</p></div>
             <button disabled={addBill.isPending} className="btn-pill" data-testid="bill-add-button">
               Add Bill
             </button>
           </form>
           <div className="card-soft overflow-hidden">
-            <Ledger pays={(pays.data ?? []).filter((x) => x.type !== "rent")} />
+            <Ledger title="Bill payments" pays={(pays.data ?? []).filter((x) => x.type !== "rent")} />
           </div>
         </TabsContent>
         <TabsContent value="report">
