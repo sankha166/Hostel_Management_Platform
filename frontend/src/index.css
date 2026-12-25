@@ -431,3 +431,9 @@ body:has(.dashboard-content) [data-slot="dialog-content"] {
   --muted-foreground: #262626;
   color: var(--foreground);
 }
+
+/* Dashboard navigation: preserve layout, use a high-contrast branded navy surface. */
+.rn-sidebar { background: linear-gradient(170deg, #173451 0%, #142b45 47%, #101e31 100%); color: #f3f7fd; }
+.rn-sidebar [data-testid="brand-logo-link"] { color: #fff; }
+.rn-sidebar nav { padding-top: 12px; }
+.rn-sidebar nav a:focus-visible, .rn-sidebar button:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }

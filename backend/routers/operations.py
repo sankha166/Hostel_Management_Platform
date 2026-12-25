@@ -2,6 +2,8 @@
 
 import base64
 import io
+import re
+import httpx
 from datetime import date
 from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, Response
@@ -141,6 +143,8 @@ async def upload_receipt(pid: str, file: UploadFile, member: dict = Depends(owne
 
 class Account(BaseModel):
     kind: Literal["bank", "upi", "qr"]
+    account_type: Literal["savings", "current"] = "savings"
+    primary: bool = False
     label: str = Field(min_length=1, max_length=48)
     holder: str = Field(default="", max_length=80)
     number: str = Field(default="", pattern=r"^([0-9]{6,24})?$")
@@ -162,10 +166,34 @@ class Account(BaseModel):
         return self
 
 
+@router.get("/owner/bank-directory/{ifsc}")
+async def bank_directory(ifsc: str, member: dict = Depends(owner_member)):
+    code = ifsc.upper()
+    if not re.fullmatch(r"[A-Z]{4}0[A-Z0-9]{6}", code):
+        raise HTTPException(422, "Enter a valid IFSC format")
+    # Only the public branch code is sent; account numbers and names never leave this API.
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            response = await client.get(f"https://ifsc.razorpay.com/{code}")
+        if response.status_code == 404:
+            raise HTTPException(404, "IFSC not found in the bank directory")
+        response.raise_for_status()
+        row = response.json()
+        return {"bank": row.get("BANK", ""), "branch": row.get("BRANCH", ""), "address": row.get("ADDRESS", "")}
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(503, "Bank directory unavailable. Check the IFSC and try again.")
+
+
 @router.get("/owner/properties/{pid}/accounts")
 async def accounts(pid: str, member: dict = Depends(owner_member)):
     await _own_property(member, pid)
-    return await db.collection_accounts.find({"property_id": pid}, {"_id": 0}).to_list(None)
+    rows = await db.collection_accounts.find({"property_id": pid}, {"_id": 0}).sort("primary", -1).to_list(None)
+    # Owners see masked account numbers; the authorized student payment endpoint
+    # retains the required transfer details.
+    for row in rows:
+        if row.get("number"):
+            row["number"] = "•••• " + row["number"][-4:]
+    return rows
 
 
 @router.post("/owner/properties/{pid}/accounts")
@@ -174,15 +202,35 @@ async def add_account(pid: str, body: Account, member: dict = Depends(owner_memb
         await _own_property(member, pid)
         if await db.collection_accounts.count_documents({"property_id": pid}) >= 10:
             raise HTTPException(409, "Remove an unused account first.")
-        fields = {"bank": {"holder", "number", "ifsc"}, "upi": {"upi"}, "qr": {"qr"}}[body.kind]
+        fields = {"bank": {"holder", "number", "ifsc", "account_type"}, "upi": {"upi"}, "qr": {"qr"}}[body.kind]
+        primary = body.primary or not await db.collection_accounts.count_documents({"property_id": pid})
+        aid = new_id()
         await db.collection_accounts.insert_one(
-            dict(id=new_id(), property_id=pid, **body.model_dump(include=fields | {"kind", "label"}))
+            dict(id=aid, property_id=pid, primary=primary, **body.model_dump(include=fields | {"kind", "label"}))
         )
+        if primary:
+            await db.collection_accounts.update_many({"property_id": pid, "id": {"$ne": aid}}, {"$set": {"primary": False}})
+    return {"ok": True}
+
+
+@router.post("/owner/properties/{pid}/accounts/{aid}/primary")
+async def prefer_account(pid: str, aid: str, member: dict = Depends(owner_member)):
+    async with db.atomic(pid):
+        await _own_property(member, pid)
+        if not await db.collection_accounts.find_one({"id": aid, "property_id": pid}):
+            raise not_found()
+        await db.collection_accounts.update_many({"property_id": pid}, {"$set": {"primary": False}})
+        await db.collection_accounts.update_one({"id": aid, "property_id": pid}, {"$set": {"primary": True}})
     return {"ok": True}
 
 
 @router.delete("/owner/properties/{pid}/accounts/{aid}")
 async def remove_account(pid: str, aid: str, member: dict = Depends(owner_member)):
-    await _own_property(member, pid)
-    await db.collection_accounts.delete_one({"id": aid, "property_id": pid})
+    async with db.atomic(pid):
+        await _own_property(member, pid)
+        await db.collection_accounts.delete_one({"id": aid, "property_id": pid})
+        if not await db.collection_accounts.find_one({"property_id": pid, "primary": True}):
+            first = await db.collection_accounts.find_one({"property_id": pid})
+            if first:
+                await db.collection_accounts.update_one({"id": first["id"], "property_id": pid}, {"$set": {"primary": True}})
     return {"ok": True}

@@ -1,7 +1,8 @@
 import { useSearchParams } from "react-router-dom";
 import { Inventory, Portfolio, Overview } from "@/components/PropertyPanels";
 import { PropertyRules } from "@/components/PropertyRules";
-import { Collections } from "@/components/Collections";
+import { OwnerPaymentsDashboard } from "@/components/OwnerPaymentsDashboard";
+import { TenantProfileButton } from "@/components/TenantProfile";
 import { Mail, Phone, CalendarDays } from "lucide-react";
 import { Person, Directory, Ledger } from "@/components/ResidentActions";
 import { sections } from "@/components/PropertyNav";
@@ -149,7 +150,7 @@ function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
     >
       <div className="min-w-0 grow space-y-3 text-sm">
         <div className="flex flex-wrap items-center gap-3">
-          <Person name={b.student_name} src={b.avatar_url} />
+          <TenantProfileButton target={{propertyId:b.property_id,studentId:b.student_id,name:b.student_name,avatar:b.avatar_url}}><Person name={b.student_name} src={b.avatar_url}/></TenantProfileButton>
           <span className="rounded-lg bg-blue-50 px-2 py-1 text-xs text-blue-700">
             {b.source === "owner" || b.status === "invited"
               ? "Invitation"
@@ -322,53 +323,10 @@ export function OwnerProperties() {
 }
 
 export function OwnerPayments() {
-  const pays = useQuery({
-    queryKey: ["owner-payments"],
-    queryFn: () => apiGet<Payment[]>("/owner/payments"),
-  });
-  const gen = useMutation({
-    mutationFn: () => apiPost<{ created: number; rent_month: string }>("/owner/payments/generate-rents"),
-    onSuccess: (r) => {
-      toast.success(`${r.created} rent bills generated for ${r.rent_month}`);
-      queryClient.invalidateQueries();
-    },
-    onError: (e) => toast.error(errMsg(e)),
-  });
-  const list = pays.data ?? [];
-  const collected = list.filter((p) => p.status === "paid").reduce((s, p) => s + p.amount, 0);
-  const due = list
-    .filter((p) => p.status === "pending" || p.status === "overdue")
-    .reduce((s, p) => s + p.amount, 0);
-  return (
-    <div>
-      <PageHeader
-        title="Rent Collection"
-        action={
-          <button
-            onClick={() => gen.mutate()}
-            disabled={gen.isPending}
-            className="btn-pill"
-            data-testid="generate-rents-button"
-          >
-            <Zap className="h-4 w-4" />
-            Generate this month's rent
-          </button>
-        }
-      />
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <StatCard testid="pay-stat-collected" label="Collected (all time)" value={inr(collected)} />
-        <StatCard testid="pay-stat-outstanding" label="Outstanding" value={inr(due)} />
-        <StatCard
-          testid="pay-stat-overdue"
-          label="Overdue bills"
-          value={list.filter((p) => p.status === "overdue").length}
-        />
-      </div>
-      <div className="card-soft p-5">
-        <Ledger pays={list} />
-      </div>
-    </div>
-  );
+  const pays=useQuery({queryKey:["owner-payments"],queryFn:()=>apiGet<Payment[]>("/owner/payments"),refetchInterval:20000});
+  return <div><PageHeader title="Payments & Payouts" subtitle="Track rent, tenant charges and collection accounts."/>
+    {pays.isLoading?<div className="rn-loading h-64"/>:pays.isError?<button className="btn-outline" onClick={()=>pays.refetch()}>Could not load payment records. Retry</button>:<OwnerPaymentsDashboard pays={pays.data??[]}/>}
+  </div>;
 }
 
 export function OwnerPropertyDetail() {
@@ -526,15 +484,8 @@ export function OwnerPropertyDetail() {
           <PropertyRules key={id} p={d} />
         </TabsContent>
         <TabsContent value="payments">
-          <Collections id={d.id} pays={pays.data ?? []} tenants={myTenants} />
-          {sp.get("stay") && (
-            <Link className="mb-4 block text-violet-brand" to="?tab=payments">
-              ← All tenants
-            </Link>
-          )}
-          <div className="card-soft overflow-hidden">
-            <Ledger pays={(pays.data ?? []).filter((x) => !sp.get("stay") || x.stay_id === sp.get("stay"))} />
-          </div>
+          {sp.get("stay")&&<Link className="mb-4 block text-violet-brand" to="?tab=payments">← All tenants</Link>}
+          <OwnerPaymentsDashboard pays={pays.data??[]} propertyId={d.id} stayId={sp.get("stay")}/>
         </TabsContent>
         <TabsContent value="bills">
           <form
@@ -644,10 +595,7 @@ export function OwnerPropertyDetail() {
                   <div>
                     <p className="font-bold text-ink">{c.title}</p>
                     <p className="text-xs text-ink-2">
-                      <Person
-                        name={c.student_name}
-                        src={myTenants.find((t) => t.student_id === c.student_id)?.resident?.avatar_url}
-                      />{" "}
+                      <TenantProfileButton target={{propertyId:c.property_id,studentId:c.student_id,name:c.student_name,avatar:myTenants.find(t=>t.student_id===c.student_id)?.resident?.avatar_url}}><Person name={c.student_name} src={myTenants.find(t=>t.student_id===c.student_id)?.resident?.avatar_url}/></TenantProfileButton>{" "}
                       · {fmtDate(c.created_at)}
                     </p>
                   </div>

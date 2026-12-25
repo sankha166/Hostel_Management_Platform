@@ -1,5 +1,6 @@
-import { PayButton, rentMonth } from "./Collections";
-import { apiPatch } from "@/lib/api";
+import { PayButton } from "./Collections";
+import { Download, Search, BellRing, ChevronLeft, ChevronRight } from "lucide-react";
+import { TenantProfileDialog, TenantProfileButton, PaymentBadge, paymentMethod, exportPayments } from "./TenantProfile";
 import type { Complaint } from "@/lib/types";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -8,7 +9,6 @@ import { toast } from "sonner";
 import type { Booking, Payment, Stay } from "@/lib/types";
 import { apiDownload, apiGet, apiPost, apiUpload, errMsg } from "@/lib/api";
 import { fmtDate, inr } from "@/lib/format";
-import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { useAction, due } from "./PropertyPanels";
 
 const download = (path: string) =>
@@ -65,94 +65,51 @@ export function Person({ name, src }: { name: string; src?: string }) {
     </span>
   );
 }
-export function Ledger({ pays }: { pays: Payment[] }) {
-  const [selected, set] = useState<Payment | null>(null);
+export function Ledger({ pays, allPayments = pays }: { pays: Payment[]; allPayments?: Payment[] }) {
+  const [filter,setFilter] = useState("all"), [search,setSearch]=useState(""), [page,setPage]=useState(0);
   const a = useAction();
-  const history = selected
-    ? pays.filter((p) => p.student_id === selected.student_id && p.property_id === selected.property_id)
-    : [];
-  function csv() {
-    const rows = [
-      [
-        "Tenant",
-        "Property",
-        "Description",
-        "Billing period",
-        "Amount INR",
-        "Due",
-        "Paid",
-        "Status",
-        "Method",
-        "Reference",
-      ],
-      ...history.map((p) => [
-        p.student_name,
-        p.property_name,
-        p.description,
-        p.period,
-        p.amount,
-        p.due_date,
-        p.paid_date,
-        p.review_pending ? "Under review" : p.status,
-        p.method,
-        p.transaction_id,
-      ]),
-    ];
-    const content = rows
-      .map((row) =>
-        row
-          .map(
-            (v) =>
-              '"' +
-              String(v ?? "")
-                .replace(/^([=+@\-\s])/, "'$1")
-                .replaceAll('"', '""') +
-              '"',
-          )
-          .join(","),
-      )
-      .join("\r\n");
-    const link = document.createElement("a");
-    link.download = "payment-history.csv";
-    link.href = URL.createObjectURL(new Blob(["\uFEFF" + content], { type: "text/csv" }));
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  }
+  const rows=pays.filter(p=>(filter==="all"||p.status===filter)&&[p.student_name,p.property_name,p.description,p.transaction_id,p.period,p.room_number,p.bed].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
+  const pages=Math.max(1,Math.ceil(rows.length/10)), index=Math.min(page,pages-1);
+  const visible=rows.slice(index*10,index*10+10);
+  const today=new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Kolkata"});
   return (
     <>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-4 sm:p-5">
+        <div><h2 className="text-base font-semibold text-ink">Transactions & rent ledger</h2><p className="mt-1 text-xs text-ink-2">{rows.length} matching charges</p></div>
+        <button className="btn-outline !py-2 text-xs" disabled={!rows.length} onClick={()=>exportPayments(rows)}><Download size={15}/> Export CSV</button>
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <div className="relative min-w-[180px] flex-1"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-2"/><input aria-label="Search payment ledger" className="rn-field !pl-9" placeholder="Search tenant, room, property or reference" value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/></div>
+          <div className="flex flex-wrap gap-1.5" aria-label="Filter payment status">{["all","paid","pending","overdue","waived"].map(v=><button type="button" aria-pressed={filter===v} key={v} onClick={()=>{setFilter(v);setPage(0)}} className={"rounded-md px-3 py-2 text-xs font-medium capitalize "+(filter===v?"bg-[#1765c0] text-white":"bg-lav-3 text-ink-2 hover:text-ink")}>{v}</button>)}</div>
+        </div>
+      </div>
       <div className="overflow-x-auto">
-        <table className="rn-table rn-ledger md:min-w-[720px]" data-testid="payments-table">
+        <table className="rn-table rn-ledger md:min-w-[760px]" data-testid="payments-table">
           <thead>
             <tr>
-              {["Tenant", "Description", "Due", "Amount", "Status", "Action"].map((k) => (
+              {["Tenant", "Description", "Date", "Amount", "Method", "Status", "Action"].map((k) => (
                 <th key={k}>{k}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {pays.map((p) => (
+            {visible.map((p) => (
               <tr key={p.id}>
                 <td>
-                  <button className="text-left font-semibold text-violet-brand" onClick={() => set(p)}>
-                    <Person name={p.student_name} src={p.avatar_url} />
-                  </button>
-                  <small className="block text-ink-2">{p.property_name}</small>
+                  <TenantProfileButton target={{propertyId:p.property_id,studentId:p.student_id,name:p.student_name,avatar:p.avatar_url,stayId:p.stay_id??undefined}}><Person name={p.student_name} src={p.avatar_url}/></TenantProfileButton>
+                  <small className="block text-ink-2">{p.property_name}{p.room_number?" · Room "+p.room_number:""}{p.bed?" · Bed "+p.bed:""}</small>
                 </td>
                 <td>
                   {p.description}
                   <small className="block">{p.period}</small>
                 </td>
-                <td data-label="Due">{fmtDate(p.due_date)}</td>
+                <td data-label={p.status==="paid"?"Paid":"Due"}>{fmtDate(p.paid_date||p.due_date)}</td>
                 <td data-label="Amount">{inr(p.amount)}</td>
-                <td
-                  data-label="Status"
-                  className={due(p) ? "text-amber-700 dark:text-amber-300" : "text-emerald-600"}
-                >
-                  {p.review_pending ? "Under review" : p.cash_request ? "Awaiting tenant" : p.status}
-                </td>
+                <td data-label="Method">{paymentMethod(p)}</td>
+                <td data-label="Status"><PaymentBadge payment={p}/></td>
                 <td>
                   <div className="flex flex-wrap gap-3 text-xs">
-                    <button onClick={() => set(p)}>History</button>
+                    <TenantProfileButton initialTab={1} target={{propertyId:p.property_id,studentId:p.student_id,name:p.student_name,avatar:p.avatar_url,stayId:p.stay_id??undefined}}>History</TenantProfileButton>
+                    {due(p)&&!p.review_pending&&!p.cash_request&&<button disabled={a.isPending||p.reminder_date===today} className="inline-flex items-center gap-1 text-violet-brand disabled:opacity-50" onClick={()=>a.mutate({run:()=>apiPost("/owner/payments/"+p.id+"/reminder"),message:"In-app reminder sent"})}><BellRing size={13}/>{p.reminder_date===today?"Reminded today":"Send reminder"}</button>}
                     {p.review_pending && (
                       <div className="grid gap-1">
                         <span>
@@ -229,39 +186,18 @@ export function Ledger({ pays }: { pays: Payment[] }) {
             ))}
           </tbody>
         </table>
-        {!pays.length && <p className="p-5 text-sm text-ink-2">No charges yet.</p>}
+        {!rows.length && <p className="p-8 text-center text-sm text-ink-2">{allPayments.length?"No charges match your filters.":"No charges yet."}</p>}
       </div>
-      <Dialog open={!!selected} onOpenChange={(v) => !v && set(null)}>
-        <DialogContent className="max-h-[85vh] overflow-auto">
-          <DialogTitle>{selected?.student_name} · Payment history</DialogTitle>
-          {history.map((p) => (
-            <div key={p.id} className="flex justify-between gap-3 border-b border-line pb-3 text-sm">
-              <div>
-                {p.description} {p.period}
-                <p className="text-xs text-ink-2">
-                  {fmtDate(p.paid_date || p.due_date)} ·{" "}
-                  {p.review_pending ? "Under review" : p.method || p.status}{" "}
-                  {p.signature && " · Signed by " + p.signature}
-                </p>
-              </div>
-              <div>
-                {inr(p.amount)} {p.status === "paid" && <Receipt p={p} owner />}
-              </div>
-            </div>
-          ))}
-          <button className="btn-pill" onClick={csv}>
-            Download CSV
-          </button>
-        </DialogContent>
-      </Dialog>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3 text-xs text-ink-2">
+        <span>{rows.length?index*10+1:0}–{Math.min((index+1)*10,rows.length)} of {rows.length} transactions</span>
+        <div className="flex items-center gap-2"><button aria-label="Previous page" className="rounded-md border border-line p-2 disabled:opacity-40" disabled={index===0} onClick={()=>setPage(index-1)}><ChevronLeft size={15}/></button><span>{index+1} / {pages}</span><button aria-label="Next page" className="rounded-md border border-line p-2 disabled:opacity-40" disabled={index+1>=pages} onClick={()=>setPage(index+1)}><ChevronRight size={15}/></button></div>
+      </div>
     </>
   );
 }
 export function Directory({
   tenants,
-  pays,
   bookings,
-  reports,
 }: {
   bookings: Booking[];
   reports: Complaint[];
@@ -269,9 +205,7 @@ export function Directory({
   pays: Payment[];
 }) {
   const [q, set] = useState(""),
-    [sp, change] = useSearchParams(),
-    a = useAction(() => change({ tab: "tenants" }));
-  const resolve = useAction();
+    [sp, change] = useSearchParams();
   const invites = bookings.filter(
     (b) =>
       (b.source === "owner" || b.status === "invited" || (!!b.bed && !b.payment_id)) &&
@@ -284,10 +218,6 @@ export function Directory({
       .includes(q.toLowerCase()),
   );
   const t = tenants.find((x) => x.id === sp.get("stay"));
-  const month = rentMonth();
-  const rent = pays.find(
-    (p) => p.stay_id === t?.id && p.type === "rent" && p.rent_month === month && p.status !== "waived",
-  );
 
   return (
     <>
@@ -305,7 +235,7 @@ export function Directory({
           <h2 className="mb-2 font-semibold">Tenant invitations</h2>
           {invites.map((b) => (
             <div key={b.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
-              <Person name={b.student_name} src={b.avatar_url} />
+              <TenantProfileButton target={{propertyId:b.property_id,studentId:b.student_id,name:b.student_name,avatar:b.avatar_url}}><Person name={b.student_name} src={b.avatar_url}/></TenantProfileButton>
               <span>{b.student_email}</span>
               <span>
                 Room {b.room_number} · Bed {b.bed}
@@ -338,7 +268,7 @@ export function Directory({
                 onClick={() => change({ tab: "tenants", stay: x.id })}
               >
                 <td>
-                  <button className="font-semibold text-violet-brand">
+                  <button onClick={e=>{e.stopPropagation();change({tab:"tenants",stay:x.id})}} className="font-semibold text-violet-brand">
                     <Person name={x.student_name} src={x.resident?.avatar_url} />
                   </button>
                 </td>
@@ -357,108 +287,7 @@ export function Directory({
         </table>
         {!rows.length && <p className="p-5 text-sm">No matching tenants.</p>}
       </div>
-      <Dialog open={!!t} onOpenChange={(v) => !v && change({ tab: "tenants" })}>
-        <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-4xl">
-          <DialogTitle>{t && <Person name={t.student_name} src={t.resident?.avatar_url} />}</DialogTitle>
-          {t && (
-            <>
-              <p>
-                {t.resident?.email} · {t.resident?.phone}
-              </p>
-              <p className="text-sm text-ink-2">
-                {[t.resident?.college, t.resident?.course, t.resident?.city].filter(Boolean).join(" · ")}
-              </p>
-              {t.resident?.guardian_name && (
-                <p>
-                  Guardian · {t.resident.guardian_name} {t.resident.guardian_phone}
-                </p>
-              )}
-              <h3 className="font-semibold">Allocation & agreement</h3>
-              <p>
-                Room {t.room_number} · {t.room_type} · Floor {t.floor} · Bed {t.bed || "—"}
-              </p>
-              <p>
-                From {fmtDate(t.check_in)} · {inr(t.rent_amount)}/mo · Deposit {inr(t.deposit_amount)}
-              </p>
-              <p>{t.agreement_signed ? "Signed " + fmtDate(t.agreement_signed) : "Signature pending"}</p>
-              <button className="btn-outline" onClick={() => download("agreement/" + t.id)}>
-                Download agreement
-              </button>
-              <section className="rounded-lg bg-blue-50 p-4 text-sm text-blue-950">
-                <strong>{month} rent</strong> ·{" "}
-                {rent
-                  ? inr(rent.amount) +
-                    " · " +
-                    (rent.review_pending
-                      ? "Under review"
-                      : rent.status === "paid"
-                        ? "Paid"
-                        : rent.cash_request
-                          ? "Awaiting cash confirmation"
-                          : "Due " + fmtDate(rent.due_date))
-                  : "Not billed"}
-              </section>
-              <h3 className="font-semibold">Recent activity</h3>
-              {bookings
-                .filter((b) => b.student_id === t.student_id)
-                .slice(0, 3)
-                .map((b) => (
-                  <p className="text-sm" key={b.id}>
-                    {fmtDate(b.created_at)} · {b.source === "owner" ? "Invitation" : "Booking"} · {b.status}{" "}
-                    {b.message}
-                  </p>
-                ))}
-              {reports
-                .filter((c) => c.student_id === t.student_id)
-                .map((c) => (
-                  <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950" key={c.id}>
-                    <strong>{c.title}</strong> · {fmtDate(c.created_at)} · {c.status}
-                    <p>{c.description}</p>
-                    {["open", "in_progress"].includes(c.status) ? (
-                      <button
-                        disabled={resolve.isPending}
-                        className="btn-soft mt-2"
-                        onClick={() => {
-                          const notes = prompt("How was this resolved?");
-                          if (notes?.trim())
-                            resolve.mutate({
-                              run: () =>
-                                apiPatch("/owner/complaints/" + c.id, {
-                                  status: "resolved",
-                                  resolution_notes: notes,
-                                }),
-                              message: "Issue resolved",
-                            });
-                        }}
-                      >
-                        Mark solved
-                      </button>
-                    ) : (
-                      c.resolution_notes
-                    )}
-                  </div>
-                ))}
-              <Ledger pays={pays.filter((p) => p.stay_id === t.id)} />
-              <button className="btn-pill" onClick={() => change({ tab: "payments", stay: t.id })}>
-                View payments ({pays.filter((p) => p.stay_id === t.id).length})
-              </button>
-              <button
-                disabled={a.isPending}
-                className="text-red-600"
-                onClick={() =>
-                  confirm("Check out " + t.student_name + " and release the bed?") &&
-                  a.mutate({
-                    run: () => apiPost("/owner/stays/" + t.id + "/checkout"),
-                    message: "Checked out",
-                  })
-                }
-              >
-                Check out tenant
-              </button>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      {t&&<TenantProfileDialog key={t.id} target={{propertyId:t.property_id,studentId:t.student_id,name:t.student_name,avatar:t.resident?.avatar_url,stayId:t.id}} onClose={()=>change({tab:"tenants"})}/>}
     </>
   );
 }
@@ -526,7 +355,7 @@ export function StudentActions() {
           );
         })}
       {actions.map((item) => {
-        const invite = "room_number" in item;
+        const invite = "student_email" in item;
         const answer = (accept: boolean, signature = "") =>
           a.mutate({
             run: () =>
@@ -549,7 +378,7 @@ export function StudentActions() {
             <h2 className="text-lg font-semibold">
               {item.property_name} · {invite ? "Room invitation" : "Confirm cash payment"}
             </h2>
-            {"room_number" in item ? (
+            {"student_email" in item ? (
               <>
                 <p>
                   Room {item.room_number} · Bed {item.bed} · From {fmtDate(item.move_in_date)} · Rent{" "}

@@ -280,6 +280,9 @@ export interface StayView extends Stay {
 export type PaymentType = "rent" | "electricity" | "water" | "maintenance" | "deposit" | "mess" | "other";
 
 export interface Payment {
+  reminder_date?: string;
+  room_number?: string;
+  bed?: number | null;
   avatar_url?:string;period?:string;review_pending?:boolean;review_reference?:string;review_method?:string;review_note?:string;account_label?:string;review_at?:string;
   manual?:boolean;receipt_file?:string;cash_request?:string;signature?:string;
   id: string;
@@ -525,6 +528,7 @@ export interface OwnerPropertySummary {
 }
 
 export interface ActivityItem {
+  student_id?: string; property_id?: string; stay_id?: string;
   kind: "booking" | "complaint" | "payment" | "checkin";
   title: string;
   subtitle: string;

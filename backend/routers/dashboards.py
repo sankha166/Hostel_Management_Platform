@@ -106,17 +106,17 @@ async def owner_dashboard(member: dict = Depends(owner_member)):
 
     activity: list[dict] = []
     for b in await db.bookings.find(q, {"_id": 0}).sort("created_at", -1).to_list(6):
-        activity.append({"kind": "booking", "title": b.get("student_name", ""), "subtitle": b.get("property_name", ""),
+        activity.append({"kind": "booking", "student_id": b.get("student_id"), "property_id": b.get("property_id"), "stay_id": b.get("stay_id"), "title": b.get("student_name", ""), "subtitle": b.get("property_name", ""),
                          "detail": "Booking request", "status": b.get("status", ""), "at": b.get("created_at") or ""})
     for c in await db.complaints.find(q, {"_id": 0}).sort("created_at", -1).to_list(6):
-        activity.append({"kind": "complaint", "title": c.get("student_name", ""), "subtitle": c.get("property_name", ""),
+        activity.append({"kind": "complaint", "student_id": c.get("student_id"), "property_id": c.get("property_id"), "stay_id": c.get("stay_id"), "title": c.get("student_name", ""), "subtitle": c.get("property_name", ""),
                          "detail": c.get("title", "Maintenance"), "status": c.get("status", ""), "at": c.get("created_at") or ""})
     for x in recent_payments[:6]:
-        activity.append({"kind": "payment", "title": x.get("student_name", ""), "subtitle": x.get("property_name", ""),
+        activity.append({"kind": "payment", "student_id": x.get("student_id"), "property_id": x.get("property_id"), "stay_id": x.get("stay_id"), "title": x.get("student_name", ""), "subtitle": x.get("property_name", ""),
                          "detail": (f"Room {x['room_number']} " if x.get("room_number") else "") + (x.get("description") or "Rent"),
                          "status": "paid", "at": x.get("paid_date") or ""})
     for st in await db.stays.find(q, {"_id": 0}).sort("created_at", -1).to_list(4):
-        activity.append({"kind": "checkin", "title": st.get("student_name", ""), "subtitle": st.get("property_name", ""),
+        activity.append({"kind": "checkin", "student_id": st.get("student_id"), "property_id": st.get("property_id"), "stay_id": st.get("id"), "title": st.get("student_name", ""), "subtitle": st.get("property_name", ""),
                          "detail": f"Checked in · Room {st.get('room_number', '')}", "status": st.get("status", ""),
                          "at": st.get("created_at") or st.get("check_in") or ""})
     # balance the feed: newest few of each kind, then newest-first overall

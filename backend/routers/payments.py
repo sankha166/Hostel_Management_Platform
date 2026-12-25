@@ -111,7 +111,34 @@ async def owner_payments(property_id: str | None = None, member: dict = Depends(
     from lib.inventory import attach_students
 
     await attach_students(docs)
+    stay_ids = list({p["stay_id"] for p in docs if p.get("stay_id")})
+    if stay_ids:
+        stays = await db.stays.find({**q, "id": {"$in": stay_ids}}, {"id": 1, "room_number": 1, "bed": 1}).to_list(None)
+        by_stay = {s["id"]: s for s in stays}
+        for row in docs:
+            stay = by_stay.get(row.get("stay_id"), {})
+            row["room_number"] = stay.get("room_number", "")
+            row["bed"] = stay.get("bed")
     return docs
+
+
+@router.post("/owner/payments/{payment_id}/reminder")
+async def remind_payment(payment_id: str, member: dict = Depends(owner_member)):
+    scope = {} if member["role"] == "admin" else {"owner_id": member["user_id"]}
+    async with db.atomic("payment:" + payment_id):
+        pay = await db.payments.find_one({"id": payment_id, **scope})
+        if not pay:
+            raise not_found()
+        if pay["status"] not in ("pending", "overdue") or pay.get("review_pending") or pay.get("cash_request"):
+            raise HTTPException(409, "This charge is settled or awaiting confirmation")
+        today = today_iso()
+        if pay.get("reminder_date") == today:
+            raise HTTPException(409, "A reminder has already been sent today")
+        await notify(pay["student_id"], "Payment reminder",
+                     f"{pay['description']} · ₹{pay['amount']:,.2f} · Due {pay['due_date']}",
+                     "/student/stay?tab=rent", "warning")
+        await db.payments.update_one({"id": payment_id, **scope}, {"$set": {"reminder_date": today}})
+    return {"ok": True}
 
 
 @router.post("/owner/payments", response_model=Payment)
@@ -583,7 +610,7 @@ async def payment_options(pid: str, member: dict = Depends(current_member)):
     if not pay:
         raise not_found()
     return dict(
-        accounts=await db.collection_accounts.find({"property_id": pay["property_id"]}, {"_id": 0}).to_list(
+        accounts=await db.collection_accounts.find({"property_id": pay["property_id"]}, {"_id": 0}).sort("primary", -1).to_list(
             None
         ),
         amount=pay["amount"],

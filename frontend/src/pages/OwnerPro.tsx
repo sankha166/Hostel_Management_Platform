@@ -1,3 +1,4 @@
+import { TenantProfileButton } from "@/components/TenantProfile";
 import {Metrics,Portfolio} from "@/components/PropertyPanels"
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -90,7 +91,7 @@ function RequestRow({ b }: { b: Booking }) {
   return (
     <div className="flex items-start gap-3 border-b border-line py-3 last:border-0" data-testid={`overview-request-${b.id}`}>
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-lav-2 text-sm font-bold text-violet-brand">{initials(b.student_name)}</span>
-      <div className="min-w-0 flex-1"><p className="text-sm font-bold text-ink">{b.student_name}</p><p className="truncate text-xs text-ink-2">{b.property_name}</p><p className="text-xs text-ink-2">Booking Request{b.room_number && ` · Room ${b.room_number}`}</p></div>
+      <div className="min-w-0 flex-1"><TenantProfileButton target={{propertyId:b.property_id,studentId:b.student_id,name:b.student_name,avatar:b.avatar_url}} className="text-left text-sm font-semibold text-ink hover:text-violet-brand">{b.student_name}</TenantProfileButton><p className="truncate text-xs text-ink-2">{b.property_name}</p><p className="text-xs text-ink-2">Booking Request{b.room_number && ` · Room ${b.room_number}`}</p></div>
       <div className="flex flex-col items-end gap-2">
         <Pill tone="amber">Pending</Pill>
         <div className="flex gap-1.5">
@@ -109,7 +110,7 @@ function ActivityRow({ a, i }: { a: ActivityItem; i: number }) {
   return (
     <div className="flex items-start gap-3 border-b border-line py-3 last:border-0" data-testid={`activity-item-${i}`}>
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-lav-2 text-sm font-bold text-violet-brand">{initials(a.title || "?")}</span>
-      <div className="min-w-0 flex-1"><p className="text-sm font-bold text-ink">{a.title || "Tenant"}</p><p className="truncate text-xs text-ink-2">{a.subtitle}</p><p className="truncate text-xs text-ink-2">{a.detail}</p></div>
+      <div className="min-w-0 flex-1"><TenantProfileButton target={{propertyId:a.property_id||"",studentId:a.student_id||"",name:a.title||"Tenant",stayId:a.stay_id}} className="text-left text-sm font-semibold text-ink hover:text-violet-brand">{a.title||"Tenant"}</TenantProfileButton><p className="truncate text-xs text-ink-2">{a.subtitle}</p><p className="truncate text-xs text-ink-2">{a.detail}</p></div>
       <div className="flex flex-col items-end gap-1.5"><span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold", ACT_TONE[a.kind])}>{KIND_LABEL[a.kind]}</span><Pill tone={statusTone(a.status)}>{a.status.replace("_", " ")}</Pill><span className="text-[10px] text-ink-2">{fmtDate(a.at)}</span></div>
     </div>
   );
