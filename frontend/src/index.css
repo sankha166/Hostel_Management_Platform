@@ -326,7 +326,7 @@
   @apply inline-flex items-center justify-center gap-2 rounded-lg bg-[#1765C0] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-[background-color,box-shadow,transform] duration-150 hover:bg-[#1765C0] hover:shadow-md active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none;
 }
   .btn-soft {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-lav-2 px-5 py-2.5 text-sm font-semibold text-violet-brand transition-[background-color,transform] duration-150 hover:bg-[#1765C0] active:scale-[0.98];
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-lav-2 px-5 py-2.5 text-sm font-semibold text-violet-brand transition-[background-color,transform] duration-150 hover:bg-[#1765C0]/25 active:scale-[0.98];
   }
   .btn-outline {
   @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-violet-brand transition-[background-color,border-color,color] duration-150 hover:border-violet-brand hover:bg-lav-3 dark:border-[#1765C0]/60 dark:bg-[#1765C0]/20 dark:text-slate-100 dark:hover:border-[#4b8fe2] dark:hover:bg-[#1765C0]/35;

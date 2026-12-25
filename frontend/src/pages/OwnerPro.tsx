@@ -135,7 +135,7 @@ export function OwnerOverview() {
       <KycBanner status={me?.profile.kyc_status ?? "none"} reason={kyc.data?.rejection_reason} />
 
       {x?<Metrics items={[["Properties",x.total_properties],["Tenants",x.total_tenants],["Occupancy",x.occupancy+"%"],["Collected",inr(x.total_revenue)],["Rent due",inr(x.outstanding)],["Occupied beds",x.beds_occupied+"/"+x.beds_total]]}/>:d.isError?<button onClick={()=>d.refetch()}>Retry dashboard</button>:<div className="rn-loading h-36"/>}
-      <Portfolio preview/>
+      
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <div className="card-soft p-5" data-testid="overview-revenue-chart">
           <div className="flex items-center justify-between"><p className="text-lg font-bold text-ink">Revenue Overview</p><span className="rounded-lg border border-line px-3 py-1 text-xs font-semibold text-ink-2">Last 6 Months</span></div>
@@ -176,8 +176,9 @@ export function OwnerOverview() {
         </div>
       </div>
 
-
+    <Portfolio preview/>
     </div>
+  
   );
 }
 
