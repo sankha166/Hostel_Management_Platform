@@ -50,7 +50,7 @@ export function Metrics({ items }: { items: [string, ReactNode][] }) {
       {items.map(([label, value], i) => {
         const Icon = icons[i];
         return (
-          <div key={label} className="card-soft rn-stat min-w-0 p-4">
+          <div key={label} className="card-soft rn-stat fin-kpi min-w-0 p-4" style={{"--accent":tones[i]} as React.CSSProperties}>
             <span
               className="mb-4 grid size-10 place-items-center rounded-lg"
               style={{ background: tones[i] + "17", color: tones[i] }}
@@ -218,7 +218,7 @@ export function Overview({
         ]}
       />
       <div className="mt-5 grid gap-5 md:grid-cols-2">
-        <Link to="?tab=payments" className="card-soft p-6">
+        <Link to="?tab=payments" className="card-soft fin-analysis p-6">
           <h2 className="font-semibold">Rent collection · this month</h2>
           <p className="mt-6 text-sm">
             {paid} of {rents.length} rent charges paid
@@ -231,7 +231,7 @@ export function Overview({
           </div>
           <p className="text-sm text-ink-2">{total(rents.filter(due))} outstanding</p>
         </Link>
-        <Link to="?tab=rooms" className="card-soft p-6">
+        <Link to="?tab=rooms" className="card-soft fin-analysis p-6">
           <h2 className="font-semibold">Room status</h2>
           <div className="mt-5 grid grid-cols-3 gap-2 text-center text-xs">
             {["Occupied", "Vacant", "Maintenance"].map((v, i) => (

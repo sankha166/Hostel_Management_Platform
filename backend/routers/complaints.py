@@ -10,6 +10,7 @@ from fastapi.responses import Response
 
 from lib.authz import current_member, not_found, owner_member
 from lib.db import db
+from lib.notify import notify
 from lib.storage import APP_NAME, get_object, put_object
 from lib.util import now_iso, today_iso
 from models.nexus import Complaint, ComplaintIn, ComplaintUpdate, PhotoUpload
@@ -88,6 +89,8 @@ async def create_complaint(body: ComplaintIn, member: dict = Depends(current_mem
     await db.complaints.insert_one(complaint.model_dump())
     if photo_ids:
         await db.files.update_many({"id": {"$in": photo_ids}}, {"$set": {"complaint_id": complaint.id}})
+    await notify(owner_id, "New maintenance request", f"{complaint.student_name} · {complaint.title}",
+                 f"/owner/properties/{property_id}?tab=report", "warning")
     return complaint
 
 

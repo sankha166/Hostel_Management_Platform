@@ -1,3 +1,4 @@
+import { useAlerts, NewDot } from "./NotificationBell";
 import { Link, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -22,7 +23,7 @@ export const sections = [
   ["rooms", "Rooms & beds", Bed],
   ["tenants", "Tenants", Users],
   ["requests", "Requests", MessageSquare],
-  ["payments", "Payments", CreditCard],
+  ["payments", "Payments & Payouts", CreditCard],
   ["bills", "Bills", Receipt],
   ["report", "Maintenance", Wrench],
   ["compat", "Compatibility", Heart],
@@ -30,6 +31,7 @@ export const sections = [
   ["settings", "Settings & rules", Settings],
 ] as const;
 export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
+  const alerts=useAlerts().data?.items.filter(n=>!n.read)??[];
   const loc = useLocation(),
     path = "/owner/properties/" + id;
   const tab = loc.pathname.endsWith("/edit")
@@ -50,7 +52,7 @@ export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
       <Link
         to="/owner/properties"
         onClick={close}
-        className="mx-2 flex items-center gap-2 text-ink-2 hover:text-violet-brand"
+        className="mx-2 flex items-center gap-2 text-[#c2d5e9] hover:text-white"
       >
         <ArrowLeft size={16} />
         All properties
@@ -69,10 +71,10 @@ export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
             )}
           </div>
           <div className="min-w-0">
-            <p title={p.name} className="truncate font-semibold">
+            <p title={p.name} className="truncate font-semibold text-white">
               {p.name}
             </p>
-            <p className="mt-1 truncate text-xs capitalize text-ink-2">
+            <p className="mt-1 truncate text-xs capitalize text-[#aac6e5]">
               {p.city} · {p.type}
             </p>
           </div>
@@ -89,8 +91,8 @@ export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
             "mb-1",
             "group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1 text-[13px] font-medium leading-5 transition-colors duration-150",
             tab === k
-              ? "bg-[#F2F5F9] font-semibold text-[#111827] before:absolute before:left-0 before:top-1/2 before:h-4 before:w-[3px] before:-translate-y-1/2 before:rounded-r-full before:bg-[#1765E8] dark:bg-[#101A28] dark:text-[#E8F0FC] dark:before:bg-[#60A5FA]"
-              : "text-[#4B5563] hover:bg-[#F8FAFC] hover:text-[#111827] dark:text-[#A8B6C8] dark:hover:bg-[#0B1420] dark:hover:text-[#E8F0FC]",
+              ? "bg-[#1765c0] font-semibold text-white before:absolute before:left-0 before:top-1/2 before:h-5 before:w-[3px] before:-translate-y-1/2 before:rounded-r-full before:bg-[#f2a34f]"
+              : "text-[#c2d5e9] hover:bg-white/10 hover:text-white",
           ].join(" ")}
           to={path + (k === "edit" ? "/edit" : "?tab=" + k)}
         >
@@ -98,13 +100,14 @@ export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
             className={[
               "flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors",
               tab === k
-                ? "bg-white text-[#1765E8] shadow-sm dark:bg-[#16243A] dark:text-[#60A5FA]"
-                : "text-[#6B7280] group-hover:text-[#1765E8] dark:text-[#A8B6C8] dark:group-hover:text-[#93C5FD]",
+                ? "bg-white/15 text-white"
+                : "text-[#aac6e5] group-hover:text-white",
             ].join(" ")}
           >
             <Icon size={16} />
           </span>
           {label}
+          {alerts.some(n=>n.link.startsWith(path+"?")&&(k==="dashboard"||n.link.includes("tab="+k)))&&<NewDot/>}
           {k === "requests" && !!n && (
             <span className="ml-auto rounded-lg bg-red-500 px-2 text-xs text-white">{n}</span>
           )}

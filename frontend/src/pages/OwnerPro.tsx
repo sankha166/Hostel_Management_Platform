@@ -1,3 +1,5 @@
+import { ActivityHighlights } from "@/components/NotificationBell";
+import { TenantProfileButton } from "@/components/TenantProfile";
 import {Metrics,Portfolio} from "@/components/PropertyPanels"
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -90,7 +92,7 @@ function RequestRow({ b }: { b: Booking }) {
   return (
     <div className="flex items-start gap-3 border-b border-line py-3 last:border-0" data-testid={`overview-request-${b.id}`}>
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-lav-2 text-sm font-bold text-violet-brand">{initials(b.student_name)}</span>
-      <div className="min-w-0 flex-1"><p className="text-sm font-bold text-ink">{b.student_name}</p><p className="truncate text-xs text-ink-2">{b.property_name}</p><p className="text-xs text-ink-2">Booking Request{b.room_number && ` · Room ${b.room_number}`}</p></div>
+      <div className="min-w-0 flex-1"><TenantProfileButton target={{propertyId:b.property_id,studentId:b.student_id,name:b.student_name,avatar:b.avatar_url}} className="text-left text-sm font-semibold text-ink hover:text-violet-brand">{b.student_name}</TenantProfileButton><p className="truncate text-xs text-ink-2">{b.property_name}</p><p className="text-xs text-ink-2">Booking Request{b.room_number && ` · Room ${b.room_number}`}</p></div>
       <div className="flex flex-col items-end gap-2">
         <Pill tone="amber">Pending</Pill>
         <div className="flex gap-1.5">
@@ -109,7 +111,7 @@ function ActivityRow({ a, i }: { a: ActivityItem; i: number }) {
   return (
     <div className="flex items-start gap-3 border-b border-line py-3 last:border-0" data-testid={`activity-item-${i}`}>
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-lav-2 text-sm font-bold text-violet-brand">{initials(a.title || "?")}</span>
-      <div className="min-w-0 flex-1"><p className="text-sm font-bold text-ink">{a.title || "Tenant"}</p><p className="truncate text-xs text-ink-2">{a.subtitle}</p><p className="truncate text-xs text-ink-2">{a.detail}</p></div>
+      <div className="min-w-0 flex-1"><TenantProfileButton target={{propertyId:a.property_id||"",studentId:a.student_id||"",name:a.title||"Tenant",stayId:a.stay_id}} className="text-left text-sm font-semibold text-ink hover:text-violet-brand">{a.title||"Tenant"}</TenantProfileButton><p className="truncate text-xs text-ink-2">{a.subtitle}</p><p className="truncate text-xs text-ink-2">{a.detail}</p></div>
       <div className="flex flex-col items-end gap-1.5"><span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold", ACT_TONE[a.kind])}>{KIND_LABEL[a.kind]}</span><Pill tone={statusTone(a.status)}>{a.status.replace("_", " ")}</Pill><span className="text-[10px] text-ink-2">{fmtDate(a.at)}</span></div>
     </div>
   );
@@ -117,7 +119,7 @@ function ActivityRow({ a, i }: { a: ActivityItem; i: number }) {
 
 export function OwnerOverview() {
   const { data: me } = useMe();
-  const d = useQuery({ queryKey: ["owner-dash"], queryFn: () => apiGet<OwnerDashboard>("/owner/dashboard") });
+  const d = useQuery({ queryKey: ["owner-dash"], refetchInterval:20000, queryFn: () => apiGet<OwnerDashboard>("/owner/dashboard") });
   const kyc = useQuery({ queryKey: ["owner-kyc"], queryFn: () => apiGet<Kyc>("/owner/kyc") });
   const x = d.data;
   const verified = me?.profile.kyc_status === "verified" || me?.profile.role === "admin";
@@ -134,14 +136,14 @@ export function OwnerOverview() {
       <KycBanner status={me?.profile.kyc_status ?? "none"} reason={kyc.data?.rejection_reason} />
 
       {x?<Metrics items={[["Properties",x.total_properties],["Tenants",x.total_tenants],["Occupancy",x.occupancy+"%"],["Collected",inr(x.total_revenue)],["Rent due",inr(x.outstanding)],["Occupied beds",x.beds_occupied+"/"+x.beds_total]]}/>:d.isError?<button onClick={()=>d.refetch()}>Retry dashboard</button>:<div className="rn-loading h-36"/>}
-      <Portfolio preview/>
+      <ActivityHighlights/>
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <div className="card-soft p-5" data-testid="overview-revenue-chart">
+        <div className="card-soft fin-analysis p-5" data-testid="overview-revenue-chart">
           <div className="flex items-center justify-between"><p className="text-lg font-bold text-ink">Revenue Overview</p><span className="rounded-lg border border-line px-3 py-1 text-xs font-semibold text-ink-2">Last 6 Months</span></div>
           <p className="mt-1 text-2xl font-extrabold text-ink">{x ? inr(x.revenue_series.reduce((s, r) => s + r.revenue, 0)) : "—"}</p>
           <RevenueBars data={x?.revenue_series ?? []} />
         </div>
-        <div className="card-soft p-5" data-testid="overview-requests-panel">
+        <div className="card-soft fin-analysis p-5" data-testid="overview-requests-panel">
           <div className="flex items-center justify-between"><p className="text-lg font-bold text-ink">Recent Booking & Tenant Requests</p><Link to="/owner/properties" className="text-xs font-semibold text-violet-brand">View all</Link></div>
           {(x?.recent_requests ?? []).slice(0, 3).map((b) => <RequestRow key={b.id} b={b} />)}
           {bookingActivity.map((a, i) => <ActivityRow key={`ra-${i}`} a={a} i={100 + i} />)}
@@ -150,7 +152,7 @@ export function OwnerOverview() {
       </div>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[1.1fr_1fr]">
-        <div className="card-soft p-5" data-testid="overview-occupancy-summary">
+        <div className="card-soft fin-analysis p-5" data-testid="overview-occupancy-summary">
           <p className="text-lg font-bold text-ink">Revenue & Occupancy Summary</p>
           <div className="mt-3 grid gap-5 sm:grid-cols-[auto_1fr]">
             <OccupancyDonut occupied={x?.beds_occupied ?? 0} total={x?.beds_total ?? 0} />
@@ -168,15 +170,16 @@ export function OwnerOverview() {
             ))}
           </div>
         </div>
-        <div className="card-soft p-5" data-testid="overview-activity-panel">
+        <div className="card-soft fin-analysis p-5" data-testid="overview-activity-panel">
           <p className="text-lg font-bold text-ink">Recent Activity</p>
           {(x?.recent_activity ?? []).slice(0, 6).map((a, i) => <ActivityRow key={i} a={a} i={i} />)}
           {x && x.recent_activity.length === 0 && <p className="mt-4 text-sm text-ink-2">Nothing yet — activity appears as tenants book, pay and report issues.</p>}
         </div>
       </div>
 
-
+    <Portfolio preview/>
     </div>
+  
   );
 }
 

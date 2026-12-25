@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { useMe, homeFor } from "@/lib/useMe";
 import { FALLBACK_IMG, inr } from "@/lib/format";
 import type { PropertyCard, Role } from "@/lib/types";
-import { NotificationBell } from "@/components/NotificationBell";
+import { NotificationBell, NewDot, useAlerts } from "@/components/NotificationBell";
 import { ApiError } from "@/lib/api";
 
 export function Logo({
@@ -219,7 +219,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/owner", label: "Overview", icon: <LayoutDashboard className="h-4 w-4" />, end: true },
     { to: "/owner/properties", label: "My Properties", end: true, icon: <Building2 className="h-4 w-4" /> },
     { to: "/owner/properties/new", label: "Add Property", icon: <PlusSquare className="h-4 w-4" /> },
-    { to: "/owner/payments", label: "Rent Collection", icon: <CreditCard className="h-4 w-4" /> },
+    { to: "/owner/payments", label: "Payments & Payouts", icon: <CreditCard className="h-4 w-4" /> },
     { to: "/owner/billing", label: "Billing", icon: <ReceiptText className="h-4 w-4" /> },
     { to: "/messages", label: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
   ],
@@ -232,36 +232,40 @@ const NAV: Record<Role, NavItem[]> = {
 };
 
 function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void }) {
+  const alerts=useAlerts().data;
   const selected=useLocation().pathname.match(/^\/owner\/properties\/([^/]+)(?:\/edit)?\/?$/)?.[1];
   const { busy, logout } = useLogout();
   return (
-    <div className="flex h-full flex-col">
-      <div className="px-5 py-5"><Logo /></div>
+    <div className="rn-sidebar flex h-full flex-col">
+      <div className="border-b border-white/10 px-5 py-5"><Logo light /></div>
       {selected&&selected!=="new"?<PropertyNav id={selected} close={onNavigate}/>:<nav className="flex-1 space-y-1 overflow-y-auto px-2.5">
         {NAV[role].map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} onClick={onNavigate}
             data-testid={`nav-${n.label.toLowerCase().replace(/\s+/g, "-")}`}
             className={({ isActive }) => cn("group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1 text-[13px] font-medium leading-5 transition-colors duration-150",
               isActive
-                ? "bg-[#F2F5F9] font-semibold text-[#111827] before:absolute before:left-0 before:top-1/2 before:h-4 before:w-[3px] before:-translate-y-1/2 before:rounded-r-full before:bg-[#1765E8] dark:bg-[#101A28] dark:text-[#E8F0FC] dark:before:bg-[#60A5FA]"
-                : "text-[#4B5563] hover:bg-[#F8FAFC] hover:text-[#111827] dark:text-[#A8B6C8] dark:hover:bg-[#0B1420] dark:hover:text-[#E8F0FC]")}>
+                ? "bg-[#1765c0] font-semibold text-white before:absolute before:left-0 before:top-1/2 before:h-5 before:w-[3px] before:-translate-y-1/2 before:rounded-r-full before:bg-[#f2a34f]"
+                : "text-[#c2d5e9] hover:bg-white/10 hover:text-white")}>
             {({ isActive }) => (
               <>
                 <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors",
                   isActive
-                    ? "bg-white text-[#1765E8] shadow-sm dark:bg-[#16243A] dark:text-[#60A5FA]"
-                    : "text-[#6B7280] group-hover:text-[#1765E8] dark:text-[#A8B6C8] dark:group-hover:text-[#93C5FD]")}>
+                    ? "bg-white/15 text-white"
+                    : "text-[#aac6e5] group-hover:text-white")}>
                   {n.icon}
                 </span>
                 <span className="truncate">{n.label}</span>
+                {((n.to==="/owner"||n.to==="/student")&&!!alerts?.unread ||
+                n.to==="/owner/payments"&&alerts?.items.some(x=>!x.read&&x.link.includes("tab=payments")) ||
+                n.to==="/student/stay"&&alerts?.items.some(x=>!x.read&&x.link.startsWith("/student/stay")))&&<NewDot/>}
               </>
             )}
           </NavLink>
         ))}
       </nav>}
-      <div className="border-t border-line p-3">
+      <div className="border-t border-white/10 p-3">
         <button onClick={logout} disabled={busy} data-testid="nav-logout-button"
-          className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-ink-2 transition-colors hover:bg-[#FEE2E2] hover:text-[#B91C1C]">
+          className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#c2d5e9] transition-colors hover:bg-white/10 hover:text-white">
           <LogOut className="h-4 w-4" /> Logout
         </button>
       </div>
@@ -299,14 +303,14 @@ function DashboardInner({ allow }: { allow?: Role[] }) {
   const p = data.profile;
   return (
     <div className="app-page-background min-h-screen bg-lav" style={{"--nav-width":width+"px"} as React.CSSProperties}>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[var(--nav-width)] border-r border-line bg-white lg:block"><SidebarNav role={role} />
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[var(--nav-width)] border-r border-[#1f3b5b] bg-[#12283f] lg:block"><SidebarNav role={role} />
       <div role="separator" tabIndex={0} aria-label="Resize navigation" aria-orientation="vertical" aria-valuemin={216} aria-valuemax={380} aria-valuenow={width}
         className="absolute inset-y-0 -right-1 w-2 cursor-col-resize touch-none hover:bg-blue-400/20 focus-visible:bg-blue-400/30"
         onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(e.clientX)}} onDoubleClick={()=>resize(256)}
         onKeyDown={e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();resize(width+(e.key==="ArrowLeft"?-12:12))}}}/>
       </aside>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="left" className="w-72 bg-white p-0" data-testid="mobile-nav-sheet">
+        <SheetContent side="left" className="w-72 bg-[#12283f] p-0" data-testid="mobile-nav-sheet">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           <SidebarNav role={role} onNavigate={() => setOpen(false)} />
         </SheetContent>

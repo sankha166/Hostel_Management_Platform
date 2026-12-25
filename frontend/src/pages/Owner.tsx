@@ -1,7 +1,12 @@
+import { CollectCash } from "@/components/CashCollection";
+import { ActivityHighlights } from "@/components/NotificationBell";
+import { ChargeMark, FilePicker, fileData } from "@/components/FinanceTools";
+import { ListFilter, Inbox } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { Inventory, Portfolio, Overview } from "@/components/PropertyPanels";
 import { PropertyRules } from "@/components/PropertyRules";
-import { Collections } from "@/components/Collections";
+import { OwnerPaymentsDashboard } from "@/components/OwnerPaymentsDashboard";
+import { TenantProfileButton } from "@/components/TenantProfile";
 import { Mail, Phone, CalendarDays } from "lucide-react";
 import { Person, Directory, Ledger } from "@/components/ResidentActions";
 import { sections } from "@/components/PropertyNav";
@@ -149,7 +154,7 @@ function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
     >
       <div className="min-w-0 grow space-y-3 text-sm">
         <div className="flex flex-wrap items-center gap-3">
-          <Person name={b.student_name} src={b.avatar_url} />
+          <TenantProfileButton target={{propertyId:b.property_id,studentId:b.student_id,name:b.student_name,avatar:b.avatar_url}}><Person name={b.student_name} src={b.avatar_url}/></TenantProfileButton>
           <span className="rounded-lg bg-blue-50 px-2 py-1 text-xs text-blue-700">
             {b.source === "owner" || b.status === "invited"
               ? "Invitation"
@@ -161,7 +166,7 @@ function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
             <span className="rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-800">Pending</span>
           )}
         </div>
-        {b.message && <p className="break-words">{b.message}</p>}
+        {b.message && <p className="rounded-lg bg-lav-3 px-3 py-2 break-words">{b.message}</p>}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-2">
           <span className="inline-flex min-w-0 items-center gap-2 break-all">
             <Mail size={15} />
@@ -188,10 +193,12 @@ function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
         </div>
       </div>
       {b.status === "holding" && (payment?.review_pending || payment?.cash_request) ? (
-        <Link to="?tab=payments" className="btn-soft">
+        <Link to={"?tab=payments&payment="+payment.id} className="btn-soft">
           {payment.review_pending ? "Review payment" : "Awaiting cash confirmation"}
         </Link>
       ) : b.status === "holding" ? (
+        <div className="flex flex-wrap items-center gap-3">
+        {payment&&<CollectCash payments={[payment]}/>}
         <button
           className="btn-soft"
           disabled={act.isPending}
@@ -199,6 +206,7 @@ function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
         >
           Release unpaid bed
         </button>
+        </div>
       ) : b.status === "invited" ? (
         <button className="btn-outline" disabled={act.isPending} onClick={() => act.mutate("reject")}>
           Cancel invitation
@@ -322,53 +330,10 @@ export function OwnerProperties() {
 }
 
 export function OwnerPayments() {
-  const pays = useQuery({
-    queryKey: ["owner-payments"],
-    queryFn: () => apiGet<Payment[]>("/owner/payments"),
-  });
-  const gen = useMutation({
-    mutationFn: () => apiPost<{ created: number; rent_month: string }>("/owner/payments/generate-rents"),
-    onSuccess: (r) => {
-      toast.success(`${r.created} rent bills generated for ${r.rent_month}`);
-      queryClient.invalidateQueries();
-    },
-    onError: (e) => toast.error(errMsg(e)),
-  });
-  const list = pays.data ?? [];
-  const collected = list.filter((p) => p.status === "paid").reduce((s, p) => s + p.amount, 0);
-  const due = list
-    .filter((p) => p.status === "pending" || p.status === "overdue")
-    .reduce((s, p) => s + p.amount, 0);
-  return (
-    <div>
-      <PageHeader
-        title="Rent Collection"
-        action={
-          <button
-            onClick={() => gen.mutate()}
-            disabled={gen.isPending}
-            className="btn-pill"
-            data-testid="generate-rents-button"
-          >
-            <Zap className="h-4 w-4" />
-            Generate this month's rent
-          </button>
-        }
-      />
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <StatCard testid="pay-stat-collected" label="Collected (all time)" value={inr(collected)} />
-        <StatCard testid="pay-stat-outstanding" label="Outstanding" value={inr(due)} />
-        <StatCard
-          testid="pay-stat-overdue"
-          label="Overdue bills"
-          value={list.filter((p) => p.status === "overdue").length}
-        />
-      </div>
-      <div className="card-soft p-5">
-        <Ledger pays={list} />
-      </div>
-    </div>
-  );
+  const pays=useQuery({queryKey:["owner-payments"],queryFn:()=>apiGet<Payment[]>("/owner/payments"),refetchInterval:20000});
+  return <div><PageHeader title="Payments & Payouts" subtitle="Track rent, tenant charges and collection accounts."/>
+    {pays.isLoading?<div className="rn-loading h-64"/>:pays.isError?<button className="btn-outline" onClick={()=>pays.refetch()}>Could not load payment records. Retry</button>:<OwnerPaymentsDashboard pays={pays.data??[]}/>}
+  </div>;
 }
 
 export function OwnerPropertyDetail() {
@@ -405,6 +370,9 @@ export function OwnerPropertyDetail() {
     queryKey: ["owner-complaints", id],
     queryFn: () => apiGet<Complaint[]>(`/owner/complaints?property_id=${id}`),
   });
+  const [invoice,setInvoice]=useState<File|null>(null);
+  const [requestScope,chooseScope]=useState("all");
+  const [requestQuery,searchRequests]=useState("");
   const [bill, setBill] = useState({
     stay_id: "",
     type: "electricity",
@@ -414,9 +382,10 @@ export function OwnerPropertyDetail() {
     period: "",
   });
   const addBill = useMutation({
-    mutationFn: () => apiPost("/owner/payments", { ...bill, amount: Number(bill.amount) }),
+    mutationFn: async () => apiPost("/owner/payments", { ...bill, amount: Number(bill.amount),invoice:invoice?await fileData(invoice):"" }),
     onSuccess: () => {
       toast.success("Bill added to tenant's ledger");
+      setInvoice(null);
       setBill({ stay_id: "", type: "electricity", amount: "", due_date: "", description: "", period: "" });
       queryClient.invalidateQueries();
     },
@@ -453,6 +422,9 @@ export function OwnerPropertyDetail() {
     );
   const myTenants = (tenants.data ?? []).filter((t) => t.property_id === id && t.status !== "checked_out");
   const myBookings = (bookings.data ?? []).filter((b) => b.property_id === id);
+  const scopedRequests=myBookings.filter(b=>(requestScope==="all"||requestScope===b.status)&&
+    [b.student_name,b.student_email,b.room_number,b.phone].join(" ").toLowerCase().includes(requestQuery.toLowerCase().trim()));
+  const requestStates=[["all","All"],["new","New"],["holding","Deposit due"],["invited","Invited"],["approved","Approved"],["rejected","Closed"]];
   return (
     <div>
       {d.status !== "active" && (
@@ -488,6 +460,7 @@ export function OwnerPropertyDetail() {
       />
       <Tabs value={tab}>
         <TabsContent value="dashboard">
+          <ActivityHighlights propertyId={d.id}/>
           <Overview
             tenants={myTenants}
             p={d}
@@ -514,9 +487,15 @@ export function OwnerPropertyDetail() {
         </TabsContent>
         <TabsContent value="requests">
           <div className="space-y-3">
-            {myBookings.length === 0 && <Empty title="No requests yet" />}
-            {myBookings.map((b) => (
-              <div key={b.id} className="card-soft card-hover px-5 py-3">
+            <section className="card-soft fin-head flex flex-wrap items-center justify-between gap-3 p-4">
+              <div className="flex items-center gap-3"><span className="fin-mark violet"><Inbox size={19}/></span>
+                <div><h2 className="font-semibold">Booking requests</h2><p className="text-xs text-ink-2">{myBookings.filter(b=>b.status==="new").length} awaiting a decision</p></div></div>
+              <input className="rn-field max-w-xs" aria-label="Search booking requests" value={requestQuery} onChange={e=>searchRequests(e.target.value)} placeholder="Find tenant or room"/>
+              <div className="flex w-full flex-wrap gap-2">{requestStates.map(([key,label])=><button className={"fin-control "+(requestScope===key?"selected":"")} aria-pressed={requestScope===key} key={key} onClick={()=>chooseScope(key)}>{label} · {key==="all"?myBookings.length:myBookings.filter(b=>b.status===key).length}</button>)}</div>
+            </section>
+            {!scopedRequests.length && <Empty title={myBookings.length?"No matching requests":"No requests yet"} />}
+            {scopedRequests.map((b) => (
+              <div key={b.id} className="card-soft fin-request px-5 py-2" data-state={b.status}>
                 <BookingRow b={b} payment={pays.data?.find((p) => p.id === b.payment_id)} />
               </div>
             ))}
@@ -526,19 +505,12 @@ export function OwnerPropertyDetail() {
           <PropertyRules key={id} p={d} />
         </TabsContent>
         <TabsContent value="payments">
-          <Collections id={d.id} pays={pays.data ?? []} tenants={myTenants} />
-          {sp.get("stay") && (
-            <Link className="mb-4 block text-violet-brand" to="?tab=payments">
-              ← All tenants
-            </Link>
-          )}
-          <div className="card-soft overflow-hidden">
-            <Ledger pays={(pays.data ?? []).filter((x) => !sp.get("stay") || x.stay_id === sp.get("stay"))} />
-          </div>
+          {sp.get("stay")&&<Link className="mb-4 block text-violet-brand" to="?tab=payments">← All tenants</Link>}
+          <OwnerPaymentsDashboard pays={pays.data??[]} propertyId={d.id} stayId={sp.get("stay")}/>
         </TabsContent>
         <TabsContent value="bills">
           <form
-            className="card-soft mb-5 grid text-sm items-end gap-4 p-5 sm:grid-cols-3"
+            className="card-soft fin-head mb-5 grid text-sm items-end gap-4 p-5 sm:grid-cols-3"
             data-testid="add-bill-form"
             onSubmit={(e) => {
               e.preventDefault();
@@ -550,7 +522,7 @@ export function OwnerPropertyDetail() {
             }}
           >
             <div className="sm:col-span-3">
-              <h2 className="text-lg font-semibold">New bill</h2>
+              <h2 className="flex items-center gap-3 text-lg font-semibold"><ChargeMark type={bill.type as Payment["type"]} compact/> New bill</h2>
               <p className="text-sm text-ink-2">Choose a tenant and the month this charge covers.</p>
             </div>
             <label className="grid gap-1 text-sm">
@@ -627,12 +599,14 @@ export function OwnerPropertyDetail() {
                 data-testid="bill-due-input"
               />
             </label>
+            <div className="sm:col-span-2"><FilePicker cameraEnabled={false} file={invoice} onChange={setInvoice} label="Bill document or image (optional)"/>
+              <p className="mt-2 text-xs text-ink-2">Attach a bill or meter reading now, during review or after payment. Issue the payment receipt separately.</p></div>
             <button disabled={addBill.isPending} className="btn-pill" data-testid="bill-add-button">
               Add Bill
             </button>
           </form>
-          <div className="card-soft p-5">
-            <Ledger pays={(pays.data ?? []).filter((x) => x.type !== "rent")} />
+          <div className="card-soft overflow-hidden">
+            <Ledger title="Bill payments" pays={(pays.data ?? []).filter((x) => x.type !== "rent")} />
           </div>
         </TabsContent>
         <TabsContent value="report">
@@ -644,10 +618,7 @@ export function OwnerPropertyDetail() {
                   <div>
                     <p className="font-bold text-ink">{c.title}</p>
                     <p className="text-xs text-ink-2">
-                      <Person
-                        name={c.student_name}
-                        src={myTenants.find((t) => t.student_id === c.student_id)?.resident?.avatar_url}
-                      />{" "}
+                      <TenantProfileButton target={{propertyId:c.property_id,studentId:c.student_id,name:c.student_name,avatar:myTenants.find(t=>t.student_id===c.student_id)?.resident?.avatar_url}}><Person name={c.student_name} src={myTenants.find(t=>t.student_id===c.student_id)?.resident?.avatar_url}/></TenantProfileButton>{" "}
                       · {fmtDate(c.created_at)}
                     </p>
                   </div>

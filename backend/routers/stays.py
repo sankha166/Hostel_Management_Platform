@@ -122,6 +122,32 @@ async def owner_tenants(property_id: str | None = None, member: dict = Depends(o
     return out
 
 
+@router.get("/owner/properties/{pid}/tenant-profile/{student_id}")
+async def tenant_profile(pid: str, student_id: str, member: dict = Depends(owner_member)):
+    from routers.properties import _own_property
+
+    prop = await _own_property(member, pid)
+    scope = {"property_id": pid, "student_id": student_id}
+    if member["role"] != "admin":
+        scope["owner_id"] = member["user_id"]
+    stays = await db.stays.find(scope, {"_id": 0}).sort("created_at", -1).to_list(None)
+    bookings = await db.bookings.find(scope, {"_id": 0}).sort("created_at", -1).to_list(None)
+    payments = await db.payments.find(scope, {"_id": 0, "template": 0}).sort("due_date", -1).to_list(None)
+    reports = await db.complaints.find(scope, {"_id": 0}).sort("created_at", -1).to_list(None)
+    if not (stays or bookings or payments or reports):
+        raise not_found()
+    fields = ("full_name", "email", "phone", "avatar_url", "college", "course", "city", "guardian_name", "guardian_phone")
+    user = await db.users.find_one({"user_id": student_id}, {"_id": 0, **{k: 1 for k in fields}}) or {}
+    record = stays[0] if stays else bookings[0] if bookings else payments[0] if payments else reports[0]
+    snapshot = (record.get("resident") or {})
+    resident = {k: user.get(k) or snapshot.get(k) or "" for k in fields}
+    resident["full_name"] = resident["full_name"] or record.get("student_name", "")
+    resident["email"] = resident["email"] or record.get("student_email", "")
+    resident["phone"] = resident["phone"] or record.get("phone", "")
+    return {"resident": resident, "property_name": prop.get("name", record.get("property_name", "")),
+            "stays": stays, "bookings": bookings, "payments": payments, "reports": reports}
+
+
 @router.post("/owner/stays/{stay_id}/checkout")
 async def checkout_stay(stay_id: str, member: dict = Depends(owner_member)):
     original = await db.stays.find_one({"id": stay_id})

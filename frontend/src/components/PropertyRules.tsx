@@ -1,3 +1,4 @@
+import { SignatureSettings } from "./PaymentSignature";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -40,9 +41,11 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
     },
     [url],
   );
+  const [signatureOpen, setSignatureOpen] = useState(false);
   const [name, confirmName] = useState("");
   return (
     <div className="space-y-5 text-sm">
+      {signatureOpen&&<SignatureSettings close={()=>setSignatureOpen(false)}/>}
       <form
         className="space-y-5"
         onSubmit={(e) => {
@@ -72,8 +75,8 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
               ],
               [
                 "auto_verify",
-                "Auto-verify online payments",
-                "Confirm successful gateway payments immediately. Turn off for owner review. Bank and UPI references always need review. Cash requires tenant confirmation.",
+                "Auto-verify payments",
+                "Approve successful gateway payments and tenant-confirmed cash automatically. Turn off to sign each approval. Direct bank and UPI transfers always require review.",
               ],
               [
                 "reminders",
@@ -95,6 +98,12 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
               />
             </label>
           ))}
+          <div className="flex flex-wrap items-center justify-between gap-3 py-5">
+            <div><h3 className="font-semibold">Payment signature</h3>
+              <p className="mt-1 text-xs text-ink-2">Save a signature for manual reviews across your properties.</p>
+            </div>
+            <button type="button" className="fin-link" onClick={()=>setSignatureOpen(true)}>Manage signature</button>
+          </div>
         </section>
         <section className="card-soft p-6">
           <label className="block text-lg font-semibold">
@@ -196,12 +205,11 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
           <h2 className="mb-4 text-lg font-semibold">Payment receipts</h2>
           <label>
             <input type="checkbox" checked={t.manual} onChange={(e) => patch({ manual: e.target.checked })} />{" "}
-            Upload a PDF manually for each new payment
+            Issue receipts manually for new payments
           </label>
           {t.manual ? (
             <p className="mt-2 text-ink-2">
-              After confirmation, upload the final PDF under Payments or Bills. Students can then download it
-              in My Stay.
+              Attach a photo or PDF when approving a payment, or upload it later under Payments or Bills. Tenants receive a downloadable PDF.
             </p>
           ) : (
             <div className="mt-4 grid gap-4 sm:grid-cols-2">

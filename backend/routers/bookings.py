@@ -104,6 +104,9 @@ async def _request(body, member):
             booking.id, {"role": "owner", "user_id": p["owner_id"], "full_name": p.get("owner_name")}
         )
         booking.status = "approved"
+    else:
+        await notify(booking.owner_id, "New booking request", booking.student_name + " · " + booking.property_name,
+                     f"/owner/properties/{p['id']}?tab=requests")
     return booking
 
 

@@ -1,8 +1,9 @@
+import { SignatureSettings } from "@/components/PaymentSignature";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Bell, Check, ChevronRight, Lock, MessageSquare, Palette, Send, User, Users, Building2, CreditCard, AlertTriangle, CalendarDays } from "lucide-react";
+import { PenLine, Bell, Check, ChevronRight, Lock, MessageSquare, Palette, Send, User, Users, Building2, CreditCard, AlertTriangle, CalendarDays } from "lucide-react";
 import { apiGet, apiPatch, apiPost, errMsg } from "@/lib/api";
 import type { AdminProperty, AdminStats, AdminUser, Booking, Complaint, ConversationView, Message, Payment, Profile } from "@/lib/types";
 import { Empty, PageHeader, Pill, StatCard, statusTone } from "@/components/shell";
@@ -263,6 +264,9 @@ export function ProfilePage() {
 }
 
 export function SettingsPage() {
+  const {data}=useMe();
+  const navigate=useNavigate();
+  const [signatureOpen, setSignatureOpen] = useState(false);
   const [notif, setNotif] = useState(() => localStorage.getItem("rn_notif") !== "off");
   const [dark, setDark] = useState(() => localStorage.getItem("rn_appearance") === "dark");
   useEffect(() => {
@@ -270,15 +274,20 @@ export function SettingsPage() {
     localStorage.setItem("rn_appearance", dark ? "dark" : "light");
   }, [dark]);
   const rows = [
-    { i: <User className="h-5 w-5" />, t: "Account", d: "Sign in with your registered email and password", a: () => toast.info("Account details can be edited from your profile"), id: "account" },
-    { i: <Bell className="h-5 w-5" />, t: "Notifications", d: notif ? "Rent reminders & updates are ON" : "Notifications are OFF", a: () => { const n = !notif; setNotif(n); localStorage.setItem("rn_notif", n ? "on" : "off"); toast.success(`Notifications ${n ? "enabled" : "disabled"}`); }, id: "notifications" },
+    { i: <User className="h-5 w-5" />, t: "Account", d: "Edit your profile and contact details", a: () => navigate(data?.profile.role==="owner"?"/owner/profile":"/profile"), id: "account" },
+    ...(data?.profile.role==="owner" ? [{
+      i: <PenLine className="h-5 w-5" />, t: "Payment signature", id: "payment-signature",
+      d: "Save or manage your signature for payment approvals", a: () => setSignatureOpen(true),
+    }] : []),
+    { i: <Bell className="h-5 w-5" />, t: "Notifications", d: notif ? "Dashboard highlights and unread badges are on for this device" : "Highlights are off. Open the bell to see your inbox.", a: () => { const n = !notif; setNotif(n); localStorage.setItem("rn_notif", n ? "on" : "off"); window.dispatchEvent(new Event("rn-alerts")); toast.success(`Activity highlights ${n ? "enabled" : "disabled"}`); }, id: "notifications" },
     { i: <Palette className="h-5 w-5" />, t: "Appearance", d: dark ? "Dark theme" : "Light theme", a: () => setDark((current) => !current), id: "appearance" },
     { i: <Lock className="h-5 w-5" />, t: "Privacy & Security", d: "Password changes and resets are not available yet", a: () => toast.info("Password changes and resets are not available yet"), id: "privacy" },
   ];
   return (
     <div>
       <PageHeader title="Settings" />
-      <div className="card-soft divide-y divide-line">{rows.map((r) => (
+      {signatureOpen&&<SignatureSettings close={()=>setSignatureOpen(false)}/>}
+      <div className="card-soft overflow-hidden rounded-lg divide-y divide-line">{rows.map((r) => (
         <button key={r.id} onClick={r.a} className="flex w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-lav-3" data-testid={`settings-${r.id}`}>
           <span className="text-violet-brand">{r.i}</span><div className="flex-1"><p className="font-bold text-ink">{r.t}</p><p className="text-xs text-ink-2">{r.d}</p></div><ChevronRight className="h-4 w-4 text-ink-2" />
         </button>))}</div>

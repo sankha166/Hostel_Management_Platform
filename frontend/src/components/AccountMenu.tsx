@@ -23,7 +23,7 @@ function Avatar({ profile }: { profile: Profile }) {
 function Status({ profile }: { profile: Profile }) {
   const host = profile.role === "owner";
   if (profile.kyc_status === "verified") {
-    return <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400" data-testid="header-kyc-status">
+    return <span className="flex items-center gap-1 text-emerald-700 text-green dark:text-emerald-400" data-testid="header-kyc-status">
       <BadgeCheck size={13} />{host ? "Verified Host" : "Verified"}
     </span>;
   }
@@ -69,7 +69,7 @@ export function AccountMenu({ profile, publicPage = false, overlay = false, onOp
     <DropdownMenu onOpenChange={open => { if (open) onOpen?.(); }}>
       <DropdownMenuTrigger
         data-testid="header-profile-button" aria-label={`Account menu for ${profile.full_name}`} disabled={busy}
-        className={cn("group flex shrink-0 items-center gap-2 rounded-lg p-1 text-left transition-colors focus-visible:outline-2 focus-visible:outline-violet-brand sm:pr-2", overlay ? "text-white hover:bg-white/10" : "text-ink hover:bg-lav-3")}
+        className={cn("group flex shrink-0 items-center gap-2 rounded-lg p-1 text-left transition-colors focus-visible:outline-2 focus-visible:outline-violet-brand sm:pr-2", overlay ? "text-white  bg-white/15 hover:bg-white/25" : "text-ink hover:bg-lav-3")}
       >
         <Avatar profile={profile} />
         <span className="hidden flex-col text-[11px] font-medium leading-tight sm:flex">
