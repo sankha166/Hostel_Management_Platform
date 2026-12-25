@@ -8,7 +8,7 @@ import { toast } from "sonner";
 
 import {
   BadgeCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Cpu, GraduationCap, Headphones, Home as HomeIcon,
-  Heart, List, Map as MapIcon, MapPin, Search, ShieldCheck, SlidersHorizontal, Star, Users, Zap, ChefHat, BedDouble, Building, Landmark, Castle, Mountain, Waves,
+  Heart, KeyRound, LayoutDashboard, List, Mail, Map as MapIcon, MapPin, MessageSquare, Search, ShieldCheck, SlidersHorizontal, Sparkles, Star, Users, Zap, ChefHat, BedDouble, Building, Landmark, Castle, Mountain, Waves,
 } from "lucide-react";
 import { apiGet, apiPost, errMsg } from "@/lib/api";
 import type { Booking, PropertyCard, PropertyDetail, PropertySearchFacets, PropertySearchResult } from "@/lib/types";
@@ -275,23 +275,78 @@ export function Landing() {
         </div>
       </section>
 
-      {/* HOW */}
-      <section className="mx-auto max-w-5xl px-4 py-14 text-center sm:px-6">
-        <span className="eyebrow">Simple Process</span>
-        <h2 className="mt-3 text-2xl font-extrabold text-ink sm:text-3xl">How It <span className="text-violet-brand">Works</span></h2>
-        <div className="mt-10 grid grid-cols-3">
-          {[
-            { n: 1, i: <Search className="h-6 w-6" />, t: "Discover", d: "Search hostels in your preferred city." },
-            { n: 2, i: <CalendarDays className="h-6 w-6" />, t: "Connect & Visit", d: "Book or schedule a visit." },
-            { n: 3, i: <HomeIcon className="h-6 w-6" />, t: "Move In", d: "Start your new journey!" },
-          ].map((s) => (
-            <div key={s.n} className="relative flex flex-col items-center px-1 after:absolute after:left-1/2 after:top-4 after:w-full after:border-t after:border-violet-brand/25 last:after:hidden sm:px-4">
-              <span className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full bg-violet-brand text-sm font-bold text-white">{s.n}</span>
-              <span className="mt-3 flex h-14 w-14 items-center justify-center rounded-full bg-lav-2 text-violet-brand">{s.i}</span>
-              <p className="mt-3 text-sm font-bold text-ink sm:text-base">{s.t}</p>
-              <p className="mt-1 text-xs text-ink-2 sm:text-sm">{s.d}</p>
-            </div>
-          ))}
+      {/* HOW IT WORKS */}
+      <section className="bg-gradient-to-b from-[#F0F6FF] to-white py-16 sm:py-20">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6">
+          {/* Header */}
+          <div className="text-center">
+            <span className="eyebrow">Simple Process</span>
+            <h2 className="mt-3 text-2xl font-extrabold text-ink sm:text-3xl lg:text-4xl">
+              Get Settled in{" "}
+              <span className="text-violet-brand">3 Easy Steps</span>
+            </h2>
+            <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-ink-2 sm:text-base">
+              From searching your ideal hostel to moving in — we make every step straightforward and stress-free.
+            </p>
+          </div>
+
+          {/* Steps */}
+          <div className="relative mt-12 grid grid-cols-1 gap-6 sm:grid-cols-3 sm:gap-4">
+            {/* Dashed connector — desktop only */}
+            <div className="pointer-events-none absolute inset-x-0 top-[2.75rem] hidden border-t-2 border-dashed border-violet-brand/20 sm:block" style={{ left: "calc(16.66% + 2rem)", right: "calc(16.66% + 2rem)" }} />
+
+            {[
+              {
+                n: 1,
+                icon: <MapPin className="h-7 w-7" />,
+                title: "Discover Hostels",
+                desc: "Search verified hostels by city, budget, and amenities. Use AI-powered filters to find your perfect match instantly.",
+                color: "from-blue-500/10 to-blue-500/5",
+                ring: "ring-blue-200",
+                iconBg: "bg-blue-50 text-blue-600",
+                badge: "bg-blue-600",
+              },
+              {
+                n: 2,
+                icon: <MessageSquare className="h-7 w-7" />,
+                title: "Connect & Visit",
+                desc: "Chat with property owners, ask questions, and schedule an in-person or virtual visit before committing.",
+                color: "from-violet-500/10 to-violet-500/5",
+                ring: "ring-violet-200",
+                iconBg: "bg-violet-50 text-violet-600",
+                badge: "bg-violet-600",
+              },
+              {
+                n: 3,
+                icon: <KeyRound className="h-7 w-7" />,
+                title: "Move In & Settle",
+                desc: "Confirm your booking, complete KYC, pay securely, and move in — with 24/7 support every step of the way.",
+                color: "from-emerald-500/10 to-emerald-500/5",
+                ring: "ring-emerald-200",
+                iconBg: "bg-emerald-50 text-emerald-600",
+                badge: "bg-emerald-600",
+              },
+            ].map((s) => (
+              <div
+                key={s.n}
+                className={`relative flex flex-col items-center rounded-2xl bg-gradient-to-b ${s.color} p-7 ring-1 ${s.ring} text-center shadow-sm transition-shadow duration-200 hover:shadow-md`}
+              >
+                {/* Step number badge */}
+                <span className={`absolute -top-3.5 left-1/2 -translate-x-1/2 flex h-7 w-7 items-center justify-center rounded-full ${s.badge} text-xs font-bold text-white shadow`}>
+                  {s.n}
+                </span>
+
+                {/* Icon circle */}
+                <span className={`flex h-16 w-16 items-center justify-center rounded-2xl ${s.iconBg} shadow-sm`}>
+                  {s.icon}
+                </span>
+
+                {/* Text */}
+                <p className="mt-4 text-base font-bold text-ink">{s.title}</p>
+                <p className="mt-2 text-sm leading-relaxed text-ink-2">{s.desc}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -677,20 +732,179 @@ export function About() {
   useEffect(() => {
     if (hash === "#help") document.getElementById("help")?.focus();
   }, [hash]);
+
+  const audiences = [
+    {
+      icon: <GraduationCap className="h-6 w-6" />,
+      title: "For Students",
+      color: "from-blue-500/10 to-blue-500/5",
+      ring: "ring-blue-200",
+      iconBg: "bg-blue-50 text-blue-600",
+      features: [
+        { icon: <Sparkles className="h-4 w-4" />, text: "AI-powered smart room matching" },
+        { icon: <ShieldCheck className="h-4 w-4" />, text: "Verified, KYC-approved properties" },
+        { icon: <Zap className="h-4 w-4" />, text: "Instant booking & secure wallet" },
+        { icon: <ChefHat className="h-4 w-4" />, text: "Home-cooked food delivery" },
+        { icon: <MessageSquare className="h-4 w-4" />, text: "Direct chat with owners" },
+      ],
+    },
+    {
+      icon: <Building className="h-6 w-6" />,
+      title: "For Owners",
+      color: "from-violet-500/10 to-violet-500/5",
+      ring: "ring-violet-200",
+      iconBg: "bg-violet-50 text-violet-600",
+      features: [
+        { icon: <BedDouble className="h-4 w-4" />, text: "Manage rooms, beds & availability" },
+        { icon: <Users className="h-4 w-4" />, text: "Tenant profiles & booking requests" },
+        { icon: <Zap className="h-4 w-4" />, text: "Automated rent collection" },
+        { icon: <BadgeCheck className="h-4 w-4" />, text: "Maintenance tickets with SLA tracking" },
+        { icon: <LayoutDashboard className="h-4 w-4" />, text: "Unified owner dashboard" },
+      ],
+    },
+    {
+      icon: <ShieldCheck className="h-6 w-6" />,
+      title: "For Admins",
+      color: "from-emerald-500/10 to-emerald-500/5",
+      ring: "ring-emerald-200",
+      iconBg: "bg-emerald-50 text-emerald-600",
+      features: [
+        { icon: <Users className="h-4 w-4" />, text: "Full user & role management" },
+        { icon: <Building className="h-4 w-4" />, text: "Property approvals & oversight" },
+        { icon: <Star className="h-4 w-4" />, text: "Booking & payment monitoring" },
+        { icon: <Zap className="h-4 w-4" />, text: "Platform-wide revenue analytics" },
+        { icon: <BadgeCheck className="h-4 w-4" />, text: "KYC verification controls" },
+      ],
+    },
+  ];
+
+  const stats = [
+    { value: "10K+", label: "Students Housed" },
+    { value: "500+", label: "Verified Properties" },
+    { value: "3-in-1", label: "Roles Supported" },
+    { value: "24/7", label: "Support Available" },
+  ];
+
   return (
-    <div className="app-page-background min-h-screen bg-lav">
+    <div className="app-page-background min-h-screen">
       <PublicHeader />
-      <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
-        <span className="eyebrow">About</span>
-        <h1 className="mt-3 text-3xl font-extrabold text-ink" data-testid="page-title">Every property. Every bed. Every resident. One OS.</h1>
-        <p className="mt-4 text-ink-2">Residential Nexus digitises hostels, PGs and co-living spaces. Students discover verified stays with explainable smart matching, pay rent and bills, report issues with SLA tracking, order home-cooked food and chat with owners. Owners manage properties, rooms, beds, tenants, booking requests, rent collection and maintenance from one dashboard — and admins oversee the whole platform.</p>
-        <div className="mt-8 grid gap-4 sm:grid-cols-3">
-          {[["For Students", "Smart Match, rent & bills, wallet, food, chat"], ["For Owners", "Rooms & beds, tenants, rent ledger, tickets"], ["For Admins", "Users, properties, bookings, revenue oversight"]].map(([t, d]) => (
-            <div key={t} className="card-soft p-5"><p className="font-bold text-ink">{t}</p><p className="mt-1 text-sm text-ink-2">{d}</p></div>
+
+      {/* Hero */}
+      <section className="bg-gradient-to-b from-[#EEF4FF] to-white py-16 sm:py-20">
+        <div className="mx-auto max-w-4xl px-4 text-center sm:px-6">
+          <span className="eyebrow">About Residential Nexus</span>
+          <h1
+            className="mt-4 text-3xl font-extrabold leading-tight text-ink sm:text-4xl lg:text-5xl"
+            data-testid="page-title"
+          >
+            Every property. Every bed.{" "}
+            <span className="text-violet-brand">Every resident.</span>
+            <br className="hidden sm:block" /> One platform.
+          </h1>
+          <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-ink-2">
+            Residential Nexus digitises hostels, PGs, and co-living spaces end-to-end.
+            Students find verified stays with AI-powered matching, owners manage everything
+            from one dashboard, and admins keep the whole platform running smoothly.
+          </p>
+        </div>
+
+        {/* Stats strip */}
+        <div className="mx-auto mt-12 max-w-3xl px-4 sm:px-6">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {stats.map((s) => (
+              <div
+                key={s.label}
+                className="flex flex-col items-center rounded-2xl bg-white px-4 py-5 shadow-sm ring-1 ring-blue-100"
+              >
+                <span className="text-2xl font-extrabold text-violet-brand">{s.value}</span>
+                <span className="mt-1 text-center text-xs font-medium text-ink-2">{s.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Mission */}
+      <section className="mx-auto max-w-4xl px-4 py-14 sm:px-6">
+        <div className="rounded-2xl bg-gradient-to-br from-[#1765E8] to-[#1252C0] p-8 text-white shadow-lg sm:p-10">
+          <p className="text-xs font-semibold uppercase tracking-widest text-blue-200">Our Mission</p>
+          <h2 className="mt-3 text-xl font-bold leading-snug sm:text-2xl">
+            Making student accommodation simple, safe, and transparent — for everyone involved.
+          </h2>
+          <p className="mt-3 text-sm leading-relaxed text-blue-100">
+            We believe finding and managing a hostel shouldn't be a painful, opaque process.
+            By bringing students, owners, and administrators onto one connected platform, we
+            eliminate paperwork, reduce friction, and let everyone focus on what matters.
+          </p>
+        </div>
+      </section>
+
+      {/* Audience cards */}
+      <section className="mx-auto max-w-4xl px-4 pb-14 sm:px-6">
+        <div className="text-center">
+          <span className="eyebrow">Built For Everyone</span>
+          <h2 className="mt-3 text-2xl font-extrabold text-ink sm:text-3xl">
+            One platform, three powerful experiences
+          </h2>
+        </div>
+        <div className="mt-8 grid gap-5 sm:grid-cols-3">
+          {audiences.map((a) => (
+            <div
+              key={a.title}
+              className={`flex flex-col rounded-2xl bg-gradient-to-b ${a.color} p-6 ring-1 ${a.ring} shadow-sm`}
+            >
+              {/* Header */}
+              <div className="flex items-center gap-3">
+                <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${a.iconBg} shadow-sm`}>
+                  {a.icon}
+                </span>
+                <p className="text-base font-bold text-ink">{a.title}</p>
+              </div>
+              {/* Feature list */}
+              <ul className="mt-5 flex flex-col gap-2.5">
+                {a.features.map((f) => (
+                  <li key={f.text} className="flex items-start gap-2.5 text-sm text-ink-2">
+                    <span className="mt-0.5 shrink-0 text-violet-brand">{f.icon}</span>
+                    {f.text}
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
         </div>
-        <div id="help" tabIndex={-1} className="card-soft mt-8 scroll-mt-20 p-5"><p className="flex items-center gap-2 font-bold text-ink"><Headphones className="h-5 w-5 text-violet-brand" />Help & Contact</p><p className="mt-1 text-sm text-ink-2">Questions or want to list as a home cook? Sign in and message the Support Team from Messages.</p></div>
-      </div>
+      </section>
+
+      {/* Help & Contact */}
+      <section className="mx-auto max-w-4xl px-4 pb-16 sm:px-6">
+        <div
+          id="help"
+          tabIndex={-1}
+          className="scroll-mt-20 rounded-2xl border border-blue-100 bg-white p-7 shadow-sm sm:p-8"
+        >
+          <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-4">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-lav-2 text-violet-brand">
+                <Headphones className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="font-bold text-ink">Help &amp; Contact</p>
+                <p className="mt-1 text-sm leading-relaxed text-ink-2">
+                  Have questions, or want to list as a home cook? Sign in and message our
+                  Support Team directly from the Messages section — we respond within 24 hours.
+                </p>
+              </div>
+            </div>
+            <AuthModalLink
+              to="/messages"
+              className="btn-pill shrink-0 gap-2 px-5 py-2 text-sm"
+            >
+              <Mail className="h-4 w-4" />
+              Message Support
+            </AuthModalLink>
+          </div>
+        </div>
+      </section>
+
       <PublicFooter />
     </div>
   );
