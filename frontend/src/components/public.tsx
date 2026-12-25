@@ -23,7 +23,7 @@ function SignedInActions({ data, className }: { data: MeResponse; className: str
   const { profile } = data;
   const portalLabel = profile.role === "student" ? "My Stay" : profile.role === "admin" ? "Admin Panel" : "Dashboard";
   return (
-    <Link to={homeFor(profile.role)} className={cn(className, "hidden shrink-0 sm:inline-flex")} data-testid="header-dashboard-button">
+    <Link to={homeFor(profile.role)} className={cn(className, "hidden shrink-0 bg-white/15 sm:inline-flex")} data-testid="header-dashboard-button">
       {portalLabel}
     </Link>
   );
@@ -42,7 +42,7 @@ export function PublicHeader({ overlay = false }: { overlay?: boolean }) {
     "inline-flex items-center whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors",
     data && "lg:max-xl:px-1.5",
     overlay
-      ? "text-white/90 hover:bg-white/10 hover:text-white"
+      ? "text-white/90 hover:bg-white/25 hover:text-white"
       : "text-ink-2 hover:bg-[#1765E8]/5 hover:text-[#1765E8] dark:hover:bg-[#60A5FA]/10 dark:hover:text-[#BFDBFE]",
     active && "underline decoration-2 underline-offset-[6px]",
   );
@@ -104,7 +104,7 @@ export function PublicHeader({ overlay = false }: { overlay?: boolean }) {
               <AuthModalLink to="/login" className={cn(
                 "flex-1 rounded-lg px-4 py-2 text-sm font-semibold",
                 overlay
-                  ? "border border-white/45 text-white hover:bg-white/10"
+                  ? "border border-white/45 text-white hover:bg-white/25"
                   : "btn-outline",
               )} onClick={() => setOpen(false)}>Login</AuthModalLink>
               <AuthModalLink to="/register" className={cn(
