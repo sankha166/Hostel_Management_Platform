@@ -1,3 +1,4 @@
+import { useAlerts, NewDot } from "./NotificationBell";
 import { Link, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -30,6 +31,7 @@ export const sections = [
   ["settings", "Settings & rules", Settings],
 ] as const;
 export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
+  const alerts=useAlerts().data?.items.filter(n=>!n.read)??[];
   const loc = useLocation(),
     path = "/owner/properties/" + id;
   const tab = loc.pathname.endsWith("/edit")
@@ -105,6 +107,7 @@ export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
             <Icon size={16} />
           </span>
           {label}
+          {alerts.some(n=>n.link.startsWith(path+"?")&&(k==="dashboard"||n.link.includes("tab="+k)))&&<NewDot/>}
           {k === "requests" && !!n && (
             <span className="ml-auto rounded-lg bg-red-500 px-2 text-xs text-white">{n}</span>
           )}

@@ -9,7 +9,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, Response
 from pydantic import BaseModel, Field, model_validator
 from PIL import Image
-from pypdf import PdfReader
+from lib.payment_docs import MAX_UPLOAD, normalize_document, save_attachment, student_link
+from starlette.concurrency import run_in_threadpool
 from lib.db import db
 from lib.authz import owner_member, not_found
 from lib.notify import notify
@@ -116,28 +117,30 @@ async def upload_receipt(pid: str, file: UploadFile, member: dict = Depends(owne
         raise not_found()
     if not pay.get("manual"):
         raise HTTPException(409, "Automatic receipt already issued")
-    data = await file.read(5 * 1024 * 1024 + 1)
-    if len(data) > 5 * 1024 * 1024:
-        raise HTTPException(413, "PDF exceeds 5 MB")
-    try:
-        pdf = PdfReader(io.BytesIO(data), strict=True)
-        if not data.startswith(b"%PDF-") or pdf.is_encrypted or not len(pdf.pages):
-            raise ValueError()
-    except Exception:
-        raise HTTPException(422, "Choose an unencrypted PDF receipt")
+    doc = await run_in_threadpool(normalize_document, await file.read(MAX_UPLOAD + 1), as_pdf=True)
     async with db.atomic("payment:" + pid):
-        fid = new_id()
-        result = await db.payments.update_one(
-            {"id": pid, "receipt_file": {"$exists": False}}, {"$set": {"receipt_file": fid}}
-        )
-        if not result.modified_count:
-            raise HTTPException(409, "Receipt already issued")
-        async with db.connection() as conn:
-            await conn.execute(
-                "INSERT INTO rn_file_objects(file_id,content,content_type) VALUES (%s,%s,'application/pdf')",
-                (fid, data),
-            )
-        await notify(pay["student_id"], "Receipt available", pay["description"], "/student/stay?tab=rent")
+        current = await db.payments.find_one({"id": pid, "status": "paid", "manual": True})
+        if not current or current.get("receipt_file"):
+            raise HTTPException(409, "Receipt already issued or unavailable")
+        fid = await save_attachment(db, doc)
+        await db.payments.update_one({"id": pid}, {"$set": {"receipt_file": fid}})
+        await notify(pay["student_id"], "Receipt available", pay["description"], student_link(pay), "success")
+    return {"ok": True}
+
+
+@router.post("/owner/payments/{pid}/invoice")
+async def upload_invoice(pid: str, file: UploadFile, member: dict = Depends(owner_member)):
+    scope = {"id": pid, "owner_id": member["user_id"]}
+    if not await db.payments.find_one(scope):
+        raise not_found()
+    doc = await run_in_threadpool(normalize_document, await file.read(MAX_UPLOAD + 1), as_pdf=True)
+    async with db.atomic("payment:" + pid):
+        pay = await db.payments.find_one(scope)
+        if not pay or pay.get("invoice_file") or pay["status"] == "waived":
+            raise HTTPException(409, "Bill already uploaded or unavailable")
+        fid = await save_attachment(db, doc)
+        await db.payments.update_one(scope, {"$set": {"invoice_file": fid}})
+        await notify(pay["student_id"], "Bill attached", pay["description"], student_link(pay))
     return {"ok": True}
 
 

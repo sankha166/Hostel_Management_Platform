@@ -73,7 +73,7 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
               [
                 "auto_verify",
                 "Auto-verify online payments",
-                "Confirm successful gateway payments immediately. Turn off for owner review. Bank and UPI references always need review. Cash requires tenant confirmation.",
+                "Confirm successful gateway payments immediately. Turn off for owner review. Bank and UPI references always need review. Cash requires tenant confirmation. When auto-verification is off, sign to approve cash and gateway payments.",
               ],
               [
                 "reminders",
@@ -196,12 +196,11 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
           <h2 className="mb-4 text-lg font-semibold">Payment receipts</h2>
           <label>
             <input type="checkbox" checked={t.manual} onChange={(e) => patch({ manual: e.target.checked })} />{" "}
-            Upload a PDF manually for each new payment
+            Issue receipts manually for new payments
           </label>
           {t.manual ? (
             <p className="mt-2 text-ink-2">
-              After confirmation, upload the final PDF under Payments or Bills. Students can then download it
-              in My Stay.
+              Attach a photo or PDF when approving a payment, or upload it later under Payments or Bills. Tenants receive a downloadable PDF.
             </p>
           ) : (
             <div className="mt-4 grid gap-4 sm:grid-cols-2">

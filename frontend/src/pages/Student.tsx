@@ -1,3 +1,4 @@
+import { ChargeMark, Invoice } from "@/components/FinanceTools";
 import {PayButton} from "@/components/Collections"
 import {StudentActions,Receipt} from "@/components/ResidentActions"
 import { Link, useSearchParams } from "react-router-dom";
@@ -5,8 +6,8 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  AlertTriangle, ArrowRight, CalendarDays, Clock, CreditCard, Droplet, Download, Eye, FileText, Heart, Lightbulb,
-  Minus, Plus, Search, Settings2, ShoppingBag, Sparkles, Star, Wallet as WalletIcon, Home,
+  AlertTriangle, ArrowRight, CalendarDays, Clock, CreditCard, Download, Eye, FileText, Heart,
+  Minus, Plus, Search, ShoppingBag, Sparkles, Star, Wallet as WalletIcon, Home,
 } from "lucide-react";
 import { apiDownload, apiGet, apiPost, errMsg } from "@/lib/api";
 import type { Complaint, FoodCategory, FoodCook, FoodDish, FoodOrder, Payment, PropertyCard, Recommendation, StudentDashboard, WalletState } from "@/lib/types";
@@ -97,7 +98,7 @@ export function MyStay() {
   const s = d.data?.stay;
   const rents = (pays.data ?? []).filter((p) => p.type === "rent");
   const bills = (pays.data ?? []).filter((p) => p.type !== "rent");
-  const nextRent = rents.filter((p) => p.status !== "paid" && p.status !== "waived").sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
+  const nextRent = rents.filter((p) => p.status !== "paid" && p.status !== "waived" && !p.review_pending && !p.cash_request).sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
   const dl = (path: string, name: string) => apiDownload(path, name).catch(() => toast.error("Download failed"));
   return (
     <div>
@@ -140,7 +141,7 @@ export function MyStay() {
               <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm" data-testid="rent-history-table">
                 <thead><tr className="text-left text-xs text-ink-2"><th className="px-5 py-2">Date</th><th>Description</th><th>Amount</th><th>Status</th><th className="pr-5 text-right">Receipt</th></tr></thead>
                 <tbody>{rents.map((p) => (
-                  <tr key={p.id} className="border-t border-line"><td className="px-5 py-3">{fmtDate(p.paid_date || p.due_date)}</td><td>{p.description}</td><td className="font-semibold">{inr(p.amount)}</td><td><Pill tone={statusTone(p.status)}>{p.review_pending?"Under review":p.status}</Pill></td>
+                  <tr key={p.id} className="border-t border-line"><td className="px-5 py-3">{fmtDate(p.paid_date || p.due_date)}</td><td><ChargeMark type={p.type}/><small className="block">{p.description}</small><Invoice p={p}/></td><td className="font-semibold">{inr(p.amount)}</td><td><Pill tone={statusTone(p.status)}>{p.review_pending?"Under review":p.status}</Pill></td>
                     <td className="pr-5 text-right">{p.status === "paid" ? <Receipt p={p}/> : "—"}</td></tr>
                 ))}</tbody>
               </table></div>
@@ -169,9 +170,9 @@ export function MyStay() {
               <p className="flex items-center gap-2 font-bold text-ink">Pending Bills <span className="rounded-full bg-[#EF4444] px-2 text-xs text-white">{bills.filter((b) => b.status !== "paid" && b.status !== "waived").length}</span></p>
               {bills.length === 0 && <Empty title="No bills yet" />}
               {bills.map((b) => (
-                <div key={b.id} className="card-soft flex items-center gap-4 p-4" data-testid={`bill-row-${b.id}`}>
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-lav-3">{b.type === "electricity" ? <Lightbulb className="h-5 w-5 text-[#F59E0B]" /> : b.type === "water" ? <Droplet className="h-5 w-5 text-[#3B82F6]" /> : <Settings2 className="h-5 w-5 text-ink-2" />}</span>
-                  <div className="min-w-0 flex-1"><p className="font-bold text-ink">{b.description}</p><p className="text-xs text-ink-2">{b.period&&b.period+" · "}Due {fmtDate(b.due_date)}</p></div>
+                <div key={b.id} className="card-soft fin-resident flex flex-wrap items-center gap-4 p-4" data-testid={`bill-row-${b.id}`}>
+                  <ChargeMark type={b.type} compact/>
+                  <div className="min-w-[120px] flex-1"><p className="font-semibold text-ink">{b.description}</p><Invoice p={b}/><span className="mt-1 block text-xs capitalize text-ink-2">{b.type} · {b.review_pending?"Under review":b.status}</span><p className="text-xs text-ink-2">{b.period&&b.period+" · "}Due {fmtDate(b.due_date)}</p></div>
                   <p className="font-extrabold text-ink">{inr(b.amount)}</p>
                   {b.status === "paid" ? <Receipt p={b}/> : b.cash_request?<span>Confirm cash above</span>:b.status==="waived"?<span>Waived</span>:<PayButton p={b} testid={"bill-pay-"+b.id}/>}
                 </div>

@@ -1,3 +1,6 @@
+import { ActivityHighlights } from "@/components/NotificationBell";
+import { ChargeMark, FilePicker, fileData } from "@/components/FinanceTools";
+import { ListFilter, Inbox } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { Inventory, Portfolio, Overview } from "@/components/PropertyPanels";
 import { PropertyRules } from "@/components/PropertyRules";
@@ -162,7 +165,7 @@ function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
             <span className="rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-800">Pending</span>
           )}
         </div>
-        {b.message && <p className="break-words">{b.message}</p>}
+        {b.message && <p className="rounded-lg bg-lav-3 px-3 py-2 break-words">{b.message}</p>}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-2">
           <span className="inline-flex min-w-0 items-center gap-2 break-all">
             <Mail size={15} />
@@ -363,6 +366,9 @@ export function OwnerPropertyDetail() {
     queryKey: ["owner-complaints", id],
     queryFn: () => apiGet<Complaint[]>(`/owner/complaints?property_id=${id}`),
   });
+  const [invoice,setInvoice]=useState<File|null>(null);
+  const [requestScope,chooseScope]=useState("all");
+  const [requestQuery,searchRequests]=useState("");
   const [bill, setBill] = useState({
     stay_id: "",
     type: "electricity",
@@ -372,9 +378,10 @@ export function OwnerPropertyDetail() {
     period: "",
   });
   const addBill = useMutation({
-    mutationFn: () => apiPost("/owner/payments", { ...bill, amount: Number(bill.amount) }),
+    mutationFn: async () => apiPost("/owner/payments", { ...bill, amount: Number(bill.amount),invoice:invoice?await fileData(invoice):"" }),
     onSuccess: () => {
       toast.success("Bill added to tenant's ledger");
+      setInvoice(null);
       setBill({ stay_id: "", type: "electricity", amount: "", due_date: "", description: "", period: "" });
       queryClient.invalidateQueries();
     },
@@ -411,6 +418,9 @@ export function OwnerPropertyDetail() {
     );
   const myTenants = (tenants.data ?? []).filter((t) => t.property_id === id && t.status !== "checked_out");
   const myBookings = (bookings.data ?? []).filter((b) => b.property_id === id);
+  const scopedRequests=myBookings.filter(b=>(requestScope==="all"||requestScope===b.status)&&
+    [b.student_name,b.student_email,b.room_number,b.phone].join(" ").toLowerCase().includes(requestQuery.toLowerCase().trim()));
+  const requestStates=[["all","All"],["new","New"],["holding","Deposit due"],["invited","Invited"],["approved","Approved"],["rejected","Closed"]];
   return (
     <div>
       {d.status !== "active" && (
@@ -446,6 +456,7 @@ export function OwnerPropertyDetail() {
       />
       <Tabs value={tab}>
         <TabsContent value="dashboard">
+          <ActivityHighlights propertyId={d.id}/>
           <Overview
             tenants={myTenants}
             p={d}
@@ -472,9 +483,15 @@ export function OwnerPropertyDetail() {
         </TabsContent>
         <TabsContent value="requests">
           <div className="space-y-3">
-            {myBookings.length === 0 && <Empty title="No requests yet" />}
-            {myBookings.map((b) => (
-              <div key={b.id} className="card-soft card-hover px-5 py-3">
+            <section className="card-soft fin-head flex flex-wrap items-center justify-between gap-3 p-4">
+              <div className="flex items-center gap-3"><span className="fin-mark violet"><Inbox size={19}/></span>
+                <div><h2 className="font-semibold">Booking requests</h2><p className="text-xs text-ink-2">{myBookings.filter(b=>b.status==="new").length} awaiting a decision</p></div></div>
+              <input className="rn-field max-w-xs" aria-label="Search booking requests" value={requestQuery} onChange={e=>searchRequests(e.target.value)} placeholder="Find tenant or room"/>
+              <div className="flex w-full flex-wrap gap-2">{requestStates.map(([key,label])=><button className={"fin-control "+(requestScope===key?"selected":"")} aria-pressed={requestScope===key} key={key} onClick={()=>chooseScope(key)}>{label} · {key==="all"?myBookings.length:myBookings.filter(b=>b.status===key).length}</button>)}</div>
+            </section>
+            {!scopedRequests.length && <Empty title={myBookings.length?"No matching requests":"No requests yet"} />}
+            {scopedRequests.map((b) => (
+              <div key={b.id} className="card-soft fin-request px-5 py-2" data-state={b.status}>
                 <BookingRow b={b} payment={pays.data?.find((p) => p.id === b.payment_id)} />
               </div>
             ))}
@@ -489,7 +506,7 @@ export function OwnerPropertyDetail() {
         </TabsContent>
         <TabsContent value="bills">
           <form
-            className="card-soft mb-5 grid text-sm items-end gap-4 p-5 sm:grid-cols-3"
+            className="card-soft fin-head mb-5 grid text-sm items-end gap-4 p-5 sm:grid-cols-3"
             data-testid="add-bill-form"
             onSubmit={(e) => {
               e.preventDefault();
@@ -501,7 +518,7 @@ export function OwnerPropertyDetail() {
             }}
           >
             <div className="sm:col-span-3">
-              <h2 className="text-lg font-semibold">New bill</h2>
+              <h2 className="flex items-center gap-3 text-lg font-semibold"><ChargeMark type={bill.type as Payment["type"]} compact/> New bill</h2>
               <p className="text-sm text-ink-2">Choose a tenant and the month this charge covers.</p>
             </div>
             <label className="grid gap-1 text-sm">
@@ -578,11 +595,12 @@ export function OwnerPropertyDetail() {
                 data-testid="bill-due-input"
               />
             </label>
+            <div className="sm:col-span-2"><FilePicker file={invoice} onChange={setInvoice} label="Attach bill now or add it later (optional)"/></div>
             <button disabled={addBill.isPending} className="btn-pill" data-testid="bill-add-button">
               Add Bill
             </button>
           </form>
-          <div className="card-soft p-5">
+          <div className="card-soft overflow-hidden">
             <Ledger pays={(pays.data ?? []).filter((x) => x.type !== "rent")} />
           </div>
         </TabsContent>

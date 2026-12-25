@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { useMe, homeFor } from "@/lib/useMe";
 import { FALLBACK_IMG, inr } from "@/lib/format";
 import type { PropertyCard, Role } from "@/lib/types";
-import { NotificationBell } from "@/components/NotificationBell";
+import { NotificationBell, NewDot, useAlerts } from "@/components/NotificationBell";
 import { ApiError } from "@/lib/api";
 
 export function Logo({
@@ -232,6 +232,7 @@ const NAV: Record<Role, NavItem[]> = {
 };
 
 function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void }) {
+  const alerts=useAlerts().data;
   const selected=useLocation().pathname.match(/^\/owner\/properties\/([^/]+)(?:\/edit)?\/?$/)?.[1];
   const { busy, logout } = useLogout();
   return (
@@ -254,6 +255,9 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
                   {n.icon}
                 </span>
                 <span className="truncate">{n.label}</span>
+                {((n.to==="/owner"||n.to==="/student")&&!!alerts?.unread ||
+                n.to==="/owner/payments"&&alerts?.items.some(x=>!x.read&&x.link.includes("tab=payments")) ||
+                n.to==="/student/stay"&&alerts?.items.some(x=>!x.read&&x.link.startsWith("/student/stay")))&&<NewDot/>}
               </>
             )}
           </NavLink>

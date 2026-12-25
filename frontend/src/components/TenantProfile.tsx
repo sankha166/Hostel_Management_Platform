@@ -1,3 +1,4 @@
+import { ChargeMark, Invoice, MethodMark, ReviewDialog } from "./FinanceTools";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDownToLine, BedDouble, CalendarDays, CreditCard, FileText, History, Mail, Phone, ShieldCheck, UserRound, Wallet, X } from "lucide-react";
@@ -10,14 +11,18 @@ import { useAction, due } from "./PropertyPanels";
 import { Receipt } from "./ResidentActions";
 
 export const paymentStatus = (p: Payment) => p.review_pending ? "Under review" : p.cash_request ? "Awaiting confirmation" : p.status[0].toUpperCase() + p.status.slice(1);
-export const paymentMethod = (p: Payment) => p.method ? ({stripe:"Online checkout",cash:"Cash",wallet:"Wallet",demo:"Demo",upi:"UPI",bank:"Bank transfer",qr:"QR transfer"}[p.method] || p.method) : "—";
+export function paymentMethod(p:Payment){
+  const method = p.review_pending?p.review_method:p.cash_request?"cash":p.method;
+  const labels:Record<string,string>={stripe:"Online checkout",cash:"Cash",wallet:"Wallet",demo:"Demo",upi:"UPI",bank:"Bank transfer",qr:"QR transfer"};
+  return method?(labels[method]??method):"—";
+}
 export function PaymentBadge({ payment }: { payment: Payment }) {
   const status = paymentStatus(payment);
   const tone = status === "Paid" ? "bg-emerald-100 text-emerald-800" : status === "Overdue" ? "bg-rose-100 text-rose-800" : status === "Waived" ? "bg-slate-100 text-slate-700" : status === "Pending" ? "bg-amber-100 text-amber-900" : "bg-blue-100 text-blue-800";
   return <span className={"inline-flex whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium "+tone}>{status}</span>;
 }
 export function exportPayments(pays: Payment[], filename = "payment-ledger.csv") {
-  const rows = [["Tenant","Property","Description","Period","Amount INR","Due date","Paid date","Status","Method","Reference"], ...pays.map(p => [p.student_name,p.property_name,p.description,p.period,p.amount,p.due_date,p.paid_date,paymentStatus(p),paymentMethod(p),p.transaction_id])];
+  const rows = [["Tenant","Property","Description","Period","Amount INR","Due date","Paid date","Status","Method","Reference"], ...pays.map(p => [p.student_name,p.property_name,p.description,p.period,p.amount,p.due_date,p.paid_date,paymentStatus(p),paymentMethod(p),p.transaction_id||p.review_reference])];
   const content = rows.map(row => row.map(v => '"'+String(v ?? "").replace(/^([=+@\-\s])/, "'$1").replaceAll('"','""')+'"').join(",")).join("\r\n");
   const url = URL.createObjectURL(new Blob(["\uFEFF"+content],{type:"text/csv;charset=utf-8"}));
   const link = document.createElement("a"); link.href=url; link.download=filename; document.body.append(link); link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -30,10 +35,11 @@ const tabs = ["Overview & allocation","Payment history","Documents","Activity lo
 const unavailable = "Not provided";
 function Data({label,value}: {label:string;value:ReactNode}) { return <div className="min-w-0"><dt className="text-xs text-ink-2">{label}</dt><dd className="mt-1 break-words font-medium text-ink">{value || unavailable}</dd></div>; }
 function Panel({ title, icon, children }: {title:string;icon:ReactNode;children:ReactNode}) {
-  return <section className="rounded-xl border border-line bg-white p-4 sm:p-5"><h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-ink"><span className="text-violet-brand">{icon}</span>{title}</h3>{children}</section>;
+  return <section className="fin-analysis rounded-xl border border-line bg-white p-4 sm:p-5"><h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-ink"><span className="text-violet-brand">{icon}</span>{title}</h3>{children}</section>;
 }
 function HistoryTable({ pays }: {pays:Payment[]}) {
-  return <div className="overflow-x-auto"><table className="rn-table min-w-[580px] text-xs"><thead className="bg-lav-3"><tr>{["Description","Date","Amount","Method","Status","Receipt"].map(k=><th key={k}>{k}</th>)}</tr></thead><tbody>{pays.map(p=><tr key={p.id}><td><span className="font-medium">{p.description}</span><small className="block text-ink-2">{p.period}</small></td><td>{fmtDate(p.paid_date||p.due_date)}</td><td className="whitespace-nowrap font-medium">{inr(p.amount)}</td><td>{paymentMethod(p)}</td><td><PaymentBadge payment={p}/></td><td>{p.status==="paid"?<Receipt p={p} owner/>:"—"}</td></tr>)}</tbody></table>{!pays.length&&<p className="p-5 text-center text-sm text-ink-2">No payment records yet.</p>}</div>;
+  const [selected,setSelected]=useState<Payment|null>(null);
+  return <div className="overflow-x-auto">{selected&&<ReviewDialog p={selected} close={()=>setSelected(null)}/>}<table className="rn-table min-w-[580px] text-xs"><thead className="bg-lav-3"><tr>{["Description","Date","Amount","Method","Status","Receipt"].map(k=><th key={k}>{k}</th>)}</tr></thead><tbody>{pays.map(p=><tr key={p.id}><td><ChargeMark type={p.type}/><span className="block text-xs">{p.description}</span><Invoice p={p}/><small className="block text-ink-2">{p.period}</small></td><td>{fmtDate(p.paid_date||p.due_date)}</td><td className="whitespace-nowrap font-medium">{inr(p.amount)}</td><td><MethodMark method={p.review_pending?p.review_method:p.method}/></td><td><PaymentBadge payment={p}/></td><td>{p.review_pending?<button className="fin-link" onClick={()=>setSelected(p)}>Review & sign</button>:p.status==="paid"?<Receipt p={p} owner/>:"—"}</td></tr>)}</tbody></table>{!pays.length&&<p className="p-5 text-center text-sm text-ink-2">No payment records yet.</p>}</div>;
 }
 export function TenantProfileDialog({ target, onClose, initialTab=0 }: {target:Target;onClose:()=>void;initialTab?:number}) {
   const [tab,setTab]=useState(initialTab);
@@ -51,7 +57,7 @@ export function TenantProfileDialog({ target, onClose, initialTab=0 }: {target:T
   const status=s?s.status==="active"?"Active tenant":s.status==="notice_given"?"Notice given":"Checked out":x?.bookings[0]?.status?x.bookings[0].status.replaceAll("_"," "):"No active stay";
   return <Dialog open onOpenChange={open=>!open&&onClose()}>
     <DialogContent showCloseButton={false} className="!flex !max-h-[92dvh] !max-w-[min(96vw,1160px)] flex-col !gap-0 overflow-hidden !p-0">
-      <header className="shrink-0 border-b border-line bg-white px-4 py-5 sm:px-7">
+      <header className="fin-head shrink-0 border-b border-line bg-white px-4 py-5 sm:px-7">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3 sm:gap-4">
             <span className="relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-full bg-[#18395f] text-lg font-semibold text-white sm:size-16">{initials(name)}{(r?.avatar_url||target.avatar)&&<img src={r?.avatar_url||target.avatar} alt="" referrerPolicy="no-referrer" onError={e=>e.currentTarget.hidden=true} className="absolute inset-0 size-full object-cover"/>}</span>

@@ -1,3 +1,4 @@
+import { FilePicker, fileData, MethodMark } from "./FinanceTools";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Landmark, Smartphone, QrCode } from "lucide-react";
@@ -30,7 +31,7 @@ function Destination({ a, amount }: { a: Account; amount?: number }) {
           <Icon size={20} />
         </span>
         <div>
-          <small className="uppercase text-ink-2">{a.kind}</small>
+          <MethodMark method={a.kind}/>
           <p className="font-semibold">{a.label}</p>
         </div>
       </div>
@@ -77,6 +78,8 @@ export function PayButton({
 }) {
   const [open, setOpen] = useState(false),
     [selected, select] = useState("");
+  const [proof,setProof]=useState<File|null>(null), [note,setNote]=useState("");
+  const reset=()=>{setProof(null);setNote("");select("");setOpen(false)};
   const url = "/student/payments/" + p.id;
   const q = useQuery({
     queryKey: ["options", p.id],
@@ -90,13 +93,13 @@ export function PayButton({
   const pay = useMutation({
     mutationFn: async (reference: string | null) => {
       if (reference === null) return startCheckout({ payment_id: p.id });
-      await apiPost(url + "/transfer", { reference, account_id: selected });
+      await apiPost(url + "/transfer", { reference, account_id: selected, note:note.trim(), proof:proof?await fileData(proof):"" });
       return "review";
     },
     onSuccess: (r) => {
       if (r !== "redirected") {
         toast.success(r === "paid" ? "Payment successful" : "Submitted for owner verification");
-        setOpen(false);
+        reset();
         queryClient.invalidateQueries();
       }
     },
@@ -114,8 +117,8 @@ export function PayButton({
       <button className="btn-pill" data-testid={testid} onClick={() => setOpen(true)}>
         Pay now
       </button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] overflow-auto">
+      <Dialog open={open} onOpenChange={v=>{if(!v&&!pay.isPending)reset()}}>
+        <DialogContent className="max-h-[92dvh] overflow-auto sm:!max-w-lg !p-5 !text-ink">
           <DialogTitle>Pay {data && inr(data.amount)}</DialogTitle>
           {q.isLoading ? (
             <div className="rn-loading h-24" />
@@ -138,7 +141,7 @@ export function PayButton({
                         className="rn-field"
                         required
                         value={selected}
-                        onChange={(e) => select(e.target.value)}
+                        onChange={(e) => {select(e.target.value);setProof(null);setNote("")}}
                       >
                         <option value="">Choose an account</option>
                         {data.accounts.map((a) => (
@@ -150,7 +153,7 @@ export function PayButton({
                     </label>
                     {account && (
                       <>
-                        <Destination a={account} amount={data.amount} />
+                        <div className="fin-head rounded-lg border border-line p-4"><Destination a={account} amount={data.amount}/></div>
                         <label>
                           After paying, enter the transaction reference or UTR
                           <input
@@ -160,6 +163,9 @@ export function PayButton({
                             className="rn-field"
                           />
                         </label>
+                        <label>Note to owner (optional)<textarea className="rn-field mt-1" value={note} maxLength={500} onChange={e=>setNote(e.target.value)} placeholder="Payment date or other details"/></label>
+                        <FilePicker file={proof} onChange={setProof} label="Payment proof (optional)"/>
+                        <p className="text-xs text-ink-2">Show only this transaction. Hide unrelated balances and account details.</p>
                         <button className="btn-pill" disabled={pay.isPending}>
                           Submit for owner verification
                         </button>

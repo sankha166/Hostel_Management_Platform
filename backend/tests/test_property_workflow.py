@@ -1,6 +1,7 @@
 """Run with KYC_TEST_DATABASE_URL pointing to a disposable local PostgreSQL database."""
 
 import os
+import base64
 from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
@@ -46,6 +47,12 @@ def test_property_workflow(monkeypatch):
             assert res.status_code == status, res.text[:200]
             return res.json()
 
+        def review_fields(payment_id):
+            rows = c.get("/api/owner/payments?property_id=" + pid).json()
+            row = next(p for p in rows if p["id"] == payment_id)
+            return dict(review_id=row["review_id"], reference=row["review_reference"])
+
+        signature = [[[10, 80], [65, 170], [130, 12], [230, 88]]]
         new = dict(name="Test House", city="Kolkata")
         assert c.patch(base, json={**new, "address": "Elsewhere"}).status_code == 409
         assert c.patch(base, json={**new, "docs": {"ownership_doc": "new"}}).status_code == 409
@@ -130,15 +137,21 @@ def test_property_workflow(monkeypatch):
         who = other
         link = "/api/student/payments/" + charge
         account = c.get(link + "/accounts").json()["accounts"][0]
-        ref = dict(reference=uuid4().hex.upper(), account_id=account["id"])
+        ref = dict(reference=uuid4().hex.upper(), account_id=account["id"],
+                   proof=base64.b64encode(pdf.content).decode(), note="Test proof")
         who = outsider
         assert c.get(base + "/accounts").status_code == 404
         who = other
         post(link + "/transfer", ref)
+        who = outsider
+        proof_url = "/api/payments/" + charge + "/document/proof"
+        assert c.get(proof_url).status_code == 404
         who = owner
+        assert c.get(proof_url).content == pdf.content
+        previous = review_fields(charge)
         post(
             "/api/owner/payments/" + charge + "/review",
-            dict(reference=ref["reference"], accept=False, note="Check bank reference"),
+            dict(**previous, accept=False, note="Check bank reference"),
         )
         who = other
         ref["reference"] = uuid4().hex.upper()
@@ -146,7 +159,13 @@ def test_property_workflow(monkeypatch):
         post(link + "/transfer", ref, 409)
         post("/api/bookings/" + hold["id"] + "/release", status=409)
         who = owner
-        post("/api/owner/payments/" + charge + "/review", dict(reference=ref["reference"], accept=True))
+        review = "/api/owner/payments/" + charge + "/review"
+        fields = review_fields(charge)
+        post(review, dict(**fields, accept=True), 422)
+        post(review, dict(**fields, accept=True, strokes=signature, receipt=base64.b64encode(pdf.content).decode()))
+        post(review, dict(**fields, accept=True, strokes=signature), 404)
+        assert c.get("/api/payments/" + charge + "/document/approval").content.startswith(b"\x89PNG")
+        assert c.get("/api/pdf/receipt/" + charge).content == pdf.content
         who = other
         assert c.get("/api/student/stay").json()["bed"] == 1
         assert c.get("/api/properties/" + pid).json()["beds_available"] == 0
@@ -187,7 +206,7 @@ def test_property_workflow(monkeypatch):
                 assert c.get("/api/pdf/receipt/" + key).status_code != 200
                 post(
                     "/api/owner/payments/" + key + "/review",
-                    dict(accept=True, reference=session["session_id"]),
+                    dict(accept=True, **review_fields(key), strokes=signature),
                 )
             assert c.get("/api/pdf/receipt/" + key).content.startswith(b"%PDF")
         post("/api/owner/stays/" + sid + "/checkout", status=409)

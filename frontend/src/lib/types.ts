@@ -281,6 +281,13 @@ export type PaymentType = "rent" | "electricity" | "water" | "maintenance" | "de
 
 export interface Payment {
   reminder_date?: string;
+  review_id?: string;
+  proof_file?: string | null;
+  invoice_file?: string;
+  student_note?: string;
+  approval_file?: string;
+  approved_at?: string;
+  approver_name?: string;
   room_number?: string;
   bed?: number | null;
   avatar_url?:string;period?:string;review_pending?:boolean;review_reference?:string;review_method?:string;review_note?:string;account_label?:string;review_at?:string;
