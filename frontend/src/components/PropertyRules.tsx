@@ -72,8 +72,8 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
               ],
               [
                 "quick",
-                "Quick approval",
-                "Automatically approve requests without a deposit. Verified deposit reservations are always allocated immediately.",
+                "Quick accommodation",
+                "Allow direct deposits when a bed is available. You still review documents and assign the room after payment. Without a deposit, quick bookings are allocated immediately.",
               ],
               [
                 "auto_verify",
@@ -163,7 +163,7 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
                     checked={!!offer}
                     onChange={(e) => {
                       const offers = { ...r.offers };
-                      if (e.target.checked) offers[k] = { percent: 10, start: "", end: "" };
+                      if (e.target.checked) offers[k] = { target:"rent", percent: 10, start: "", end: "" };
                       else delete offers[k];
                       set({ ...r, offers });
                     }}
@@ -171,7 +171,14 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
                   Run offer
                 </label>
                 {offer && (
-                  <div className="col-span-full grid gap-3 sm:grid-cols-3">
+                  <div className="col-span-full grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <label>Apply offer to
+                      <select className="rn-field" value={offer.target??"rent"}
+                        onChange={e=>set({...r, offers:{...r.offers,[k]:{...offer,target:e.target.value==="deposit"?"deposit":"rent"}}})}>
+                        <option value="rent">Monthly rent</option>
+                        <option value="deposit">Security deposit</option>
+                      </select>
+                    </label>
                     {(["percent", "start", "end"] as const).map((field) => (
                       <label key={field} className="capitalize">
                         {field === "percent" ? "Discount %" : field}

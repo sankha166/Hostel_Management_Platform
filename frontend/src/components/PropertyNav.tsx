@@ -46,7 +46,7 @@ export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
     queryFn: () => apiGet<Booking[]>("/owner/bookings?property_id=" + id),
     refetchInterval: 20000,
   });
-  const n = b?.filter((x) => x.property_id === id && x.status === "new").length;
+  const n = b?.filter((x) => x.property_id === id && (x.status === "new"||x.status==="holding"&&x.deposit_paid)).length;
   return (
     <nav className="flex-1 overflow-y-auto px-2.5 text-[13px]">
       <Link

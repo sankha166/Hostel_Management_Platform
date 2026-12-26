@@ -10,8 +10,10 @@ from lib.db import db
 from lib.inventory import quote, bed_map, category, reserved
 from lib.kyc_validation import PHONE_RE, PIN_RE
 from lib.notify import notify, notify_admins
-from lib.util import now_iso
-from models.nexus import Property, PropertyIn, Room
+from lib.util import now_iso, today_iso
+from models.nexus import Property, PropertyIn, Room, RoomConfig
+from pydantic import BaseModel, Field
+from lib.inventory import require_empty, sync_rooms
 from routers.kyc import assert_own_files
 
 router = APIRouter()
@@ -258,6 +260,7 @@ async def property_detail(property_id: str):
                 deposit_amount=r["deposit_amount"],
                 beds_left=0,
                 discount=r["discount"],
+                discount_target=r["discount_target"],
             ),
         )
         item["beds_left"] += r["beds_left"]
@@ -270,6 +273,7 @@ async def property_detail(property_id: str):
         "rooms": list(groups.values()),
         "room_configs": [],
         "house_rules": p.get("rules", {}).get("house_rules", []),
+        "business_date": today_iso(),
         "quick": p.get("rules", {}).get("quick", False),
         "occupancy": round(occupied / total_beds * 100) if total_beds else 0,
         "owner_name": p.get("owner_name", ""),
@@ -439,8 +443,71 @@ async def owner_property_detail(property_id: str, member: dict = Depends(owner_m
     }
 
 
+class CategoryEdit(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    original: dict[str, tuple[float, int]] = Field(min_length=1, max_length=5000)
+    price: float | None = Field(default=None, ge=0.01, le=10000000, allow_inf_nan=False)
+    beds: int | None = Field(default=None, ge=1, le=8)
+
+
+class PropertyEdit(PropertyIn):
+    category_edits: list[CategoryEdit] = Field(default_factory=list, max_length=500)
+    additions: list[RoomConfig] = Field(default_factory=list, max_length=10)
+
+
+async def edit_inventory(pid, body: PropertyEdit):
+    """Only explicit category edits change inventory. Never rebuild occupied rooms from a wizard."""
+    if not body.category_edits and not body.additions:
+        return
+    rooms = await db.rooms.find({"property_id": pid}).to_list(None)
+    for change in body.category_edits:
+        group = [r for r in rooms if category(r) == change.name]
+        if {r["id"]: (r["rent_amount"], r["beds_total"]) for r in group} != change.original:
+            raise HTTPException(409, "Rooms or rates changed. Refresh and review the latest inventory.")
+        update = {}
+        if change.price is not None:
+            update["rent_amount"] = round(change.price, 2)
+        if change.beds is not None:
+            for r in group:
+                if r["room_type"] != "custom":
+                    raise HTTPException(422, "Only custom room capacities can change")
+                if r["beds_total"] != change.beds:
+                    await require_empty(r)
+            update["beds_total"] = change.beds
+        if update:
+            await db.rooms.update_many(
+                {"property_id": pid, "id": {"$in": list(change.original)}}, {"$set": update}
+            )
+    numbers = {r["room_number"] for r in rooms}
+    added = []
+    for cfg in body.additions:
+        beds = {"single": 1, "double": 2, "triple": 3}.get(cfg.room_type, cfg.beds_per_room)
+        if cfg.room_type == "custom" and not cfg.label:
+            raise HTTPException(422, "Name the custom room type")
+        number = 101
+        for _ in range(cfg.rooms_count):
+            while str(number) in numbers:
+                number += 1
+            numbers.add(str(number))
+            added.append(
+                Room(
+                    property_id=pid,
+                    room_number=str(number),
+                    room_type=cfg.room_type,
+                    label=cfg.label,
+                    beds_total=beds,
+                    rent_amount=cfg.price,
+                    floor=number // 100,
+                    created_at=now_iso(),
+                ).model_dump()
+            )
+    if added:
+        await db.rooms.insert_many(added)
+    await sync_rooms(pid)
+
+
 @router.patch("/owner/properties/{property_id}", response_model=Property)
-async def update_property(property_id: str, body: PropertyIn, member: dict = Depends(owner_member)):
+async def update_property(property_id: str, body: PropertyEdit, member: dict = Depends(owner_member)):
     async with db.atomic(property_id):
         cur = await _own_property(member, property_id)
         locked = {
@@ -468,8 +535,9 @@ async def update_property(property_id: str, body: PropertyIn, member: dict = Dep
             if not body.images:
                 raise HTTPException(422, "Keep at least one photo")
             await _check_files(member, body)
+        await edit_inventory(property_id, body)
         upd = {
-            **body.model_dump(exclude=locked | {"room_configs", "base_price"}),
+            **body.model_dump(exclude=locked | {"room_configs", "base_price", "category_edits", "additions"}),
             "owner_name": member.get("full_name") or "Property Owner",
         }
         if cur.get("status") == "rejected":  # editing a rejected listing re-submits it

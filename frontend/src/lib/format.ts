@@ -1,4 +1,4 @@
-export const inr = (n: number | null | undefined, decimals = Number.isInteger(n??0)?0:2) =>
+export const inr = (n: number | null | undefined, decimals = Number.isInteger(n ?? 0) ? 0 : 2) =>
   "₹" +
   Number(n ?? 0).toLocaleString("en-IN", {
     minimumFractionDigits: decimals,
@@ -45,7 +45,8 @@ export const FALLBACK_IMG =
   "https://images.unsplash.com/photo-1580216643062-cf460548a66a?auto=format&fit=crop&w=1200&q=80";
 
 export const IMAGES = {
-  heroBuilding: "https://images.unsplash.com/photo-1580216643062-cf460548a66a?auto=format&fit=crop&w=1400&q=85",
+  heroBuilding:
+    "https://images.unsplash.com/photo-1580216643062-cf460548a66a?auto=format&fit=crop&w=1400&q=85",
   authBuilding: "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1000&q=80",
   chef: "https://images.unsplash.com/photo-1625631980777-823fc2938950?auto=format&fit=crop&w=900&q=80",
   thali: "https://images.unsplash.com/photo-1589778655375-3e622a9fc91c?auto=format&fit=crop&w=900&q=80",
@@ -53,3 +54,34 @@ export const IMAGES = {
   t2: "https://images.unsplash.com/photo-1757744705465-ea08b0ddc38a?auto=format&fit=crop&w=200&q=80",
   t3: "https://images.unsplash.com/photo-1463335361701-e90f4c5045d0?auto=format&fit=crop&w=200&q=80",
 };
+
+/** Move-in anniversaries clamp to the last valid day of a short month. */
+export function stayLength(
+  stay: {
+    check_in: string | null;
+    status: string;
+    expected_check_out?: string | null;
+    business_date?: string;
+  },
+  today = stay.business_date ?? new Date().toISOString().slice(0, 10),
+) {
+  const start = stay.check_in?.slice(0, 10),
+    end = stay.status === "checked_out" ? stay.expected_check_out?.slice(0, 10) : today;
+  if (!start || !end || !Number.isFinite(Date.parse(start)) || !Number.isFinite(Date.parse(end))) return "—";
+  if (end < start) return "Upcoming";
+  const [y, m, d] = start.split("-").map(Number);
+  const [ey, em] = end.split("-").map(Number);
+  const anchor = (n: number) =>
+    Date.UTC(y, m - 1 + n, Math.min(d, new Date(Date.UTC(y, m + n, 0)).getUTCDate()));
+  let months = (ey - y) * 12 + em - m;
+  if (anchor(months) > Date.parse(end)) months--;
+  const days = (Date.parse(end) - anchor(months)) / 86400000;
+  const unit = (n: number, label: string) => n + " " + label + (n === 1 ? "" : "s");
+  return [
+    months >= 12 && unit(Math.floor(months / 12), "year"),
+    months % 12 > 0 && unit(months % 12, "month"),
+    (days > 0 || !months) && unit(days, "day"),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}

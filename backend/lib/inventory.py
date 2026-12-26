@@ -20,11 +20,18 @@ def quote(p, r):
     discount = 0
     if offer and offer["start"] <= today_iso() <= offer["end"]:
         discount = offer["percent"]
-    rent = max(0.01, round(r["rent_amount"] * (100 - discount) / 100, 2))
+    target = (offer or {}).get("target", "rent")
+    if target == "deposit" and not fee:
+        discount = 0
+    factor = (100 - discount) / 100
+    rent = max(0.01, round(r["rent_amount"] * (factor if target == "rent" else 1), 2))
+    if target == "deposit" and fee:
+        fee = max(0.01, round(fee * factor, 2))
     return dict(
         rent_amount=rent,
         deposit_amount=round(fee, 2),
         discount=discount,
+        discount_target=target,
     )
 
 

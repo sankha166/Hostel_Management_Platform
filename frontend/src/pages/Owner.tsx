@@ -1,3 +1,4 @@
+import { Allocation, ChatLink } from "@/components/Allocation";
 import { CollectCash } from "@/components/CashCollection";
 import { ActivityHighlights } from "@/components/NotificationBell";
 import { ChargeMark } from "@/components/FinanceTools";
@@ -133,18 +134,8 @@ export function OccupancyDonut({ occupied, total }: { occupied: number; total: n
 
 function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
   const act = useMutation({
-    mutationFn: (a: "approve" | "reject" | "release") =>
-      a === "release" ? apiPost("/bookings/" + b.id + "/release") : apiPost(`/owner/bookings/${b.id}/${a}`),
-    onSuccess: (_, a) => {
-      toast.success(
-        a === "release"
-          ? "Reservation released"
-          : a === "approve"
-            ? "Approved — stay created and tenant notified"
-            : "Request rejected",
-      );
-      queryClient.invalidateQueries();
-    },
+    mutationFn: (a:"reject"|"release")=>a==="release"?apiPost("/bookings/"+b.id+"/release"):apiPost("/owner/bookings/"+b.id+"/reject"),
+    onSuccess: (_,a)=>{toast.success(a==="release"?"Reservation released":"Request closed");queryClient.invalidateQueries()},
     onError: (e) => toast.error(errMsg(e)),
   });
   return (
@@ -156,9 +147,9 @@ function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
         <div className="flex flex-wrap items-center gap-3">
           <TenantProfileButton target={{propertyId:b.property_id,studentId:b.student_id,name:b.student_name,avatar:b.avatar_url}}><Person name={b.student_name} src={b.avatar_url}/></TenantProfileButton>
           <span className="rounded-lg bg-blue-50 px-2 py-1 text-xs text-blue-700">
-            {b.source === "owner" || b.status === "invited"
+            {b.source === "owner"
               ? "Invitation"
-              : b.payment_id
+              : b.priority && !b.payment_id ? "Deposit request" : b.payment_id
                 ? "Deposit reservation"
                 : "Booking request"}
           </span>
@@ -192,7 +183,8 @@ function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
           )}
         </div>
       </div>
-      {b.status === "holding" && (payment?.review_pending || payment?.cash_request) ? (
+      <ChatLink id={b.conversation_id}/>
+      {b.status==="holding"&&b.deposit_paid?<Allocation b={b}/>:b.status === "holding" && (payment?.review_pending || payment?.cash_request) ? (
         <Link to={"?tab=payments&payment="+payment.id} className="btn-soft">
           {payment.review_pending ? "Review payment" : "Awaiting cash confirmation"}
         </Link>
@@ -213,15 +205,7 @@ function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
         </button>
       ) : b.status === "new" ? (
         <div className="flex gap-1.5">
-          <button
-            onClick={() => act.mutate("approve")}
-            disabled={act.isPending}
-            className="btn-pill gap-1"
-            data-testid={`booking-approve-${b.id}`}
-            aria-label="Approve"
-          >
-            <Check size={15} /> Accept
-          </button>
+          <Allocation b={b}/>
           <button
             onClick={() => act.mutate("reject")}
             disabled={act.isPending}
@@ -420,9 +404,10 @@ export function OwnerPropertyDetail() {
     );
   const myTenants = (tenants.data ?? []).filter((t) => t.property_id === id && t.status !== "checked_out");
   const myBookings = (bookings.data ?? []).filter((b) => b.property_id === id);
-  const scopedRequests=myBookings.filter(b=>(requestScope==="all"||requestScope===b.status)&&
+  const stateOf=(b:Booking)=>b.status==="holding"&&b.deposit_paid?"allocate":b.status;
+  const scopedRequests=myBookings.filter(b=>(requestScope==="all"||requestScope===stateOf(b))&&
     [b.student_name,b.student_email,b.room_number,b.phone].join(" ").toLowerCase().includes(requestQuery.toLowerCase().trim()));
-  const requestStates=[["all","All"],["new","New"],["holding","Deposit due"],["invited","Invited"],["approved","Approved"],["rejected","Closed"]];
+  const requestStates=[["all","All"],["new","New"],["holding","Deposit due"],["allocate","Ready to allocate"],["invited","Invited"],["approved","Approved"],["rejected","Closed"]];
   return (
     <div>
       {d.status !== "active" && (
@@ -463,7 +448,7 @@ export function OwnerPropertyDetail() {
             tenants={myTenants}
             p={d}
             pays={pays.data ?? []}
-            count={myBookings.filter((x) => x.status === "new").length}
+            count={myBookings.filter(x=>["new","allocate"].includes(stateOf(x))).length}
           />
         </TabsContent>
         <TabsContent value="rooms">
@@ -476,7 +461,7 @@ export function OwnerPropertyDetail() {
           />
         </TabsContent>
         <TabsContent value="tenants">
-          <Directory
+          <Directory rooms={d.rooms}
             reports={comps.data ?? []}
             bookings={myBookings}
             tenants={myTenants}
@@ -487,9 +472,9 @@ export function OwnerPropertyDetail() {
           <div className="space-y-3">
             <section className="card-soft fin-head flex flex-wrap items-center justify-between gap-3 p-4">
               <div className="flex items-center gap-3"><span className="fin-mark violet"><Inbox size={19}/></span>
-                <div><h2 className="font-semibold">Booking requests</h2><p className="text-xs text-ink-2">{myBookings.filter(b=>b.status==="new").length} awaiting a decision</p></div></div>
+                <div><h2 className="font-semibold">Booking requests</h2><p className="text-xs text-ink-2">{myBookings.filter(b=>["new","allocate"].includes(stateOf(b))).length} awaiting a decision</p></div></div>
               <input className="rn-field max-w-xs" aria-label="Search booking requests" value={requestQuery} onChange={e=>searchRequests(e.target.value)} placeholder="Find tenant or room"/>
-              <div className="flex w-full flex-wrap gap-2">{requestStates.map(([key,label])=><button className={"fin-control "+(requestScope===key?"selected":"")} aria-pressed={requestScope===key} key={key} onClick={()=>chooseScope(key)}>{label} · {key==="all"?myBookings.length:myBookings.filter(b=>b.status===key).length}</button>)}</div>
+              <div className="flex w-full flex-wrap gap-2">{requestStates.map(([key,label])=><button className={"fin-control "+(requestScope===key?"selected":"")} aria-pressed={requestScope===key} key={key} onClick={()=>chooseScope(key)}>{label} · {key==="all"?myBookings.length:myBookings.filter(b=>stateOf(b)===key).length}</button>)}</div>
             </section>
             {!scopedRequests.length && <Empty title={myBookings.length?"No matching requests":"No requests yet"} />}
             {scopedRequests.map((b) => (

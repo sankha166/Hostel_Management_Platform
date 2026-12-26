@@ -308,6 +308,7 @@ class RoomIn(RoomCategory):
 # ---- bookings & stays -------------------------------------------------------
 
 class Booking(BaseModel):
+    conversation_id: str | None = None
     payment_id:str|None=None
     id: str = Field(default_factory=new_id)
     property_id: str
@@ -333,7 +334,7 @@ class BookingIn(BaseModel):
     expected_deposit:float|None=None
     property_id: str
     room_id: str | None = None
-    message: str = ""
+    message: str = Field(default="",max_length=2000)
     move_in_date: str | None = None
 
 

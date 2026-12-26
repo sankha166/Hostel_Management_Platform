@@ -53,7 +53,7 @@ async def owner_dashboard(member: dict = Depends(owner_member)):
     outstanding = sum(float(x.get("amount", 0)) for x in pending_now)
 
     new_bookings = await db.bookings.find(
-        {**q, "status": "new"}, {"_id": 0}).sort("created_at", -1).to_list(10)
+        {**q, "$or":[{"status":"new"},{"status":"holding","deposit_paid":True}]}, {"_id": 0}).sort("created_at", -1).to_list(10)
     recent_payments = await db.payments.find(
         {**q, "status": "paid"}, {"_id": 0}).sort("paid_date", -1).to_list(8)
 
@@ -135,7 +135,7 @@ async def owner_dashboard(member: dict = Depends(owner_member)):
         "due_revenue": round(due_total, 2),
         "overdue_revenue": round(overdue_total, 2),
         "revenue_growth": growth,
-        "pending_requests": await db.bookings.count_documents({**q, "status": "new"}),
+        "pending_requests": await db.bookings.count_documents({**q, "$or":[{"status":"new"},{"status":"holding","deposit_paid":True}]}),
         "property_summary": property_summary,
         "recent_activity": activity[:10],
         "total_properties": len(props),
@@ -162,11 +162,8 @@ async def student_dashboard(member: dict = Depends(current_member)):
     if not stay:
         return {"stay": None, "next_due": None, "pending_bills": [], "recent_payments": [],
                 "wallet_balance": 0.0, "unread_messages": 0}
-    p = await db.properties.find_one({"id": stay.get("property_id")}, {"_id": 0})
-    if p:
-        p["house_rules"]=p.get("rules",{}).get("house_rules",[]);p.pop("docs",None);p.pop("rules",None)
-    owner = await db.users.find_one({"user_id": stay.get("owner_id")}, {"_id": 0})
-
+    from routers.stays import _stay_view
+    view = await _stay_view(stay)
     await db.payments.update_many(
         {"student_id": stay["student_id"], "status": "pending", "review_pending":{"$ne":True},"due_date": {"$lt": today_iso()}},
         {"$set": {"status": "overdue"}})
@@ -190,9 +187,7 @@ async def student_dashboard(member: dict = Depends(current_member)):
             "review_note":rent_due.get("review_note",""),"review_pending":bool(rent_due.get("review_pending")),"cash_request":bool(rent_due.get("cash_request")), "rent_month": rent_due.get("rent_month", ""), "status": rent_due["status"],
         }
     return {
-        "stay": {**stay, "property": p,
-                 "owner": {"name": (owner or {}).get("full_name", "Property Owner"),
-                           "phone": (owner or {}).get("phone", ""), "email": (owner or {}).get("email", "")}},
+        "stay": view,
         "next_due": next_due,
         "pending_bills": bills,
         "recent_payments": paid,

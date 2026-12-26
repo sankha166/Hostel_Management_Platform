@@ -1,12 +1,19 @@
 """Stays: student's my-stay view, owner tenant directory, check-out, agreement PDF."""
 
+from decimal import Decimal, ROUND_HALF_UP
+from typing import Literal
+from starlette.concurrency import run_in_threadpool
+from lib.payment_docs import MAX_ENCODED, decode_upload, normalize_document, save_attachment
+from lib.notify import notify
+from models.nexus import new_id
+from routers.admission import show_file
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 
 from lib.authz import current_member, not_found, owner_member
 from lib.db import db
 from lib.pdfgen import agreement_pdf
-from lib.util import now_iso
+from lib.util import now_iso, today_iso
 from pydantic import BaseModel, Field
 
 router = APIRouter()
@@ -23,8 +30,30 @@ async def _stay_view(stay: dict) -> dict:
         if stay.get("owner_id")
         else None
     )
+    roommates = []
+    if stay.get("room_id"):
+        others = await db.stays.find(
+            {
+                "room_id": stay["room_id"],
+                "property_id": stay["property_id"],
+                "student_id": {"$ne": stay["student_id"]},
+                "status": {"$in": ["active", "notice_given"]},
+            }
+        ).to_list(None)
+        for other in others:
+            person = other.get("resident") or {}
+            roommates.append(
+                {
+                    "name": other.get("student_name", "Resident"),
+                    "bed": other.get("bed"),
+                    "college": person.get("college", ""),
+                    "course": person.get("course", ""),
+                }
+            )
     return {
         **stay,
+        "roommates": roommates,
+        "business_date": today_iso(),
         "property": {
             **{k: v for k, v in (p or {}).items() if k not in ("rules", "docs")},
             "house_rules": (p or {}).get("rules", {}).get("house_rules", []),
@@ -55,6 +84,8 @@ async def owner_tenants(property_id: str | None = None, member: dict = Depends(o
     if property_id:
         q.update(property_id=property_id, status={"$ne": "checked_out"})
     stays = await db.stays.find(q, {"_id": 0}).sort("created_at", -1).to_list(None if property_id else 500)
+    for row in stays:
+        row["business_date"] = today_iso()
     if property_id:
         from collections import Counter
 
@@ -136,16 +167,51 @@ async def tenant_profile(pid: str, student_id: str, member: dict = Depends(owner
     reports = await db.complaints.find(scope, {"_id": 0}).sort("created_at", -1).to_list(None)
     if not (stays or bookings or payments or reports):
         raise not_found()
-    fields = ("full_name", "email", "phone", "avatar_url", "college", "course", "city", "guardian_name", "guardian_phone")
+    fields = ("full_name", "email", "phone", "avatar_url", "college", "course", "city")
+    if not stays and not any(b.get("source") != "owner" or b.get("submitted") for b in bookings):
+        fields = ("full_name", "email")
+    for stay in stays:
+        stay["business_date"] = today_iso()
+    if any(s["status"] != "checked_out" for s in stays):
+        fields += ("guardian_name", "guardian_phone")
     user = await db.users.find_one({"user_id": student_id}, {"_id": 0, **{k: 1 for k in fields}}) or {}
     record = stays[0] if stays else bookings[0] if bookings else payments[0] if payments else reports[0]
-    snapshot = (record.get("resident") or {})
+    snapshot = record.get("resident") or {}
     resident = {k: user.get(k) or snapshot.get(k) or "" for k in fields}
+    submitted = next(
+        (
+            b
+            for b in bookings
+            if b.get("submitted")
+            and (
+                b["status"] == "holding"
+                or any(s["id"] == b.get("stay_id") and s["status"] != "checked_out" for s in stays)
+            )
+        ),
+        None,
+    )
+    if submitted and member["role"] == "owner":
+        data = await db.booking_submissions.find_one({"id": submitted["id"]})
+        if data:
+            resident.update(
+                {
+                    k: v
+                    for k, v in data["profile"].items()
+                    if k in fields or k in ("guardian_name", "guardian_phone")
+                }
+            )
+            resident["avatar_url"] = "/api/owner/bookings/" + submitted["id"] + "/submission/photo"
     resident["full_name"] = resident["full_name"] or record.get("student_name", "")
     resident["email"] = resident["email"] or record.get("student_email", "")
-    resident["phone"] = resident["phone"] or record.get("phone", "")
-    return {"resident": resident, "property_name": prop.get("name", record.get("property_name", "")),
-            "stays": stays, "bookings": bookings, "payments": payments, "reports": reports}
+    resident["phone"] = resident.get("phone") or record.get("phone", "")
+    return {
+        "resident": resident,
+        "property_name": prop.get("name", record.get("property_name", "")),
+        "stays": stays,
+        "bookings": bookings,
+        "payments": payments,
+        "reports": reports,
+    }
 
 
 @router.post("/owner/stays/{stay_id}/checkout")
@@ -162,7 +228,7 @@ async def checkout_stay(stay_id: str, member: dict = Depends(owner_member)):
         if await db.payments.find_one({"stay_id": stay_id, "status": {"$in": ["pending", "overdue"]}}):
             raise HTTPException(409, "Settle pending charges before checkout.")
         await db.stays.update_one(
-            {"id": stay_id}, {"$set": {"status": "checked_out", "expected_check_out": now_iso()[:10]}}
+            {"id": stay_id}, {"$set": {"status": "checked_out", "expected_check_out": today_iso()}}
         )
         if stay.get("room_id"):
             await db.rooms.update_one(
@@ -215,3 +281,75 @@ async def sign_agreement(sid: str, body: Signature, member: dict = Depends(curre
     if not result.modified_count:
         raise HTTPException(409, "Agreement unavailable or already signed")
     return {"ok": True}
+
+
+class Increase(BaseModel):
+    mode: Literal["percent", "amount"]
+    value: Decimal = Field(gt=0, le=10000000, decimal_places=2)
+    expected_rent: Decimal = Field(ge=0, le=10000000)
+    note: str = Field(default="", max_length=1000)
+    attachment: str = Field(default="", max_length=MAX_ENCODED)
+
+
+@router.post("/owner/stays/{sid}/increases")
+async def increase(sid: str, body: Increase, member: dict = Depends(owner_member)):
+    scope = {"id": sid, "owner_id": member["user_id"], "status": "active"}
+    initial = await db.stays.find_one(scope)
+    if not initial:
+        raise not_found()
+    if body.mode == "percent" and body.value > 100:
+        raise HTTPException(422, "Enter a percentage up to 100")
+    document = (
+        await run_in_threadpool(normalize_document, decode_upload(body.attachment), as_pdf=True)
+        if body.attachment
+        else None
+    )
+    async with db.atomic(initial["property_id"]):
+        s = await db.stays.find_one(scope)
+        if not s or Decimal(str(s["rent_amount"])) != body.expected_rent:
+            raise HTTPException(409, "Stay or rent changed. Reopen the profile before increasing rent.")
+        old = body.expected_rent
+        change = body.value if body.mode == "amount" else old * body.value / 100
+        new = (old + change).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if new <= old or new > 10000000:
+            raise HTTPException(422, "Check the new monthly rent")
+        entry = {
+            "id": new_id(),
+            "previous": float(old),
+            "rent": float(new),
+            "mode": body.mode,
+            "value": float(body.value),
+            "note": body.note.strip(),
+            "at": now_iso(),
+            "document": bool(document),
+        }
+        if document:
+            await db.rent_documents.insert_one(
+                {"id": entry["id"], "stay_id": sid, "file": await save_attachment(db, document)}
+            )
+        await db.stays.update_one(
+            scope,
+            {
+                "$set": {
+                    "rent_amount": float(new),
+                    "original_rent": s.get("original_rent", float(old)),
+                    "increases": [*s.get("increases", []), entry],
+                }
+            },
+        )
+        await notify(
+            s["student_id"],
+            "Monthly rent updated",
+            f"₹{old:,.2f} to ₹{new:,.2f} from the next unbilled rent period.",
+            "/student/stay?tab=rent",
+        )
+        return entry
+
+
+@router.get("/stays/{sid}/increases/{increment}/document")
+async def increase_document(sid: str, increment: str, member: dict = Depends(current_member)):
+    s = await db.stays.find_one({"id": sid})
+    if not s or member["user_id"] not in (s["owner_id"], s["student_id"]):
+        raise not_found()
+    doc = await db.rent_documents.find_one({"id": increment, "stay_id": sid})
+    return await show_file((doc or {}).get("file"))

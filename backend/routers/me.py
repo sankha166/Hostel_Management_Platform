@@ -13,7 +13,10 @@ router = APIRouter()
 
 
 def _profile(doc: dict) -> Profile:
-    return Profile(**{k: doc.get(k, Profile.model_fields[k].default) for k in Profile.model_fields})
+    profile = Profile(**{k: doc.get(k, Profile.model_fields[k].default) for k in Profile.model_fields})
+    if profile.role == "student" and doc.get("admission_photo_at"):
+        profile.avatar_url = "/api/student/admission/photo?v=" + quote(doc["admission_photo_at"], safe="")
+    return profile
 
 
 @router.get("/me", response_model=MeResponse)

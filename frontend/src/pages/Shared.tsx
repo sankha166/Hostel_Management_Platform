@@ -1,5 +1,6 @@
+import {StudentProfile} from "@/components/StudentProfile";
 import { SignatureSettings } from "@/components/PaymentSignature";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -200,30 +201,39 @@ export function Messages() {
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
   const convs = useQuery({ queryKey: ["convs"], queryFn: () => apiGet<ConversationView[]>("/conversations"), refetchInterval: 8000 });
-  const cur = convs.data?.find((c) => c.id === active) ?? convs.data?.[0];
-  const msgs = useQuery({ queryKey: ["msgs", cur?.id], queryFn: () => apiGet<Message[]>(`/conversations/${cur!.id}/messages`), enabled: !!cur, refetchInterval: 5000 });
-  const send = useMutation({ mutationFn: () => apiPost<Message>(`/conversations/${cur!.id}/messages`, { text }), onSuccess: () => { setText(""); queryClient.invalidateQueries({ queryKey: ["msgs", cur?.id] }); queryClient.invalidateQueries({ queryKey: ["convs"] }); }, onError: (e) => toast.error(errMsg(e)) });
-  const list = (convs.data ?? []).filter((c) => c.peer_name.toLowerCase().includes(search.toLowerCase()));
+  const [selected,choose]=useState(active)
+  const cur = convs.data?.find(c=>c.id===(active??selected)) ?? (!active?convs.data?.[0]:undefined)
+  const timeline=useRef<HTMLDivElement>(null)
+  const msgs=useQuery({queryKey:["msgs",cur?.id],queryFn:()=>apiGet<Message[]>(`/conversations/${cur!.id}/messages`),enabled:!!cur,refetchInterval:5000})
+  useEffect(()=>{setText("");if(active)choose(active)},[cur?.id,active])
+  useEffect(()=>{const el=timeline.current;if(el)el.scrollTop=el.scrollHeight},[cur?.id,msgs.data?.length])
+  const send=useMutation({mutationFn:({id,body}:{id:string;body:string})=>apiPost<Message>(`/conversations/${id}/messages`,{text:body}),
+    onSuccess:(_,v)=>{if(cur?.id===v.id)setText("");queryClient.invalidateQueries({queryKey:["msgs",v.id]});queryClient.invalidateQueries({queryKey:["convs"]})},
+    onError:e=>toast.error(errMsg(e))})
+  const list=(convs.data??[]).filter(c=>(c.peer_name+" "+c.property_name).toLowerCase().includes(search.toLowerCase()))
   return (
     <div>
       <PageHeader title="Messages" />
+      {(convs.isError||msgs.isError)&&<button className="btn-outline" onClick={()=>{convs.refetch();if(cur)msgs.refetch()}}>Retry loading messages</button>}
       {convs.data?.length === 0 ? <Empty icon={<MessageSquare className="h-5 w-5" />} title="No conversations yet" hint="Conversations start automatically when you send or receive a booking request." /> : (
-        <div className="card-soft grid h-[calc(100vh-220px)] min-h-[460px] overflow-hidden md:grid-cols-[300px_1fr]">
-          <div className={cn("flex flex-col border-r border-line", cur && active && "hidden md:flex")}>
+        <div className="card-soft grid h-[calc(100vh-220px)] min-h-[460px] grid-rows-[minmax(0,1fr)] overflow-hidden md:grid-cols-[280px_minmax(0,1fr)]">
+          <div className={cn("flex min-h-0 min-w-0 flex-col border-r border-line", cur && active && "hidden md:flex")}>
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search conversations..." className="m-3 rounded-full border border-line px-4 py-2 text-sm outline-none" data-testid="messages-search-input" />
             <div className="flex-1 overflow-y-auto">{list.map((c) => (
               <button key={c.id} onClick={() => setSp({ c: c.id })} data-testid={`conversation-${c.id}`} className={cn("flex w-full items-center gap-3 px-4 py-3 text-left transition-colors", cur?.id === c.id ? "bg-lav-3" : "hover:bg-lav-3/60")}>
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-brand text-xs font-bold text-white">{initials(c.peer_name)}</span>
-                <div className="min-w-0 flex-1"><p className="truncate text-sm font-bold text-ink">{c.peer_name}</p><p className="truncate text-xs text-ink-2">{c.last_message || c.property_name}</p></div>
+                <div className="min-w-0 flex-1"><p className="truncate text-sm font-bold text-ink">{c.peer_name}</p><p className="truncate text-xs text-ink-2">{c.property_name} · {c.last_message || c.property_name}</p></div>
                 <span className="text-[10px] text-ink-2">{fmtTime(c.last_at)}</span>
               </button>))}</div>
           </div>
           {cur && <div className={cn("flex min-h-0 flex-col", !active && "hidden md:flex")}>
-            <div className="flex items-center gap-3 border-b border-line px-4 py-3"><button onClick={() => setSp({})} className="text-xs font-semibold text-violet-brand md:hidden" data-testid="messages-back-button">← Back</button><span className="flex h-9 w-9 items-center justify-center rounded-full bg-violet-brand text-xs font-bold text-white">{initials(cur.peer_name)}</span><div><p className="text-sm font-bold text-ink" data-testid="chat-peer-name">{cur.peer_name}</p><p className="text-xs capitalize text-ink-2">{cur.peer_role === "owner" ? "Property Owner" : cur.peer_role}{cur.property_name && ` · ${cur.property_name}`}</p></div></div>
-            <div className="flex-1 space-y-3 overflow-y-auto bg-lav/40 p-4" data-testid="chat-messages">{msgs.data?.map((m) => { const mine = m.sender_id === me?.profile.user_id; return (
-              <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}><div className={cn("max-w-[78%] rounded-2xl px-4 py-2.5 text-sm", mine ? "rounded-br-sm bg-violet-brand text-white" : "rounded-bl-sm bg-white text-ink shadow-sm")}>{m.text}<p className={cn("mt-1 text-[10px]", mine ? "text-white/75" : "text-ink-2")}>{fmtTime(m.created_at)}</p></div></div>); })}</div>
-            <form className="flex items-center gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send.mutate(); }}>
-              <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message..." className="flex-1 rounded-full border border-line px-4 py-2.5 text-sm outline-none focus:border-violet-brand" data-testid="chat-message-input" />
+            <div className="flex items-center gap-3 border-b border-line px-4 py-3"><button onClick={() => setSp({})} className="text-xs font-semibold text-violet-brand md:hidden" data-testid="messages-back-button">← Back</button><span className="flex h-9 w-9 items-center justify-center rounded-full bg-violet-brand text-xs font-bold text-white">{initials(cur.peer_name)}</span><div><p className="text-sm font-bold text-ink" data-testid="chat-peer-name">{cur.peer_name}</p><p className="text-xs capitalize text-ink-2">{cur.peer_role === "owner" ? "Property Owner" : cur.peer_role}{cur.property_name && ` · ${cur.property_name}`}</p></div>{cur.property_id&&<Link className="ml-auto shrink-0 text-xs font-medium text-violet-brand" to={me?.profile.role==="owner"?"/owner/properties/"+cur.property_id+"?tab=requests":"/student/stay"}>{me?.profile.role==="owner"?"Requests":"My Stay"} →</Link>}</div>
+            <div ref={timeline} className="flex-1 space-y-3 overflow-y-auto bg-lav/40 p-4" data-testid="chat-messages">{msgs.data?.map((m) => { const mine = m.sender_id === me?.profile.user_id;
+             if(m.event)return <div key={m.id} className="mx-auto max-w-lg whitespace-pre-wrap break-words rounded-lg border border-line bg-card px-4 py-3 text-sm"><span className="mb-1 block text-xs font-medium text-violet-brand">{m.sender_name} · {fmtDate(m.created_at)} · {fmtTime(m.created_at)}</span>{m.text}</div>
+             return (
+              <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}><div className={cn("max-w-[78%] break-words rounded-lg px-4 py-2.5 text-sm", mine ? "rounded-br-sm bg-violet-brand text-white" : "rounded-bl-sm bg-white text-ink shadow-sm")}>{m.text}<p className={cn("mt-1 text-[10px]", mine ? "text-white/75" : "text-ink-2")}>{fmtTime(m.created_at)}</p></div></div>); })}</div>
+            <form className="flex items-center gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); if(text.trim()&&!send.isPending)send.mutate({id:cur.id,body:text.trim()}); }}>
+              <input maxLength={2000} disabled={send.isPending} value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message..." className="flex-1 rounded-full border border-line px-4 py-2.5 text-sm outline-none focus:border-violet-brand" data-testid="chat-message-input" />
               <button disabled={send.isPending || !text.trim()} className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-brand text-white transition-transform active:scale-90 disabled:opacity-50" data-testid="chat-send-button" aria-label="Send"><Send className="h-4 w-4" /></button>
             </form>
           </div>}
@@ -241,9 +251,11 @@ export function ProfilePage() {
   const v = (k: keyof Profile) => String(f[k] ?? p?.[k] ?? "");
   const save = useMutation({ mutationFn: () => apiPatch<Profile>("/me", f), onSuccess: () => { toast.success("Profile saved"); setF({}); queryClient.invalidateQueries({ queryKey: ["me"] }); }, onError: (e) => toast.error(errMsg(e)) });
   if (!p) return null;
-  const groups: Record<string, Field[]> = p.role === "owner" ? { Payout: [["upi_id", "UPI ID for payouts"]] } : p.role === "admin"
-    ? { Personal: [["full_name", "Full Name"], ["phone", "Phone Number"], ["city", "City"]], Business: [["business_name", "Business Name"], ["business_address", "Address"], ["upi_id", "UPI ID for payouts"]] }
-    : { Personal: [["full_name", "Full Name"], ["phone", "Phone Number"], ["dob", "Date of Birth", "date"], ["gender", "Gender"], ["aadhaar", "Aadhaar Number"]], Address: [["address", "Address"], ["city", "City"]], Education: [["college", "College / Institution"], ["course", "Course & Year"]], Guardian: [["guardian_name", "Guardian Name"], ["guardian_phone", "Guardian Phone"]], Medical: [["medical_notes", "Medical notes / allergies"]] };
+  if (p.role==="student")return <StudentProfile key={p.user_id} profile={p}/>;
+  const groups: Record<string, Field[]> = p.role === "owner" ? { Payout: [["upi_id", "UPI ID for payouts"]] } : {
+    Personal: [["full_name", "Full Name"], ["phone", "Phone Number"], ["city", "City"]],
+    Business: [["business_name", "Business Name"], ["business_address", "Address"], ["upi_id", "UPI ID for payouts"]]
+  };
   return (
     <div>
       <div className="grad-violet mb-5 flex flex-wrap items-center gap-4 rounded-2xl p-6 text-white" data-testid="profile-banner">

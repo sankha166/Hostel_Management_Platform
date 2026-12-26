@@ -1,3 +1,4 @@
+import { CategoryRates, groupsOf, type RateDraft } from "@/components/CategoryRates";
 import { ActivityHighlights } from "@/components/NotificationBell";
 import { TenantProfileButton } from "@/components/TenantProfile";
 import {Metrics,Portfolio} from "@/components/PropertyPanels"
@@ -84,21 +85,13 @@ function RevenueBars({ data }: { data: { month: string; revenue: number }[] }) {
 }
 
 function RequestRow({ b }: { b: Booking }) {
-  const act = useMutation({
-    mutationFn: (a: "approve" | "reject") => apiPost(`/owner/bookings/${b.id}/${a}`),
-    onSuccess: (_, a) => { toast.success(a === "approve" ? "Accepted — stay created and tenant notified" : "Request declined"); queryClient.invalidateQueries(); },
-    onError: (e) => toast.error(errMsg(e)),
-  });
   return (
     <div className="flex items-start gap-3 border-b border-line py-3 last:border-0" data-testid={`overview-request-${b.id}`}>
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-lav-2 text-sm font-bold text-violet-brand">{initials(b.student_name)}</span>
       <div className="min-w-0 flex-1"><TenantProfileButton target={{propertyId:b.property_id,studentId:b.student_id,name:b.student_name,avatar:b.avatar_url}} className="text-left text-sm font-semibold text-ink hover:text-violet-brand">{b.student_name}</TenantProfileButton><p className="truncate text-xs text-ink-2">{b.property_name}</p><p className="text-xs text-ink-2">Booking Request{b.room_number && ` · Room ${b.room_number}`}</p></div>
       <div className="flex flex-col items-end gap-2">
-        <Pill tone="amber">Pending</Pill>
-        <div className="flex gap-1.5">
-          <button onClick={() => act.mutate("approve")} disabled={act.isPending} className="rounded-lg border border-line bg-white px-3 py-1 text-xs font-semibold text-ink transition-colors hover:border-[#15803D] hover:text-[#15803D]" data-testid={`overview-request-accept-${b.id}`}>Accept</button>
-          <button onClick={() => act.mutate("reject")} disabled={act.isPending} className="rounded-lg border border-line bg-white px-3 py-1 text-xs font-semibold text-[#B91C1C] transition-colors hover:border-[#B91C1C]" data-testid={`overview-request-decline-${b.id}`}>Decline</button>
-        </div>
+        <Pill tone="amber">{b.deposit_paid?"Paid":"Pending"}</Pill>
+        <Link className="btn-soft !px-3 !py-2 text-xs" to={"/owner/properties/"+b.property_id+"?tab=requests"}>Review →</Link>
       </div>
     </div>
   );
@@ -225,6 +218,13 @@ export function PropertyWizard() {
   const navigate = useNavigate();
   const { data: me } = useMe();
   const existing = useQuery({ queryKey: ["owner-prop", id], queryFn: () => apiGet<OwnerPropertyDetail>(`/owner/properties/${id}`), enabled: editing });
+  const [snapshot, freeze] = useState<OwnerPropertyDetail>()
+  const [draft, change] = useState<RateDraft>(new Map())
+  const groups=groupsOf(snapshot?.rooms??[])
+  const edits=groups.flatMap(({name,original})=>{
+    const item=draft.get(name)
+    return item?.price||item?.beds?[{name,original,price:item.price?Number(item.price):null,beds:item.beds?Number(item.beds):null}]:[]
+  })
   const [f, setF] = useState<PropertyIn>(EMPTY_PROP);
   const [step, setStep] = useState(editing?1:0);
   const [customAmenity, setCustomAmenity] = useState("");
@@ -233,13 +233,15 @@ export function PropertyWizard() {
   }, [me, editing]);
   useEffect(() => {
     const d = existing.data;
-    if (d) setF({ name: d.name, type: d.type, recommended_for: d.recommended_for, city: d.city, state: d.state, district: d.district, pincode: d.pincode, landmark: d.landmark, address: d.address, lat: d.lat, lng: d.lng, maps_url: d.maps_url, description: d.description, amenities: d.amenities, images: d.images, base_price: d.price_from, gender_policy: d.gender_policy, meals_available: d.meals_available, contact_name: d.contact_name, contact_phone: d.contact_phone, contact_email: d.contact_email, room_configs: [], docs: { ownership_doc: d.docs?.ownership_doc ?? "", business_doc: d.docs?.business_doc ?? "", noc_doc: d.docs?.noc_doc ?? "" } });
-  }, [existing.data]);
+    if (!d || snapshot?.id===d.id) return
+    freeze(d);change(new Map())
+    setF({ name: d.name, type: d.type, recommended_for: d.recommended_for, city: d.city, state: d.state, district: d.district, pincode: d.pincode, landmark: d.landmark, address: d.address, lat: d.lat, lng: d.lng, maps_url: d.maps_url, description: d.description, amenities: d.amenities, images: d.images, base_price: d.price_from, gender_policy: d.gender_policy, meals_available: d.meals_available, contact_name: d.contact_name, contact_phone: d.contact_phone, contact_email: d.contact_email, room_configs: [], docs: { ownership_doc: d.docs?.ownership_doc ?? "", business_doc: d.docs?.business_doc ?? "", noc_doc: d.docs?.noc_doc ?? "" } });
+  }, [existing.data,snapshot]);
   const set = (p: Partial<PropertyIn>) => setF((c) => ({ ...c, ...p }));
   const setRc = (i: number, p: Partial<RoomConfig>) => set({ room_configs: f.room_configs.map((r, j) => (j === i ? { ...r, ...p } : r)) });
   const totals = useMemo(() => ({ rooms: f.room_configs.reduce((s, r) => s + r.rooms_count, 0), beds: f.room_configs.reduce((s, r) => s + r.rooms_count * r.beds_per_room, 0), from: f.room_configs.length ? Math.min(...f.room_configs.map((r) => r.price)) : 0 }), [f.room_configs]);
   const save = useMutation({
-    mutationFn: () => (editing ? apiPatch<{ id: string }>(`/owner/properties/${id}`, f) : apiPost<{ id: string; status: string }>("/owner/properties", f)),
+    mutationFn: () => (editing ? apiPatch<{ id: string }>(`/owner/properties/${id}`, {...f,room_configs:[],category_edits:edits,additions:f.room_configs}) : apiPost<{ id: string; status: string }>("/owner/properties", f)),
     onSuccess: (r) => { toast.success(editing ? "Property updated" : "Submitted for review — you'll be notified when it's live"); queryClient.invalidateQueries(); navigate(`/owner/properties/${r.id}`); },
     onError: (e) => toast.error(errMsg(e)),
   });
@@ -257,7 +259,10 @@ export function PropertyWizard() {
     );
   }
 
-  const next = () => { const e = stepErrors(step, f, editing); if (e.length) { toast.error(`Please add: ${e.join(", ")}`); return; } setStep((s) => Math.min(3, s + 1)); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  if(editing&&!snapshot) return <p>{existing.isError?"Could not load rooms. Refresh to retry.":"Loading property…"}</p>
+  const next = () => {
+    if(edits.some(x=>x.price!=null&&(x.price<0.01||x.price>10000000)||x.beds!=null&&(!Number.isInteger(x.beds)||x.beds<1||x.beds>8)))return toast.error("Check the monthly rent and bed count")
+    const e = stepErrors(step, f, editing); if (e.length) { toast.error(`Please add: ${e.join(", ")}`); return; } setStep((s) => Math.min(3, s + 1)); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const districts = districtOptions(f.state, f.district);
   const query = [f.address, f.landmark, f.city, f.state, f.pincode].filter(Boolean).join(", ");
 
@@ -321,10 +326,12 @@ export function PropertyWizard() {
 
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-bold text-ink">Room types & pricing</p>
-                {!editing && <div className="flex flex-wrap gap-1.5">{(["single", "double", "triple", "custom"] as const).map((t) => <button type="button" key={t} onClick={() => set({ room_configs: [...f.room_configs, newConfig(t)] })} className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-xs font-semibold capitalize hover:border-violet-brand" data-testid={`wizard-add-room-${t}`}><Plus className="h-3 w-3" />{t === "custom" ? "Custom" : `${t} sharing`}</button>)}</div>}
+                {<div className="flex flex-wrap gap-1.5">{(["single", "double", "triple", "custom"] as const).map((t) => <button type="button" key={t} onClick={() => set({ room_configs: [...f.room_configs, newConfig(t)] })} className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-xs font-semibold capitalize hover:border-violet-brand" data-testid={`wizard-add-room-${t}`}><Plus className="h-3 w-3" />{t === "custom" ? "Custom" : `${t} sharing`}</button>)}</div>}
               </div>
-              {editing ? <p className="mt-2 rounded-xl bg-lav-3 p-3 text-xs text-ink-2"><Link className="font-semibold text-violet-brand" to={"/owner/properties/"+id+"?tab=rooms"}>Manage rooms, types and prices →</Link> Save basic changes first.</p> : (
+              {editing && <CategoryRates groups={groups} draft={draft} change={change}/>}
+              {(!editing||!!f.room_configs.length) && (
                 <div className="mt-3 space-y-3">
+                  {editing && <b>Additional rooms</b>}
                   {f.room_configs.map((r, i) => (
                     <div key={i} className="grid grid-cols-2 gap-3 rounded-xl border border-line p-3 sm:grid-cols-6" data-testid={`wizard-room-config-${i}`}>
                       <Field label="Room type"><select value={r.room_type} onChange={(e) => { const t = e.target.value as RoomConfig["room_type"]; setRc(i, { room_type: t, beds_per_room: STD_BEDS[t] }); }} className={input} data-testid={`wizard-rc-type-${i}`}><option value="single">Single</option><option value="double">Double sharing</option><option value="triple">Triple sharing</option><option value="custom">Custom</option></select></Field>
@@ -334,7 +341,7 @@ export function PropertyWizard() {
                       <Field label={r.price_max != null ? "Price from (₹/bed)" : "Price (₹/bed/mo)"}><input inputMode="numeric" value={r.price || ""} onChange={(e) => setRc(i, { price: Number(e.target.value.replace(/\D/g, "")) || 0 })} className={input} data-testid={`wizard-rc-price-${i}`} /></Field>
                       <div className="flex items-end gap-2">
                         {r.price_max != null ? <Field label="Price up to" className="flex-1"><input inputMode="numeric" value={r.price_max || ""} onChange={(e) => setRc(i, { price_max: Number(e.target.value.replace(/\D/g, "")) || 0 })} className={input} data-testid={`wizard-rc-price-max-${i}`} /></Field>
-                          : <button type="button" onClick={() => setRc(i, { price_max: r.price })} className="mb-2.5 text-[11px] font-semibold text-violet-brand" data-testid={`wizard-rc-range-${i}`}>+ Price range</button>}
+                          : !editing && <button type="button" onClick={() => setRc(i, { price_max: r.price })} className="mb-2.5 text-[11px] font-semibold text-violet-brand" data-testid={`wizard-rc-range-${i}`}>+ Price range</button>}
                         <button type="button" onClick={() => set({ room_configs: f.room_configs.filter((_, j) => j !== i) })} className="mb-1.5 rounded-lg p-2 text-ink-2 hover:bg-[#FEE2E2] hover:text-[#B91C1C]" aria-label="Remove" data-testid={`wizard-rc-remove-${i}`}><Trash2 className="h-4 w-4" /></button>
                       </div>
                     </div>
@@ -381,7 +388,7 @@ export function PropertyWizard() {
                 <div className="mt-2 flex flex-wrap gap-1.5"><Pill tone="violet">{f.type}</Pill><Pill tone="gray">{f.recommended_for.replace("_", " ")}</Pill><Pill tone="gray">{f.gender_policy === "any" ? "Co-ed" : f.gender_policy === "male" ? "Boys" : "Girls"}</Pill>{f.meals_available && <Pill tone="green">Meals</Pill>}</div></div>
             </div>
             <div className="grid gap-3 text-sm sm:grid-cols-2">
-              <div className="rounded-xl bg-lav-3 p-4"><p className="mb-2 font-bold text-ink">Rooms</p>{editing ? <p className="text-ink-2">Managed in the Rooms tab</p> : f.room_configs.map((r, i) => <p key={i} className="text-ink-2"><b className="capitalize text-ink">{r.room_type === "custom" ? r.label : `${r.room_type} sharing`}</b> · {r.rooms_count} rooms × {r.beds_per_room} beds · {inr(r.price)}{r.price_max ? `–${inr(r.price_max)}` : ""}/bed</p>)}</div>
+              <div className="rounded-xl bg-lav-3 p-4"><p className="mb-2 font-bold text-ink">Rooms</p>{editing && <CategoryRates groups={groups} draft={draft} change={change} preview/>}{f.room_configs.map((r, i) => <p key={i} className="text-ink-2"><b className="capitalize text-ink">{r.room_type === "custom" ? r.label : `${r.room_type} sharing`}</b> · {r.rooms_count} rooms × {r.beds_per_room} beds · {inr(r.price)}{r.price_max ? `–${inr(r.price_max)}` : ""}/bed</p>)}</div>
               <div className="rounded-xl bg-lav-3 p-4"><p className="mb-2 font-bold text-ink">Checklist</p>{[["Ownership proof", !!f.docs.ownership_doc], ["GST / trade licence", !!f.docs.business_doc], ["Map location", f.lat != null], [`${f.images.length} photos`, f.images.length > 0], [`${f.amenities.length} amenities`, f.amenities.length > 0], ["Contact phone", PHONE_RE.test(f.contact_phone.trim())]].map(([l, ok]) => <p key={String(l)} className="flex items-center gap-2 text-ink-2">{ok ? <CheckCircle2 className="h-4 w-4 text-[#15803D]" /> : <XCircle className="h-4 w-4 text-[#B91C1C]" />}{l}</p>)}</div>
             </div>
             {!editing && <p className="flex items-start gap-2 rounded-xl border border-[#FCD34D] bg-[#FFFBEB] p-3 text-xs text-[#92400E]"><FileCheck2 className="mt-0.5 h-4 w-4 shrink-0" />After you submit, the property shows as <b>Under Review</b>. Our team checks the documents and location, then you get an email and notification when it's live.</p>}

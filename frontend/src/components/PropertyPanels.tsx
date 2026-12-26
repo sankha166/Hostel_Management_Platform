@@ -50,7 +50,11 @@ export function Metrics({ items }: { items: [string, ReactNode][] }) {
       {items.map(([label, value], i) => {
         const Icon = icons[i];
         return (
-          <div key={label} className="card-soft rn-stat fin-kpi min-w-0 p-4" style={{"--accent":tones[i]} as React.CSSProperties}>
+          <div
+            key={label}
+            className="card-soft rn-stat fin-kpi min-w-0 p-4"
+            style={{ "--accent": tones[i] } as React.CSSProperties}
+          >
             <span
               className="mb-4 grid size-10 place-items-center rounded-lg"
               style={{ background: tones[i] + "17", color: tones[i] }}
@@ -302,7 +306,10 @@ export function Inventory({
           ["Total rooms", p.rooms.length],
           ["Occupied beds", p.beds_occupied + "/" + p.beds_total],
           ["Outstanding", inr(pays.filter(due).reduce((sum, x) => sum + x.amount, 0))],
-          ["Open requests", bookings.filter((b) => b.status === "new").length],
+          [
+            "Open requests",
+            bookings.filter((b) => b.status === "new" || (b.status === "holding" && b.deposit_paid)).length,
+          ],
         ].map(([label, value]) => (
           <div key={label}>
             <p className="mb-1 text-xs text-ink-2">{label}</p>
@@ -409,7 +416,9 @@ export function Inventory({
                           ? "Occupied"
                           : inv
                             ? inv.status === "holding"
-                              ? "Deposit pending"
+                              ? inv.deposit_paid
+                                ? "Ready to allocate"
+                                : "Deposit pending"
                               : "Invited"
                             : available
                               ? "Vacant"
@@ -585,41 +594,120 @@ export function Inventory({
           )}
         </DialogContent>
       </Dialog>
-      <Dialog open={!!invite} onOpenChange={(v) => !v && select(null)}>
-        <DialogContent>
-          <DialogTitle>Invite a student</DialogTitle>
-          {invite && (
-            <form
-              className="grid gap-4 text-sm"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const body = Object.fromEntries(new FormData(e.currentTarget));
-                action.mutate({
-                  run: () => apiPost(path + "/invite", { ...body, room_id: invite.r.id, bed: invite.bed }),
-                  message: "Invitation sent to the student dashboard",
-                });
-              }}
-            >
-              <p>
-                Room {invite.r.room_number} · Bed {invite.bed} ·{" "}
-                {inr(invite.r.quote?.rent_amount ?? invite.r.rent_amount)}/month · Deposit{" "}
-                {inr(invite.r.quote?.deposit_amount ?? 0)}
-              </p>
-              <label>
-                Registered student email
-                <input className="rn-field" required type="email" name="email" />
-              </label>
-              <label>
-                Move-in date
-                <input className="rn-field" type="date" name="move_in" required />
-              </label>
-              <button className="btn-pill" disabled={action.isPending}>
-                Send invitation
-              </button>
-            </form>
-          )}
-        </DialogContent>
-      </Dialog>
+      {invite && (
+        <InvitationForm rooms={p.rooms} bookings={bookings} initial={invite} close={() => select(null)} />
+      )}
     </div>
+  );
+}
+
+type InvitationProps = { rooms: Room[]; bookings: Booking[] };
+export function InviteTenant({ rooms, bookings }: InvitationProps) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="btn-pill !px-3 !py-2 text-sm" onClick={() => setOpen(true)}>
+        <Plus size={16} />
+        Invite tenant
+      </button>
+      {open && <InvitationForm rooms={rooms} bookings={bookings} close={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function InvitationForm({
+  rooms,
+  bookings,
+  initial,
+  close,
+}: InvitationProps & { initial?: { r: Room; bed: number }; close: () => void }) {
+  const [selected, choose] = useState(initial ? initial.r.id + ":" + initial.bed : "");
+  const action = useAction(close);
+  const holds = new Set(
+    bookings
+      .filter((b) => b.status === "invited" || b.status === "holding")
+      .map((b) => b.room_id + ":" + b.bed),
+  );
+  const available = rooms
+    .filter((r) => r.status === "active")
+    .flatMap((r) =>
+      Array.from({ length: r.beds_total }, (_, i) => ({
+        r,
+        bed: i + 1,
+        key: r.id + ":" + (i + 1),
+      })).filter((item) => !r.beds?.[item.bed] && !holds.has(item.key)),
+    );
+  const choice = available.find((item) => item.key === selected);
+  const rent = choice?.r.quote?.rent_amount ?? choice?.r.rent_amount;
+  const deposit = choice?.r.quote?.deposit_amount ?? 0;
+  return (
+    <Dialog open onOpenChange={(v) => !v && close()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-lg">
+        <DialogTitle>Invite a student</DialogTitle>
+        {!available.length ? (
+          <p>No beds are currently available.</p>
+        ) : (
+          <form
+            className="grid gap-4 text-sm"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!choice || action.isPending) return;
+              const form = Object.fromEntries(new FormData(e.currentTarget));
+              action.mutate({
+                run: () =>
+                  apiPost("/owner/properties/" + choice.r.property_id + "/invite", {
+                    ...form,
+                    room_id: choice.r.id,
+                    bed: choice.bed,
+                    expected_rent: rent,
+                    expected_deposit: deposit,
+                  }),
+                message: "Invitation sent to My Stay and Messages",
+              });
+            }}
+          >
+            <label>
+              Available room and bed
+              <select
+                className="rn-field mt-1"
+                value={choice?.key ?? ""}
+                required
+                onChange={(e) => choose(e.target.value)}
+              >
+                <option value="">Select a vacant bed</option>
+                {available.map((item) => (
+                  <option key={item.key} value={item.key}>
+                    Room {item.r.room_number} · Bed {item.bed} · {category(item.r)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {choice && (
+              <div className="rounded-lg bg-blue-50 p-3 text-blue-900">
+                <p className="font-medium">
+                  {inr(rent)}/month · {inr(deposit)} deposit
+                </p>
+                <p className="mt-1 text-xs">
+                  {deposit
+                    ? "The student must accept, submit documents and pay before you assign their room."
+                    : "Accepting and signing the offer assigns this bed."}
+                </p>
+              </div>
+            )}
+            <label>
+              Registered student email
+              <input className="rn-field mt-1" required type="email" name="email" />
+            </label>
+            <label>
+              Move-in date
+              <input className="rn-field mt-1" type="date" name="move_in" required />
+            </label>
+            <button className="btn-pill" disabled={!choice || action.isPending}>
+              Send invitation
+            </button>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

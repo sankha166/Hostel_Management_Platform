@@ -1,3 +1,4 @@
+import { ProfileGate, useAdmission } from "@/components/StudentProfile";
 import { HeroSnow, isChristmasSeason } from "@/components/Christmas";
 import { LandingOffer } from "@/components/LandingOffer";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -602,10 +603,16 @@ export function PropertyPage() {
   const [roomId, setRoomId] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
   const q = useQuery({ queryKey: ["property", id], queryFn: () => apiGet<PropertyDetail>(`/properties/${id}`) });
+  const [moveIn,setMoveIn]=useState("")
+  const info=useAdmission(me?.profile.role==="student")
   const selected=q.data?.rooms.find(r=>r.label===roomId);
   const book = useMutation({
-    mutationFn: (priority:boolean) => apiPost<Booking>("/bookings", {property_id:id,category:roomId,priority,expected_rent:selected?.rent_amount,expected_deposit:selected?.deposit_amount,message:msg}),
-    onSuccess: (b) => { if(b.status==="holding"){queryClient.invalidateQueries();navigate("/student/stay");return} toast.success(b.status==="approved"?"Allocated. Open My Stay for your agreement and payment.":"Booking request sent! The owner will respond in Messages.");queryClient.invalidateQueries(); setMsg(""); queryClient.invalidateQueries({ queryKey: ["my-bookings"] }); },
+    mutationFn: (priority:boolean) => apiPost<Booking>("/bookings", {property_id:id,category:roomId,priority,move_in_date:moveIn||undefined,expected_rent:selected?.rent_amount,expected_deposit:selected?.deposit_amount,message:msg}),
+    onSuccess:b=>{
+      queryClient.invalidateQueries()
+      toast.success(b.status==="holding"?"Bed held. Pay your deposit in My Stay.":b.status==="approved"?"Room allocated":"Request sent. Continue in Messages.")
+      navigate(b.status==="new"&&b.conversation_id?"/messages?c="+b.conversation_id:"/student/stay",{state:b.payment_id?{pay:b.payment_id}:null})
+    },
     onError: (e) => toast.error(errMsg(e)),
   });
   const p = q.data;
@@ -644,7 +651,7 @@ export function PropertyPage() {
                   {!p.rooms.length && <p>No beds currently available</p>}
                   {p.rooms.map(r=><button key={r.label} aria-pressed={roomId===r.label} onClick={()=>setRoomId(r.label)} data-testid={"room-option-"+r.label}
                     className={cn("flex flex-wrap items-center justify-between gap-3 rounded-lg p-4 text-left text-sm transition",roomId===r.label?"bg-blue-50 ring-1 ring-blue-400":"bg-slate-50 hover:shadow-md")}>
-                    <span className="flex items-center gap-3"><BedDouble className="text-violet-brand"/><span><strong>{r.room_type==="custom"?r.label:roomTypeLabel(r.room_type)}</strong><small className="block text-emerald-700">{r.beds_left} available {r.discount>0&&" · "+r.discount+"% off"}</small></span></span>
+                    <span className="flex items-center gap-3"><BedDouble className="text-violet-brand"/><span><strong>{r.room_type==="custom"?r.label:roomTypeLabel(r.room_type)}</strong><small className="block text-emerald-700">{r.beds_left} available {r.discount>0&&" · "+r.discount+"% off "+(r.discount_target==="deposit"?"deposit":"rent")}</small></span></span>
                     <span className="text-right"><strong>{inr(r.rent_amount)}{r.max_price>r.rent_amount&&" – "+inr(r.max_price)}</strong> / month<small className="block text-ink-2">{r.deposit_amount?"Security deposit "+inr(r.deposit_amount):"No security deposit"}</small></span>
                   </button>)}
                 </div>
@@ -656,11 +663,16 @@ export function PropertyPage() {
                 <p className="text-3xl font-extrabold text-violet-brand">{inr(selected?.rent_amount??p.price_from)}<span className="text-sm font-medium text-ink-2"> / month</span></p>
                 <p className="mt-3 text-sm text-ink-2">{selected?<><strong className="capitalize">{selected.label}</strong> · {inr(selected.rent_amount)} / month</>:"Choose an available room type to continue."}</p>
                 {!!p.house_rules?.length&&<section className="my-4 rounded-lg bg-slate-50 p-4 text-sm"><strong>Hostel rules</strong><ul className="mt-2 list-disc space-y-1 pl-4 break-words">{p.house_rules.map((rule,i)=><li key={i}>{rule}</li>)}</ul></section>}
-                <textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} placeholder="Introduce yourself — college, move-in date…" className="mt-3 w-full rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-violet-brand" data-testid="booking-message-input" />
+                <label className="mt-3 block text-sm">Preferred check-in<input className="rn-field mt-2" type="date" min={p.business_date} value={moveIn} onChange={e=>setMoveIn(e.target.value)}/></label>
+                <textarea maxLength={2000} value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} placeholder="Introduce yourself — college, move-in date…" className="mt-3 w-full rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-violet-brand" data-testid="booking-message-input" />
                 {meLoading ? <div className="mt-3 h-11 animate-pulse rounded-full bg-lav-2" />
                   : !me ? <AuthModalLink to={`/login?redirect=${encodeURIComponent(`/property/${id}`)}`} className="btn-pill mt-3 w-full" data-testid="booking-login-button">Sign in to book</AuthModalLink>
                   : me.profile.role !== "student" ? <p className="mt-3 rounded-xl bg-lav-3 p-3 text-xs text-ink-2" data-testid="booking-role-note">Booking requests are made from a student account.</p>
-                  : <>{!!selected?.deposit_amount&&<><p className="my-3 text-xs text-ink-2">Reserve a bed and pay the security deposit in My Stay. Your booking is confirmed as soon as payment is verified. Standard requests need owner approval.</p><button className="btn-pill w-full" disabled={book.isPending} onClick={()=>book.mutate(true)}>Reserve with {inr(selected.deposit_amount)} deposit</button></>}<button onClick={() => book.mutate(false)} disabled={book.isPending||!selected} className={cn(selected?.deposit_amount?"btn-soft":"btn-pill","mt-3 w-full")} data-testid="booking-submit-button">{book.isPending ? "Sending…" : p.quick&&!selected?.deposit_amount?"Book now":"Request to Book"}</button></>}
+                  : <>{!!selected?.deposit_amount&&<>
+                  <p className="my-3 text-xs leading-5 text-ink-2">{p.quick?"Reserve an available bed and pay in My Stay.":"The owner must accept your request before you can pay."} After payment, the owner reviews documents and confirms your room and check-in.</p>
+                  {p.quick&&<ProfileGate ready={info.data?.ready} to={"/property/"+p.id}/>}
+                  <button className="btn-pill w-full" disabled={book.isPending||(p.quick&&!info.data?.ready)} onClick={()=>book.mutate(true)}>{p.quick?"Reserve with ":"Request to pay "}{inr(selected.deposit_amount)} deposit</button></>}
+                  <button onClick={()=>book.mutate(false)} disabled={book.isPending||!selected} className={cn(selected?.deposit_amount?"btn-soft":"btn-pill","mt-3 w-full")} data-testid="booking-submit-button">{book.isPending?"Sending…":p.quick&&!selected?.deposit_amount?"Book now":selected?.deposit_amount?"Message & request":"Request to book"}</button></>}
                 {me?.profile.role === "student" && <Link to={`/student/smart-match?property=${p.id}`} className="btn-soft mt-2 w-full" data-testid="property-smart-match-button">See my best-match room</Link>}
               </div>
             </aside>

@@ -89,7 +89,7 @@ def agreement_pdf(stay: dict, prop: dict, owner_name: str) -> bytes:
         ("Resident", stay.get("student_name", "-")),
         ("Check-in Date", stay.get("check_in", "-")),
         ("Expected Check-out", stay.get("expected_check_out", "-") or "As per notice period"),
-        ("Monthly Rent", _money(stay.get("rent_amount", 0))),
+        ("Original monthly rent", _money(stay.get("original_rent",stay.get("rent_amount", 0)))),
         *([("Advance rent", _money(stay["advance"]))] if stay.get("advance") else []),
         ("Security Deposit", _money(stay.get("deposit_amount", 0))),
         ("Agreement Status", stay.get("status", "active").replace("_", " ").title()),
@@ -113,6 +113,18 @@ def agreement_pdf(stay: dict, prop: dict, owner_name: str) -> bytes:
     for t in terms:
         c.drawString(18 * mm, y, t)
         y -= 5.5 * mm
+    if stay.get("house_rules"):
+        y -= 3 * mm
+        for text in ["House rules at booking", *stay["house_rules"]]:
+            for line in _receipt_lines(text, "Helvetica", 9, 170 * mm):
+                if y < 23 * mm:
+                    _footer(c)
+                    c.showPage()
+                    y = _header(c, "House rules", stay.get("property_name", ""))
+                c.setFont("Helvetica", 9)
+                c.setFillColor(NAVY)
+                c.drawString(18 * mm, y, line)
+                y -= 5 * mm
     _footer(c)
     c.showPage()
     c.save()

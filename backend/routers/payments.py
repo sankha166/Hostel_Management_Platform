@@ -12,10 +12,16 @@ from lib.authz import current_member, not_found, owner_member
 from lib.db import db
 from lib.notify import notify
 from lib.payment_docs import (
-    MAX_ENCODED, decode_upload, normalize_document, render_signature, save_attachment, student_link,
+    MAX_ENCODED,
+    decode_upload,
+    normalize_document,
+    render_signature,
+    save_attachment,
+    student_link,
 )
 from starlette.concurrency import run_in_threadpool
 from routers.operations import template
+from routers.messages import booking_event
 from pydantic import Field, SecretStr
 from routers import payment_signatures
 from lib.email import receipt_email, send_once
@@ -119,7 +125,9 @@ async def owner_payments(property_id: str | None = None, member: dict = Depends(
     await attach_students(docs)
     stay_ids = list({p["stay_id"] for p in docs if p.get("stay_id")})
     if stay_ids:
-        stays = await db.stays.find({**q, "id": {"$in": stay_ids}}, {"id": 1, "room_number": 1, "bed": 1}).to_list(None)
+        stays = await db.stays.find(
+            {**q, "id": {"$in": stay_ids}}, {"id": 1, "room_number": 1, "bed": 1}
+        ).to_list(None)
         by_stay = {s["id"]: s for s in stays}
         for row in docs:
             stay = by_stay.get(row.get("stay_id"), {})
@@ -135,14 +143,22 @@ async def remind_payment(payment_id: str, member: dict = Depends(owner_member)):
         pay = await db.payments.find_one({"id": payment_id, **scope})
         if not pay:
             raise not_found()
-        if pay["status"] not in ("pending", "overdue") or pay.get("review_pending") or pay.get("cash_request"):
+        if (
+            pay["status"] not in ("pending", "overdue")
+            or pay.get("review_pending")
+            or pay.get("cash_request")
+        ):
             raise HTTPException(409, "This charge is settled or awaiting confirmation")
         today = today_iso()
         if pay.get("reminder_date") == today:
             raise HTTPException(409, "A reminder has already been sent today")
-        await notify(pay["student_id"], "Payment reminder",
-                     f"{pay['description']} · ₹{pay['amount']:,.2f} · Due {pay['due_date']}",
-                     student_link(pay), "warning")
+        await notify(
+            pay["student_id"],
+            "Payment reminder",
+            f"{pay['description']} · ₹{pay['amount']:,.2f} · Due {pay['due_date']}",
+            student_link(pay),
+            "warning",
+        )
         await db.payments.update_one({"id": payment_id, **scope}, {"$set": {"reminder_date": today}})
     return {"ok": True}
 
@@ -185,8 +201,12 @@ async def create_bill(body: PaymentIn, member: dict = Depends(owner_member)):
             created_at=now_iso(),
         )
         await db.payments.insert_one(pay.model_dump())
-        await notify(pay.student_id, "New charge", f"{pay.description} · ₹{pay.amount:,.2f}",
-                     student_link(pay.model_dump()))
+        await notify(
+            pay.student_id,
+            "New charge",
+            f"{pay.description} · ₹{pay.amount:,.2f}",
+            student_link(pay.model_dump()),
+        )
     return pay
 
 
@@ -205,7 +225,8 @@ async def generate_rents(member: dict = Depends(owner_member), property_id: str 
     created = 0
     for s in stays:
         async with db.atomic(s["property_id"]):
-            if not await db.stays.find_one({"id": s["id"], "status": "active"}):
+            s = await db.stays.find_one({"id": s["id"], "status": "active"})
+            if not s:
                 continue
             if (s.get("check_in") or "")[:7] > today_iso()[:7]:
                 continue
@@ -227,7 +248,9 @@ async def generate_rents(member: dict = Depends(owner_member), property_id: str 
                 created_at=now_iso(),
             )
             await db.payments.insert_one(pay.model_dump())
-            await notify(pay.student_id, "Rent due", f"{label} · ₹{pay.amount:,.2f}", "/student/stay?tab=rent")
+            await notify(
+                pay.student_id, "Rent due", f"{label} · ₹{pay.amount:,.2f}", "/student/stay?tab=rent"
+            )
             created += 1
     return {"created": created, "rent_month": label, "due_date": due}
 
@@ -243,7 +266,8 @@ async def request_collection(pid: str, member: dict = Depends(current_member)):
         if not pay.get("cash_collection_requested"):
             await db.payments.update_one({"id": pid}, {"$set": {"cash_collection_requested": now_iso()}})
             await notify(
-                pay["owner_id"], "Cash collection requested",
+                pay["owner_id"],
+                "Cash collection requested",
                 f"{pay['student_name']} · {pay['description']} · ₹{pay['amount']:,.2f}",
                 f"/owner/properties/{pay['property_id']}?tab=payments&payment={pid}",
             )
@@ -263,13 +287,21 @@ async def record_cash(payment_id: str, member: dict = Depends(owner_member)):
             or pay.get("review_pending")
         ):
             raise HTTPException(409, "Already settled or awaiting confirmation")
+        await require_deposit_profile(pay)
         if await db.payment_transactions.find_one(
             {"ref_id": payment_id, "status": "initiated", "demo": False}
         ):
             raise HTTPException(409, "Resolve online checkout before collecting cash")
         await db.payments.update_one(
             {"id": payment_id},
-            {"$set": {"cash_collection_requested": None, "cash_request": new_id(), "requested_at": now_iso(), "collector": member["user_id"]}},
+            {
+                "$set": {
+                    "cash_collection_requested": None,
+                    "cash_request": new_id(),
+                    "requested_at": now_iso(),
+                    "collector": member["user_id"],
+                }
+            },
         )
         await notify(
             pay["student_id"],
@@ -310,8 +342,13 @@ async def answer_cash(pid: str, body: CashAnswer, member: dict = Depends(current
             changes["signature"] = body.signature.strip()
         await db.payments.update_one({"id": pid}, {"$set": changes})
         if not body.accept:
-            await notify(pay["owner_id"], "Cash disputed", f"{pay['student_name']} · ₹{pay['amount']}",
-                         f"/owner/properties/{pay['property_id']}?tab=payments", "warning")
+            await notify(
+                pay["owner_id"],
+                "Cash disputed",
+                f"{pay['student_name']} · ₹{pay['amount']}",
+                f"/owner/properties/{pay['property_id']}?tab=payments",
+                "warning",
+            )
     if body.accept and send:
         schedule_receipt(pid)
     return {"ok": True}
@@ -548,8 +585,10 @@ async def download_receipt(payment_id: str, member: dict = Depends(current_membe
     return Response(
         content=pdf,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="receipt-{payment_id[:8]}.pdf"',
-                 "Cache-Control": "private, no-store"},
+        headers={
+            "Content-Disposition": f'attachment; filename="receipt-{payment_id[:8]}.pdf"',
+            "Cache-Control": "private, no-store",
+        },
     )
 
 
@@ -559,7 +598,24 @@ def demo_enabled():
     )
 
 
-async def check_open(pay):
+async def require_deposit_profile(pay):
+    if pay["type"] == "deposit":
+        if pay.get("booking_id"):
+            if not await db.booking_submissions.find_one({"id": pay["booking_id"]}):
+                raise HTTPException(409, "Submit your student profile in My Stay first.")
+        else:
+            from routers.admission import summary, vault
+
+            user = await db.users.find_one({"user_id": pay["student_id"]})
+            if not user or not summary(user, await vault(pay["student_id"]))["ready"]:
+                raise HTTPException(
+                    409, "Complete your student profile and documents before paying a deposit."
+                )
+
+
+async def check_open(pay, release=False):
+    if not release:
+        await require_deposit_profile(pay)
     if pay["status"] not in ("pending", "overdue") or pay.get("review_pending") or pay.get("cash_request"):
         raise HTTPException(409, "Already settled or awaiting confirmation")
     if await db.payment_transactions.find_one({"ref_id": pay["id"], "status": "initiated", "demo": False}):
@@ -573,10 +629,21 @@ async def settle(pay, method, ref, verified=False, account=None, receipt=None):
     prop = await db.properties.find_one({"id": pay["property_id"]}) or {}
     if not account and not verified and pay.get("review_note"):
         # An earlier returned transfer is no longer evidence for a different method.
-        await db.payments.update_one({"id": pay["id"]}, {"$set": {
-            "proof_file": None, "student_note": "", "proof_type": None, "account_label": "",
-            "review_reference": "", "review_method": "", "review_at": None, "review_id": "",
-        }})
+        await db.payments.update_one(
+            {"id": pay["id"]},
+            {
+                "$set": {
+                    "proof_file": None,
+                    "student_note": "",
+                    "proof_type": None,
+                    "account_label": "",
+                    "review_reference": "",
+                    "review_method": "",
+                    "review_at": None,
+                    "review_id": "",
+                }
+            },
+        )
     if not verified and (
         account
         or not prop.get("rules", {}).get("auto_verify", True)
@@ -599,6 +666,9 @@ async def settle(pay, method, ref, verified=False, account=None, receipt=None):
                 )
             },
         )
+        if pay.get("booking_id"):
+            b = await db.bookings.find_one({"id": pay["booking_id"]})
+            await booking_event(b, "Deposit submitted for payment review.", student=True)
         await notify(
             pay["owner_id"],
             "Verify payment",
@@ -607,12 +677,26 @@ async def settle(pay, method, ref, verified=False, account=None, receipt=None):
         )
         return False
     if pay.get("booking_id"):
-        from routers.bookings import _allocate
-
         async with db.atomic(pay["property_id"]):
-            await _allocate(pay["booking_id"], {}, prepaid=pay["id"])
+            b = await db.bookings.find_one(
+                {"id": pay["booking_id"], "payment_id": pay["id"], "status": "holding"}
+            )
+            if not b:
+                raise HTTPException(409, "Reservation unavailable")
+            await db.bookings.update_one({"id": b["id"]}, {"$set": {"deposit_paid": True}})
+            await booking_event(
+                b, "Security deposit confirmed. The owner will review documents and assign a room."
+            )
+            await notify(
+                pay["owner_id"],
+                "Ready for allocation",
+                pay["student_name"],
+                f"/owner/properties/{pay['property_id']}?tab=requests",
+            )
     t = await template(pay)
-    manual = pay.get("manual", t.get("manual", False)) if pay.get("review_pending") else t.get("manual", False)
+    manual = (
+        pay.get("manual", t.get("manual", False)) if pay.get("review_pending") else t.get("manual", False)
+    )
     if receipt and not manual:
         raise HTTPException(409, "Automatic receipts are enabled")
     attachment = {"receipt_file": await save_attachment(db, receipt)} if receipt else {}
@@ -642,10 +726,13 @@ async def settle(pay, method, ref, verified=False, account=None, receipt=None):
         "success",
     )
     if not pay.get("review_pending") or (manual and not receipt):
-        await notify(pay["owner_id"], "Receipt needed" if manual and not receipt else "Payment received",
-                     f"{pay['student_name']} · ₹{pay['amount']:,.2f}",
-                     f"/owner/properties/{pay['property_id']}?tab=payments&payment={pay['id']}",
-                     "warning" if manual and not receipt else "success")
+        await notify(
+            pay["owner_id"],
+            "Receipt needed" if manual and not receipt else "Payment received",
+            f"{pay['student_name']} · ₹{pay['amount']:,.2f}",
+            f"/owner/properties/{pay['property_id']}?tab=payments&payment={pay['id']}",
+            "warning" if manual and not receipt else "success",
+        )
     return not manual
 
 
@@ -655,9 +742,9 @@ async def payment_options(pid: str, member: dict = Depends(current_member)):
     if not pay:
         raise not_found()
     return dict(
-        accounts=await db.collection_accounts.find({"property_id": pay["property_id"]}, {"_id": 0}).sort("primary", -1).to_list(
-            None
-        ),
+        accounts=await db.collection_accounts.find({"property_id": pay["property_id"]}, {"_id": 0})
+        .sort("primary", -1)
+        .to_list(None),
         amount=pay["amount"],
         cash_requested=bool(pay.get("cash_collection_requested")),
         demo=demo_enabled(),
@@ -680,10 +767,15 @@ async def payment_document(pid: str, kind: str, member: dict = Depends(current_m
         raise not_found()
     data, mime = stored
     ext = {"image/png": "png", "image/jpeg": "jpg", "application/pdf": "pdf"}[mime]
-    return Response(data, media_type=mime, headers={
-        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
-        "Content-Disposition": f'attachment; filename="{kind}-{pid[:8]}.{ext}"',
-    })
+    return Response(
+        data,
+        media_type=mime,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": f'attachment; filename="{kind}-{pid[:8]}.{ext}"',
+        },
+    )
 
 
 class Transfer(BaseModel):
@@ -718,9 +810,16 @@ async def transfer(pid: str, body: Transfer, member: dict = Depends(current_memb
         if body.proof:
             doc = await run_in_threadpool(normalize_document, decode_upload(body.proof), as_pdf=False)
         proof_id = await save_attachment(db, doc) if doc else None
-        await db.payments.update_one({"id": pid}, {"$set": {
-            "proof_file": proof_id, "student_note": body.note.strip(), "proof_type": doc[1] if doc else None,
-        }})
+        await db.payments.update_one(
+            {"id": pid},
+            {
+                "$set": {
+                    "proof_file": proof_id,
+                    "student_note": body.note.strip(),
+                    "proof_type": doc[1] if doc else None,
+                }
+            },
+        )
         await settle(pay, account["kind"], ref, account=account["label"])
     return {"ok": True}
 
@@ -762,6 +861,9 @@ async def review_payment(pid: str, body: Review, member: dict = Depends(owner_me
             await db.payments.update_one(
                 {"id": pid}, {"$set": {"review_pending": False, "review_note": body.note}}
             )
+            if pay.get("booking_id"):
+                b = await db.bookings.find_one({"id": pay["booking_id"]})
+                await booking_event(b, "Please check your deposit reference. " + body.note)
             await notify(pay["student_id"], "Check payment reference", body.note, student_link(pay))
             return {"ok": True}
         if body.saved_signature_id:
@@ -772,12 +874,19 @@ async def review_payment(pid: str, body: Review, member: dict = Depends(owner_me
         if body.receipt:
             receipt = await run_in_threadpool(normalize_document, decode_upload(body.receipt), as_pdf=True)
         approval_id = await save_attachment(db, signature)
-        await db.payments.update_one({"id": pid}, {"$set": {
-            "approval_id": new_id(),
-            "approval_method": "saved" if body.saved_signature_id else "drawn",
-            "approval_file": approval_id, "approved_at": now_iso(), "approved_by": member["user_id"],
-            "approver_name": member.get("full_name", "Property owner"),
-        }})
+        await db.payments.update_one(
+            {"id": pid},
+            {
+                "$set": {
+                    "approval_id": new_id(),
+                    "approval_method": "saved" if body.saved_signature_id else "drawn",
+                    "approval_file": approval_id,
+                    "approved_at": now_iso(),
+                    "approved_by": member["user_id"],
+                    "approver_name": member.get("full_name", "Property owner"),
+                }
+            },
+        )
         send = await settle(pay, pay["review_method"], body.reference, verified=True, receipt=receipt)
     if send:
         schedule_receipt(pid)
@@ -791,8 +900,15 @@ async def release(bid: str, member: dict = Depends(current_member)):
         raise not_found()
     async with db.atomic("payment:" + b["payment_id"]), db.atomic(b["property_id"]):
         pay = await db.payments.find_one({"id": b["payment_id"]})
-        await check_open(pay)
+        await check_open(pay, release=True)
         await db.payments.update_one({"id": pay["id"]}, {"$set": {"status": "waived"}})
+        await booking_event(b, "Unpaid deposit reservation released.", student=member["role"] == "student")
+        await notify(
+            b["student_id"] if member["user_id"] == b["owner_id"] else b["owner_id"],
+            "Reservation released",
+            b["property_name"],
+            "/messages",
+        )
         await db.bookings.update_one(
             {"id": bid},
             {"$set": {"status": "rejected", "decision": "Reservation released", "decided_at": now_iso()}},

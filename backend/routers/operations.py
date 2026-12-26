@@ -23,6 +23,7 @@ router = APIRouter()
 
 
 class Offer(BaseModel):
+    target: Literal["rent", "deposit"] = "rent"
     percent: int = Field(ge=1, le=99)
     start: date
     end: date

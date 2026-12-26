@@ -69,11 +69,13 @@ export const rentMonth = () =>
 export function PayButton({
   p,
   testid,
+  initiallyOpen=false,
 }: {
+  initiallyOpen?:boolean;
   p: Pick<Payment, "id" | "review_pending" | "review_note"> & { cash_request?: boolean | string };
   testid?: string;
 }) {
-  const [open, setOpen] = useState(false),
+  const [open, setOpen] = useState(initiallyOpen&&!p.review_pending&&!p.cash_request),
     [selected, select] = useState("");
   const [proof,setProof]=useState<File|null>(null), [note,setNote]=useState("");
   const reset=()=>{setProof(null);setNote("");select("");setOpen(false)};

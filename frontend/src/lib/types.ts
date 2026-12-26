@@ -165,6 +165,7 @@ export interface Room {
 }
 
 export interface PropertyDetail extends PropertyFull {
+  business_date?:string;
   quick?:boolean;house_rules:string[];
   rooms: (Quote & {label:string;room_type:Room["room_type"];max_price:number;beds_left:number})[];
   occupancy: number;
@@ -223,6 +224,9 @@ export interface RoomIn {
 }
 
 export interface Booking {
+  business_date?:string;
+  conversation_id?:string; priority?:boolean; deposit_paid?:boolean; submitted?:boolean; stay_id?:string;
+
   decision?:string;phone?:string;avatar_url?:string;source?:string;payment_id?:string;house_rules?:string[];bed?:number; quote?:Quote;
   id: string;
   property_id: string;
@@ -250,6 +254,11 @@ export interface OwnerLite {
 }
 
 export interface Stay {
+  business_date?:string;
+  increases?: {id:string; previous:number;rent:number;mode:"percent"|"amount";value:number;note:string;at:string;document:boolean}[];
+  booking_id?:string; original_rent?:number; conversation_id?:string;house_rules?:string[];
+  roommates?:{name:string;bed?:number;college?:string;course?:string}[];
+
   advance?:number;bed?:number;signature?:string;resident?:{college?:string;course?:string;city?:string;guardian_name?:string;guardian_phone?:string;phone?:string;email?:string;avatar_url?:string;full_name?:string};
   id: string;
   student_id: string;
@@ -408,6 +417,7 @@ export interface ConversationView {
 }
 
 export interface Message {
+  event?:boolean;
   id: string;
   conversation_id: string;
   sender_id: string;
@@ -623,6 +633,6 @@ export interface AdminProperty {
   occupancy: number;
 }
 
-export interface Quote {rent_amount:number; deposit_amount:number; discount:number}
+export interface Quote {discount_target?:"rent"|"deposit";rent_amount:number; deposit_amount:number; discount:number}
 export interface ReceiptStyle {brand:string;gst:string;footer:string;color:string;method:boolean;category:boolean;logo:string;manual:boolean}
-export interface Rules {auto_verify:boolean;house_rules:string[];quick:boolean;reminders:boolean;offers:Record<string,{start:string;end:string;percent:number}>;deposits:Record<string,number>;receipt:ReceiptStyle}
+export interface Rules {auto_verify:boolean;house_rules:string[];quick:boolean;reminders:boolean;offers:Record<string,{target?:"rent"|"deposit";start:string;end:string;percent:number}>;deposits:Record<string,number>;receipt:ReceiptStyle}
