@@ -5,8 +5,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { Payment, Stay } from "@/lib/types";
 import { CollectCash } from "./CashCollection";
-import { Ledger, Directory, Receipt } from "./ResidentActions";
-import { ChargeMark, FilePicker, MethodMark } from "./FinanceTools";
+import { CollectionMark } from "./CollectionMark";
+import { Ledger, Directory } from "./ResidentActions";
+import { ChargeMark, FilePicker, MethodMark, Receipt } from "./FinanceTools";
 import { ActivityHighlights } from "./NotificationBell";
 import { OwnerPaymentsDashboard } from "./OwnerPaymentsDashboard";
 
@@ -49,12 +50,30 @@ describe("Owner and tenant payment states",()=>{
       <FilePicker label="Proof" file={null} onChange={()=>{}}/></>);
     for(const text of ["Meals","Bank transfer","Choose file","Camera","environment"])expect(html).toContain(text);
   });
-  it("keeps bill attachments separate from the receipt camera",()=>{
-    const bill=render(<FilePicker cameraEnabled={false} file={null} label="Bill" onChange={()=>{}}/>);
-    expect(bill).toContain("application/pdf");
-    expect(bill).toContain("Choose file");
-    expect(bill).not.toContain("Camera");
-    expect(bill).not.toContain("capture=");
+  it("offers one receipt action based on the owner setting and confirmation",()=>{
+    const paid:Payment={...payment,status:"paid"};
+    for (const owner of [true,false]) {
+      expect(render(<Receipt p={paid} owner={owner}/>)).toContain("Download receipt");
+      expect(render(<Receipt p={payment} owner={owner}/>)).toBe("");
+    }
+    const html=render(<Ledger pays={[{...paid,manual:true}]}/>);
+    expect(html.match(/Upload receipt/g)).toHaveLength(1);
+    expect(html).not.toContain("Upload bill");
+    expect(html).not.toContain("Download receipt");
+    const legacy=render(<Ledger pays={[{...paid,invoice_file:"old-file"}]}/>);
+    expect(legacy).toContain("Original attachment");
+    expect(legacy).toContain("Download receipt");
+    expect(legacy).not.toContain("Upload bill");
+  });
+  it("selects brand artwork from IFSC, UPI or the uploaded QR",()=>{
+    const bank=render(<CollectionMark account={{kind:"bank",ifsc:"hdfc0000014"}}/>);
+    expect(bank).toContain('alt="HDFC Bank"');
+    expect(bank).toContain('hdfc.svg');
+    const unknown=render(<CollectionMark account={{kind:"bank",ifsc:"ABCD0123456",label:"HDFC"}}/>);
+    expect(unknown).toContain('aria-label="Bank account"');
+    expect(unknown).not.toContain("hdfc.svg");
+    expect(render(<CollectionMark account={{kind:"upi"}}/>)).toContain("upi.svg");
+    expect(render(<CollectionMark account={{kind:"qr",qr:"/9j/sample"}} expand/>)).toContain("data:image/jpeg;base64,/9j/sample");
   });
   it("only offers cash collection for open, unconfirmed charges",()=>{
     for(const p of [{...payment,review_pending:true},{...payment,cash_request:"req"},

@@ -1,7 +1,8 @@
+import { CollectionMark, qrSource } from "./CollectionMark";
 import { FilePicker, fileData, MethodMark } from "./FinanceTools";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Banknote, Landmark, Smartphone, QrCode } from "lucide-react";
+import { Banknote } from "lucide-react";
 import { toast } from "sonner";
 import { apiGet, apiPost, errMsg } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
@@ -10,10 +11,9 @@ import type { Payment } from "@/lib/types";
 import { inr } from "@/lib/format";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
-const methods = { upi: Smartphone, bank: Landmark, qr: QrCode };
 type Account = {
   id: string;
-  kind: keyof typeof methods;
+  kind: "upi" | "bank" | "qr";
   label: string;
   number?: string;
   holder?: string;
@@ -23,13 +23,10 @@ type Account = {
   primary?: boolean;
 };
 function Destination({ a, amount }: { a: Account; amount?: number }) {
-  const Icon = methods[a.kind];
   return (
     <div className="min-w-0 space-y-2 break-words text-sm">
       <div className="flex items-center gap-3">
-        <span className="rounded-lg bg-blue-50 p-2 text-blue-600">
-          <Icon size={20} />
-        </span>
+        <CollectionMark account={a} compact/>
         <div>
           <MethodMark method={a.kind}/>
           <p className="font-semibold">{a.label}</p>
@@ -60,7 +57,7 @@ function Destination({ a, amount }: { a: Account; amount?: number }) {
         <img
           alt="Payment QR code"
           className={amount ? "w-52" : "w-24"}
-          src={"data:image/png;base64," + a.qr}
+          src={a.qr?qrSource(a.qr):undefined}
         />
       )}
     </div>

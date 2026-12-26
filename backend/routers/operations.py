@@ -128,22 +128,6 @@ async def upload_receipt(pid: str, file: UploadFile, member: dict = Depends(owne
     return {"ok": True}
 
 
-@router.post("/owner/payments/{pid}/invoice")
-async def upload_invoice(pid: str, file: UploadFile, member: dict = Depends(owner_member)):
-    scope = {"id": pid, "owner_id": member["user_id"]}
-    if not await db.payments.find_one(scope):
-        raise not_found()
-    doc = await run_in_threadpool(normalize_document, await file.read(MAX_UPLOAD + 1), as_pdf=True)
-    async with db.atomic("payment:" + pid):
-        pay = await db.payments.find_one(scope)
-        if not pay or pay.get("invoice_file") or pay["status"] == "waived":
-            raise HTTPException(409, "Bill already uploaded or unavailable")
-        fid = await save_attachment(db, doc)
-        await db.payments.update_one(scope, {"$set": {"invoice_file": fid}})
-        await notify(pay["student_id"], "Bill attached", pay["description"], student_link(pay))
-    return {"ok": True}
-
-
 class Account(BaseModel):
     kind: Literal["bank", "upi", "qr"]
     account_type: Literal["savings", "current"] = "savings"

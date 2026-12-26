@@ -1,5 +1,5 @@
 import { CollectCash, CashDialog, canCollectCash } from "./CashCollection";
-import { ChargeMark, MethodMark, ReviewDialog, IssueDocument, Invoice } from "./FinanceTools";
+import { ChargeMark, MethodMark, ReviewDialog, Receipt, PreviousAttachment } from "./FinanceTools";
 import { ChevronRight as ProfileArrow, UsersRound, BadgeCheck, FileCheck2 } from "lucide-react";
 import { PayButton } from "./Collections";
 import { Download, Search, BellRing, ChevronLeft, ChevronRight } from "lucide-react";
@@ -8,25 +8,11 @@ import type { Complaint } from "@/lib/types";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { toast } from "sonner";
 import type { Booking, Payment, Stay } from "@/lib/types";
-import { apiDownload, apiGet, apiPost, errMsg } from "@/lib/api";
+import { apiGet, apiPost } from "@/lib/api";
 import { fmtDate, inr } from "@/lib/format";
 import { useAction, due } from "./PropertyPanels";
 
-const download = (path: string) =>
-  apiDownload("/pdf/" + path, path.replace("/", "-") + ".pdf").catch((e) =>
-    toast.error(errMsg(e, "Download failed")),
-  );
-export function Receipt({ p, owner = false }: { p: Payment; owner?: boolean }) {
-  if (p.manual && !p.receipt_file)
-    return owner ? <IssueDocument p={p} kind="receipt"/> : <span className="fin-tag amber">Receipt pending</span>;
-  return (
-    <button className="fin-link" onClick={() => download("receipt/" + p.id)}>
-      <Download size={14}/> Receipt
-    </button>
-  );
-}
 export function Person({ name, src, status }: { name: string; src?: string; status?: string }) {
   return (
     <span className="inline-flex min-w-0 max-w-full items-center gap-2.5 text-left">
@@ -90,6 +76,7 @@ export function Ledger({ pays, allPayments = pays, title="Transactions & rent le
                 </td>
                 <td>
                   <ChargeMark type={p.type}/>
+                  <PreviousAttachment p={p}/>
                   <small className="mt-1 block max-w-44 break-words text-ink-2">{[p.description,p.period].filter(Boolean).join(" · ")}</small>
                 </td>
                 <td data-label={p.status==="paid"?"Paid":"Due"}>{fmtDate(p.paid_date||p.due_date)}</td>
@@ -102,7 +89,6 @@ export function Ledger({ pays, allPayments = pays, title="Transactions & rent le
                     {due(p)&&!p.review_pending&&!p.cash_request&&!p.cash_collection_requested&&<button disabled={a.isPending||p.reminder_date===today} className="inline-flex items-center gap-1 text-violet-brand disabled:opacity-50" onClick={()=>a.mutate({run:()=>apiPost("/owner/payments/"+p.id+"/reminder"),message:"In-app reminder sent"})}><BellRing size={13}/>{p.reminder_date===today?"Reminded today":"Send reminder"}</button>}
                     {p.review_pending&&<button className="fin-primary" onClick={()=>setSelected(p)}><FileCheck2 size={15}/> Review & sign</button>}
                     {p.status==="paid"&&<button className="fin-link" onClick={()=>setSelected(p)}>Details</button>}
-                    <Invoice p={p} owner/>
                     <CollectCash payments={[p]}/>
                     {p.status === "paid" && <Receipt p={p} owner />}
                   </div>

@@ -5,7 +5,6 @@ import io
 from fastapi import HTTPException
 from PIL import Image, ImageOps, ImageDraw
 from pypdf import PdfReader
-from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
 
@@ -42,9 +41,11 @@ def normalize_document(data: bytes, *, as_pdf: bool) -> tuple[bytes, str]:
         if not as_pdf:
             return out.getvalue(), "image/jpeg"
         buf = io.BytesIO()
-        page = Canvas(buf, pagesize=A4)
-        page.drawImage(ImageReader(io.BytesIO(out.getvalue())), 22, 22,
-                       A4[0]-44, A4[1]-44, preserveAspectRatio=True, anchor="c")
+        # Fit the original photo without cropping or adding A4-sized blank margins.
+        scale = min(1.0, 540 / clean.width, 1000 / clean.height)
+        w, h = clean.width * scale, clean.height * scale
+        page = Canvas(buf, pagesize=(w + 16, h + 16))
+        page.drawImage(ImageReader(io.BytesIO(out.getvalue())), 8, 8, w, h)
         page.showPage()
         page.save()
         return buf.getvalue(), "application/pdf"

@@ -46,7 +46,7 @@ export function fileData(file: File) {
     reader.readAsDataURL(file);
   });
 }
-export function FilePicker({file,onChange,label,cameraEnabled=true}: {cameraEnabled?:boolean;file:File|null;onChange:(file:File|null)=>void;label:string}) {
+export function FilePicker({file,onChange,label}: {file:File|null;onChange:(file:File|null)=>void;label:string}) {
   const picker=useRef<HTMLInputElement>(null), camera=useRef<HTMLInputElement>(null);
   const [drag,setDrag]=useState(false), [error,setError]=useState(""), [url,setUrl]=useState("");
   useEffect(()=>{
@@ -65,7 +65,7 @@ export function FilePicker({file,onChange,label,cameraEnabled=true}: {cameraEnab
   return <div className="min-w-0">
     <p className="mb-2 text-sm font-medium">{label}</p>
     <input hidden ref={picker} type="file" accept="image/png,image/jpeg,image/webp,application/pdf" onChange={e=>{pick(e.target.files?.[0]);e.target.value=""}}/>
-    {cameraEnabled&&<input hidden ref={camera} type="file" accept="image/*" capture="environment" onChange={e=>{pick(e.target.files?.[0]);e.target.value=""}}/>}
+    <input hidden ref={camera} type="file" accept="image/*" capture="environment" onChange={e=>{pick(e.target.files?.[0]);e.target.value=""}}/>
     <div className={'fin-drop '+(drag?'is-dragging':'')} onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);pick(e.dataTransfer.files[0])}}>
       {file ? <div className="flex items-center gap-3">
         {url?<img className="size-16 rounded-lg object-contain" src={url} alt="Selected attachment"/>:<FileText className="shrink-0" size={24}/>}
@@ -73,35 +73,61 @@ export function FilePicker({file,onChange,label,cameraEnabled=true}: {cameraEnab
         <button type="button" className="p-2" aria-label="Remove attachment" onClick={()=>onChange(null)}><X size={17}/></button>
       </div>:<><div className="flex flex-wrap justify-center gap-2">
         <button type="button" className="fin-control" onClick={()=>picker.current?.click()}><FileUp size={16}/> Choose file</button>
-        {cameraEnabled&&<button type="button" className="fin-control" onClick={()=>camera.current?.click()}><Camera size={16}/> Camera</button>}
+        <button type="button" className="fin-control" onClick={()=>camera.current?.click()}><Camera size={16}/> Camera</button>
       </div><p className="mt-2 text-center text-xs text-ink-2">Or drop a photo or PDF here · 5 MB max</p></>}
     </div>{error&&<p className="mt-1 text-xs text-rose-600" role="alert">{error}</p>}
   </div>;
 }
 
 export const financeDoc=(id:string,kind:string)=>"/payments/"+id+"/document/"+kind;
-export function Invoice({p, owner=false}: {p:Payment;owner?:boolean}) {
-  if(p.invoice_file)return <button className="fin-link" onClick={()=>apiDownload(financeDoc(p.id,"invoice"),"bill-"+p.id.slice(0,8)+".pdf").catch(e=>toast.error(errMsg(e)))}><ArrowDownToLine size={14}/> Bill PDF</button>;
-  return owner&&p.status!=="waived"?<IssueDocument p={p} kind="invoice"/>:null;
+// Supporting files from older bills stay readable without a second upload action.
+export function PreviousAttachment({p}: {p: Payment}) {
+  if (!p.invoice_file) return null;
+  return <button type="button" className="fin-link" onClick={()=>
+    apiDownload(financeDoc(p.id,"invoice"),"attachment-"+p.id.slice(0,8)+".pdf")
+      .catch(e=>toast.error(errMsg(e)))}>
+    <FileText size={14}/> Original attachment
+  </button>;
 }
-export function IssueDocument({p,kind}: {p:Payment;kind:"receipt"|"invoice"}) {
+
+export function Receipt({p,owner=false}: {p:Payment;owner?:boolean}) {
+  if(p.status!=="paid") return null;
+  if(p.manual&&!p.receipt_file){
+    return owner?<UploadReceipt p={p}/>:<span className="fin-tag amber">Receipt pending</span>;
+  }
+  return <button type="button" className="fin-link" onClick={()=>
+    apiDownload("/pdf/receipt/"+p.id,"receipt-"+p.id.slice(0,8)+".pdf")
+      .catch(e=>toast.error(errMsg(e,"Could not download receipt")))}>
+    <ArrowDownToLine size={14}/> Download receipt
+  </button>;
+}
+
+function UploadReceipt({p}: {p:Payment}) {
   const [open,setOpen]=useState(false),[file,setFile]=useState<File|null>(null);
-  const label=kind==="invoice"?"bill":"receipt";
   const send=useMutation({
-    mutationFn:()=>apiUpload("/owner/payments/"+p.id+"/"+kind,file!),
-    onSuccess:()=>{setOpen(false);setFile(null);toast.success("Document delivered to tenant");queryClient.invalidateQueries()},
-    onError:e=>toast.error(errMsg(e,"Could not deliver document")),
+    mutationFn:()=>apiUpload("/owner/payments/"+p.id+"/receipt",file!),
+    onSuccess:()=>{
+      setOpen(false);
+      setFile(null);
+      toast.success("Receipt available to you and the tenant");
+      queryClient.invalidateQueries();
+    },
+    onError:e=>toast.error(errMsg(e,"Could not upload receipt")),
   });
-  return <><button type="button" onClick={()=>setOpen(true)} className="fin-link"><FileUp size={14}/> Upload {label}</button>
+  return <>
+    <button type="button" onClick={()=>setOpen(true)} className="fin-link"><FileUp size={14}/> Upload receipt</button>
     <Dialog open={open} onOpenChange={v=>{if(!send.isPending){setOpen(v);setFile(null)}}}>
       <DialogContent className="max-h-[92dvh] overflow-auto sm:!max-w-lg !p-6">
-        <DialogTitle className="text-lg font-semibold">Issue {label}</DialogTitle>
+        <DialogTitle className="text-lg font-semibold">Upload payment receipt</DialogTitle>
         <p className="text-sm text-ink-2">{p.student_name} · {p.description} · {inr(p.amount)}</p>
-        <FilePicker key={String(open)} file={file} onChange={setFile} cameraEnabled={kind==="receipt"} label={kind==="receipt"?"Payment receipt":"Bill document or image"}/>
-        <p className="text-xs text-ink-2">The tenant will receive a PDF. Check it before sending. Issued documents cannot be replaced here.</p>
-        <button type="button" className="btn-pill" disabled={!file||send.isPending} onClick={()=>send.mutate()}>{send.isPending?"Sending…":"Send "+label+" to tenant"}</button>
+        <FilePicker key={String(open)} file={file} onChange={setFile} label="Payment receipt"/>
+        <p className="text-xs text-ink-2">Both you and the tenant can download the final PDF. Check the file before issuing it. It cannot be replaced here.</p>
+        <button type="button" className="btn-pill" disabled={!file||send.isPending} onClick={()=>send.mutate()}>
+          {send.isPending?"Sending…":"Issue receipt"}
+        </button>
       </DialogContent>
-    </Dialog></>;
+    </Dialog>
+  </>;
 }
 
 function Evidence({p,kind}:{p:Payment;kind:"proof"|"approval"}) {
@@ -124,7 +150,6 @@ function Evidence({p,kind}:{p:Payment;kind:"proof"|"approval"}) {
 export function ReviewDialog({p,close}:{p:Payment;close:()=>void}) {
   const [strokes,sign]=useState<Stroke[]>([]),[file,setFile]=useState<File|null>(null);
   const [later,setLater]=useState(true),[reason,setReason]=useState(""),[returning,setReturning]=useState(false);
-  const [invoice,setInvoice]=useState<File|null>(null);
   const [version,setVersion]=useState(""), [password,setPassword]=useState("");
   const active=!!p.review_pending;
   const saved=usePaymentSignature(active);
@@ -140,7 +165,6 @@ export function ReviewDialog({p,close}:{p:Payment;close:()=>void}) {
       strokes:accept&&!usingSaved?strokes:[],
       saved_signature_id:accept&&usingSaved?version:"",
       password:accept&&usingSaved?password:"",
-      invoice:accept&&invoice?await fileData(invoice):"",
       receipt:accept&&file&&!later?await fileData(file):"",
     }),
     onSuccess:(_,accept)=>{
@@ -172,9 +196,7 @@ export function ReviewDialog({p,close}:{p:Payment;close:()=>void}) {
               <p className="mb-2 text-sm font-medium">Tenant payment proof</p>
               {p.proof_file?<Evidence p={p} kind="proof"/>:<p className="text-xs text-ink-2">No proof attached.</p>}
             </div>
-            {active&&!returning&&!p.invoice_file
-              ? <FilePicker cameraEnabled={false} file={invoice} onChange={setInvoice} label="Bill document or image (optional)"/>
-              : <Invoice p={p} owner={!active}/>}
+            <PreviousAttachment p={p}/>
           </section>
           <section className="min-w-0 space-y-4">
             {active?<><div className="fin-note"><CircleAlert size={18}/><p>{p.account_label?"Match the amount and reference against your bank or UPI statement before signing.":p.review_method==="cash"?"The tenant has countersigned. Check the cash you collected before signing.":"The gateway reported a successful payment. Check the transaction reference before signing."}</p></div>
@@ -196,7 +218,7 @@ export function ReviewDialog({p,close}:{p:Payment;close:()=>void}) {
             </>}</>:<>
               <div className="fin-note"><Check size={18}/><p>{p.approved_at?"Approved by "+p.approver_name+" · "+fmtDateTime(p.approved_at):"Paid on "+fmtDate(p.paid_date)}</p></div>
               {p.approval_file&&<Evidence p={p} kind="approval"/>}
-              {p.manual&&!p.receipt_file?<IssueDocument p={p} kind="receipt"/>:<button className="fin-link" onClick={()=>apiDownload("/pdf/receipt/"+p.id,"receipt.pdf").catch(e=>toast.error(errMsg(e)))}>Download receipt <ArrowDownToLine size={16}/></button>}
+              <Receipt p={p} owner/>
             </>}
           </section>
         </div>

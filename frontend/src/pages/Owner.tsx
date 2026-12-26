@@ -1,6 +1,6 @@
 import { CollectCash } from "@/components/CashCollection";
 import { ActivityHighlights } from "@/components/NotificationBell";
-import { ChargeMark, FilePicker, fileData } from "@/components/FinanceTools";
+import { ChargeMark } from "@/components/FinanceTools";
 import { ListFilter, Inbox } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { Inventory, Portfolio, Overview } from "@/components/PropertyPanels";
@@ -370,7 +370,6 @@ export function OwnerPropertyDetail() {
     queryKey: ["owner-complaints", id],
     queryFn: () => apiGet<Complaint[]>(`/owner/complaints?property_id=${id}`),
   });
-  const [invoice,setInvoice]=useState<File|null>(null);
   const [requestScope,chooseScope]=useState("all");
   const [requestQuery,searchRequests]=useState("");
   const [bill, setBill] = useState({
@@ -382,10 +381,9 @@ export function OwnerPropertyDetail() {
     period: "",
   });
   const addBill = useMutation({
-    mutationFn: async () => apiPost("/owner/payments", { ...bill, amount: Number(bill.amount),invoice:invoice?await fileData(invoice):"" }),
+    mutationFn: () => apiPost("/owner/payments", { ...bill, amount: Number(bill.amount) }),
     onSuccess: () => {
       toast.success("Bill added to tenant's ledger");
-      setInvoice(null);
       setBill({ stay_id: "", type: "electricity", amount: "", due_date: "", description: "", period: "" });
       queryClient.invalidateQueries();
     },
@@ -599,11 +597,14 @@ export function OwnerPropertyDetail() {
                 data-testid="bill-due-input"
               />
             </label>
-            <div className="sm:col-span-2"><FilePicker cameraEnabled={false} file={invoice} onChange={setInvoice} label="Bill document or image (optional)"/>
-              <p className="mt-2 text-xs text-ink-2">Attach a bill or meter reading now, during review or after payment. Issue the payment receipt separately.</p></div>
-            <button disabled={addBill.isPending} className="btn-pill" data-testid="bill-add-button">
-              Add Bill
-            </button>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 sm:col-span-3">
+              <p className="max-w-lg text-xs text-ink-2">{d.rules?.receipt?.manual
+                ? "Upload the receipt during approval or later from Bill payments."
+                : "A receipt will be ready to download once payment is confirmed."}</p>
+              <button disabled={addBill.isPending} className="btn-pill" data-testid="bill-add-button">
+                {addBill.isPending?"Adding…":"Add bill"}
+              </button>
+            </div>
           </form>
           <div className="card-soft overflow-hidden">
             <Ledger title="Bill payments" pays={(pays.data ?? []).filter((x) => x.type !== "rent")} />

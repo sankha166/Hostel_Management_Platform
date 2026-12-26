@@ -32,9 +32,11 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
   const a = useAction();
   const types = [...new Set(p.rooms.map(category))];
   const t = r.receipt;
-  const patch = (v: Partial<ReceiptStyle>) =>
-    set((prev) => ({ ...prev, receipt: { ...prev.receipt, ...v } }));
   const [url, preview] = useState("");
+  const patch = (v: Partial<ReceiptStyle>) => {
+    preview("");
+    set((prev) => ({ ...prev, receipt: { ...prev.receipt, ...v } }));
+  };
   useEffect(
     () => () => {
       if (url) URL.revokeObjectURL(url);
@@ -209,10 +211,11 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
           </label>
           {t.manual ? (
             <p className="mt-2 text-ink-2">
-              Attach a photo or PDF when approving a payment, or upload it later under Payments or Bills. Tenants receive a downloadable PDF.
+              Upload a photo or PDF during review or after payment. You and the tenant can download it once issued.
             </p>
           ) : (
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <p className="col-span-full text-xs text-ink-2">After payment is confirmed, you and the tenant can download a personalised receipt from the payment history.</p>
               {(["brand", "gst", "footer"] as const).map((k, i) => (
                 <label key={k}>
                   {["Business name", "GSTIN (optional)", "Receipt note"][i]}
@@ -282,11 +285,11 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
                 Preview PDF
               </button>
               {url && (
-                <object className="col-span-full h-96 w-full" type="application/pdf" data={url}>
-                  <a href={url} target="_blank">
-                    Open preview
-                  </a>
-                </object>
+                <div className="col-span-full mx-auto w-full max-w-sm space-y-2 text-center">
+                  <object className="aspect-[4/5] w-full rounded-lg" aria-label="Portrait receipt preview"
+                    type="application/pdf" data={url+"#toolbar=0&navpanes=0&view=Fit"}/>
+                  <a className="fin-link" href={url} target="_blank" rel="noreferrer">Open full preview</a>
+                </div>
               )}
             </div>
           )}

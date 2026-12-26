@@ -1,4 +1,4 @@
-import { MethodMark } from "./FinanceTools";
+import { CollectionMark, bankName } from "./CollectionMark";
 import { FileCheck2, ChartNoAxesCombined } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -15,7 +15,7 @@ import { inr } from "@/lib/format";
 type Account = {id:string;kind:"bank"|"upi"|"qr";label:string;holder?:string;number?:string;ifsc?:string;upi?:string;qr?:string;account_type?:"savings"|"current";primary?:boolean};
 type Bank = {bank:string;branch:string;address:string};
 const methodIcons = {bank:Landmark,upi:Smartphone,qr:QrCode};
-const accountLabel=(a:Account)=>a.kind==="bank"?a.label+" · •••• "+(a.number?.slice(-4)||""):a.label;
+const accountLabel=(a:Account)=>a.kind==="bank"?(bankName(a.ifsc)||a.label)+" · •••• "+(a.number?.slice(-4)||""):a.label;
 const dateKey=(p:Payment)=>(p.status==="paid"?p.paid_date||p.due_date:p.due_date)?.slice(0,10)||"";
 function Field({label,hint,children}: {label:string;hint?:string;children:ReactNode}) {return <label className="block text-sm font-medium text-ink">{label}<div className="mt-1.5">{children}</div>{hint&&<span className="mt-1 block text-xs font-normal text-ink-2">{hint}</span>}</label>;}
 
@@ -40,7 +40,7 @@ function AccountModal({propertyId,close}: {propertyId:string;close:()=>void}) {
   return <Dialog open onOpenChange={open=>{if(!open&&!action.isPending)close();}}>
     <DialogContent className="!flex max-h-[92dvh] flex-col !gap-0 overflow-hidden !p-0 sm:!max-w-[820px]">
       <header className="fin-head flex items-start gap-3 border-b border-line px-5 py-5 pr-12 sm:px-7">
-        <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#1765c0]"><Landmark size={24}/></span>
+        <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-blue-50 text-[#1765c0]"><CollectionMark compact account={{kind,ifsc}}/></span>
         <div><DialogTitle className="text-xl font-semibold">Add collection account</DialogTitle><p className="mt-1 text-sm text-ink-2">Receive tenant payments directly to your bank, UPI ID or QR code.</p></div>
       </header>
       <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
@@ -76,13 +76,33 @@ function AccountModal({propertyId,close}: {propertyId:string;close:()=>void}) {
 }
 
 function AccountCard({a,propertyId}: {a:Account;propertyId:string}) {
-  const Icon=methodIcons[a.kind], action=useAction(), url="/owner/properties/"+propertyId+"/accounts/"+a.id;
-  return <article className={"fin-account "+a.kind+" rounded-lg border border-line p-3"}>
-    <div className="flex items-start gap-3"><span className={"fin-mark "+(a.kind==="bank"?"blue":a.kind==="upi"?"teal":"violet")}>{a.kind==="qr"&&a.qr?<img className="size-9 rounded" src={"data:image/png;base64,"+a.qr} alt="Collection QR"/>:<Icon size={21}/>}</span>
-      <div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{a.label}</p><div className="mt-2"><MethodMark method={a.kind}/></div><p className="mt-1 break-all text-xs text-ink-2">{a.kind==="bank"?"•••• "+a.number?.slice(-4)+(a.account_type?" · "+a.account_type:""):a.kind==="upi"?a.upi:"Payment QR"}</p>{a.kind==="bank"&&<p className="mt-1 text-xs text-ink-2">{a.ifsc}</p>}{a.primary&&<span className="fin-tag teal mt-2"><Check size={12}/> Preferred</span>}</div>
-      <button aria-label={"Remove "+a.label} title="Remove account" className="rounded p-1 text-ink-2 hover:text-rose-600" disabled={action.isPending} onClick={()=>confirm("Remove "+a.label+" from this property's payment options?")&&action.mutate({run:()=>apiDelete(url),message:"Account removed"})}><Trash2 size={16}/></button>
+  const action=useAction(), url="/owner/properties/"+propertyId+"/accounts/"+a.id;
+  const bank=a.kind==="bank"?bankName(a.ifsc):"";
+  const title=bank||a.label;
+  const accountType=a.account_type==="current"?"Current":a.account_type==="savings"?"Savings":"Bank account";
+  const secondary=bank&&![bank,accountType,accountType+" account"].some(
+    name=>name.toLowerCase()===a.label.trim().toLowerCase()
+  )?a.label:"";
+  return <article className="fin-account rounded-lg border border-line px-3 py-2">
+    <div className="flex items-center gap-3">
+      <CollectionMark account={a} expand/>
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <p className="break-words text-sm font-semibold [overflow-wrap:anywhere]">{title}</p>
+          {a.primary&&<span className="fin-tag teal"><Check size={12}/> Preferred</span>}
+        </div>
+        {secondary&&<p className="break-words text-xs text-ink-2">{secondary}</p>}
+        {a.kind==="bank"?<>
+          <p className="text-xs text-ink-2">{accountType} · •••• {a.number?.slice(-4)}</p>
+          <p className="text-xs text-ink-2">IFSC · {a.ifsc}</p>
+        </>:<p className="break-all text-xs text-ink-2">{a.kind==="upi"?"UPI · "+a.upi:"QR code · Select to enlarge"}</p>}
+        {!a.primary&&<button disabled={action.isPending} className="fin-link"
+          onClick={()=>action.mutate({run:()=>apiPost(url+"/primary"),message:"Preferred account updated"})}>Set as preferred</button>}
+      </div>
+      <button aria-label={"Remove "+a.label} title="Remove account" className="rounded-lg p-1 text-ink-2 hover:text-rose-600"
+        disabled={action.isPending} onClick={()=>confirm("Remove "+a.label+" from this property's payment options?")&&
+          action.mutate({run:()=>apiDelete(url),message:"Account removed"})}><Trash2 size={16}/></button>
     </div>
-    {!a.primary&&<button disabled={action.isPending} className="mt-2 text-xs font-medium text-violet-brand" onClick={()=>action.mutate({run:()=>apiPost(url+"/primary"),message:"Preferred account updated"})}>Set as preferred</button>}
   </article>;
 }
 function Metric({ label,value,detail,icon,tone }: {label:string;value:ReactNode;detail:ReactNode;icon:ReactNode;tone:string}){
@@ -122,10 +142,10 @@ export function OwnerPaymentsDashboard({pays,propertyId,stayId}: {pays:Payment[]
     <div className="fin-metrics grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Metric label="Total collected" value={inr(total)} detail={<span className="rounded bg-emerald-50 px-2 py-1 font-medium text-emerald-700">{filtered.filter(p=>p.status==="paid").length} paid charges</span>} icon={<Banknote size={21}/>} tone="bg-emerald-50 text-emerald-700"/>
       <Metric label="Awaiting review" value={inr(reviews.reduce((sum,p)=>sum+p.amount,0))}
-        detail={<a href="#finance-ledger" className="fin-link">{reviews.length} to review · {receipts.length} receipts due</a>}
+        detail={<a href="#finance-ledger" className="fin-link">{reviews.length} to review · {receipts.length} {receipts.length===1?"receipt":"receipts"} due</a>}
         icon={<FileCheck2 size={21}/>} tone="bg-violet-50 text-violet-700"/>
       <Metric label="Pending dues" value={inr(outstanding)} detail={<span className="rounded bg-amber-50 px-2 py-1 font-medium text-amber-800">{overdue} overdue {overdue===1?"charge":"charges"}</span>} icon={<Clock3 size={21}/>} tone="bg-amber-50 text-amber-700"/>
-      <Metric label="Linked collection account" value={accounts.isLoading?"Loading…":linked?<span className="text-base sm:text-lg">{accountLabel(linked)}</span>:"Not linked"} detail={<div>{!propertyId&&accountProperty&&<p className="mb-1 truncate">{properties.data?.find(p=>p.id===accountProperty)?.name}</p>}<button className="font-medium text-violet-brand disabled:opacity-50" disabled={!accountProperty} onClick={()=>document.getElementById("collection-accounts")?.scrollIntoView({behavior:"smooth",block:"nearest"})}>{linked?"Manage accounts":"Add collection account"} →</button></div>} icon={<Landmark size={21}/>} tone="bg-blue-50 text-blue-700"/>
+      <Metric label="Linked collection account" value={accounts.isLoading?"Loading…":linked?<span className="text-base sm:text-lg">{accountLabel(linked)}</span>:"Not linked"} detail={<div>{!propertyId&&accountProperty&&<p className="mb-1 truncate">{properties.data?.find(p=>p.id===accountProperty)?.name}</p>}<button className="font-medium text-violet-brand disabled:opacity-50" disabled={!accountProperty} onClick={()=>document.getElementById("collection-accounts")?.scrollIntoView({behavior:"smooth",block:"nearest"})}>{linked?"Manage accounts":"Add collection account"} →</button></div>} icon={linked?<CollectionMark account={linked} compact/>:<Landmark size={21}/>} tone="bg-blue-50 text-blue-700"/>
     </div>
     <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
       <section className="card-soft fin-analysis min-w-0 p-4 sm:p-5">
@@ -139,8 +159,8 @@ export function OwnerPaymentsDashboard({pays,propertyId,stayId}: {pays:Payment[]
       <section id="collection-accounts" className="card-soft min-w-0 space-y-3 p-4 sm:p-5">
         <div><h2 className="flex items-center gap-2 text-base font-semibold"><Landmark size={19} className="text-violet-brand"/> Collection accounts</h2><p className="mt-1 text-xs text-ink-2">Direct transfers · property-specific accounts</p></div>
         {!propertyId&&<div><label className="text-xs text-ink-2">Manage accounts for property</label><select className="rn-field mt-1" aria-label="Account property" value={accountProperty} onChange={e=>setAccountChosen(e.target.value)}>{properties.data?.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}{!properties.data?.length&&<option value="">No properties available</option>}</select></div>}
-        {accounts.isLoading?<div className="rn-loading h-20"/>:accounts.isError?<button className="btn-outline" onClick={()=>accounts.refetch()}>Retry accounts</button>:accounts.data?.length?<div className="max-h-[260px] space-y-2 overflow-y-auto">{accounts.data.map(a=><AccountCard key={a.id} a={a} propertyId={accountProperty}/>)}</div>:<div className="rounded-lg border border-dashed border-line p-4 text-center text-sm text-ink-2"><CreditCard size={22} className="mx-auto mb-2 text-violet-brand"/>No collection account added yet.</div>}
-        <button className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-[#a7c6e5] p-3 text-sm font-medium text-violet-brand hover:bg-lav-3 disabled:opacity-50" onClick={add} disabled={!accountProperty}><Plus size={16}/> Link bank account / UPI</button>
+        {accounts.isLoading?<div className="rn-loading h-20"/>:accounts.isError?<button className="btn-outline" onClick={()=>accounts.refetch()}>Retry accounts</button>:accounts.data?.length?<div className={"space-y-2 "+(accounts.data.length>3?"max-h-80 overflow-y-auto":"")}>{accounts.data.map(a=><AccountCard key={a.id} a={a} propertyId={accountProperty}/>)}</div>:<div className="rounded-lg border border-dashed border-line p-4 text-center text-sm text-ink-2"><CreditCard size={22} className="mx-auto mb-2 text-violet-brand"/>No collection account added yet.</div>}
+        <button className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-[#a7c6e5] p-3 text-sm font-medium text-violet-brand hover:bg-lav-3 disabled:opacity-50" onClick={add} disabled={!accountProperty}><Plus size={16}/> Link bank account, UPI or QR</button>
         <p className="text-xs text-ink-2">Automatic payouts are not enabled. Direct transfer references are reviewed by the owner.</p>
       </section>
     </div>

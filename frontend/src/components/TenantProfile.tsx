@@ -1,5 +1,5 @@
 import { CollectCash } from "./CashCollection";
-import { ChargeMark, Invoice, MethodMark, ReviewDialog } from "./FinanceTools";
+import { ChargeMark, Receipt, PreviousAttachment, MethodMark, ReviewDialog } from "./FinanceTools";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDownToLine, BedDouble, CalendarDays, CreditCard, FileText, History, Mail, Phone, ShieldCheck, UserRound, Wallet, X } from "lucide-react";
@@ -9,7 +9,6 @@ import { fmtDate, inr, initials } from "@/lib/format";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { useAction, due } from "./PropertyPanels";
-import { Receipt } from "./ResidentActions";
 
 export const paymentStatus = (p: Payment) => p.review_pending ? "Under review" : p.cash_request ? "Awaiting confirmation" : p.cash_collection_requested ? "Cash requested" : p.status[0].toUpperCase() + p.status.slice(1);
 export function paymentMethod(p:Payment){
@@ -47,7 +46,6 @@ function ProfilePaymentActions({p}: {p:Payment}) {
     </>}
     <CollectCash payments={[p]}/>
     {p.status==="paid"&&<Receipt p={p} owner/>}
-    <Invoice p={p} owner/>
   </div>;
 }
 
@@ -58,7 +56,7 @@ function HistoryTable({ pays }: {pays:Payment[]}) {
         <th key={k} scope="col">{k}</th>)}</tr></thead>
       <tbody>{pays.map(p=><tr key={p.id}>
         <td><ChargeMark type={p.type}/><span className="block text-xs">{p.description}</span>
-          <small className="block text-ink-2">{p.period}</small></td>
+          <small className="block text-ink-2">{p.period}</small><PreviousAttachment p={p}/></td>
         <td>{fmtDate(p.paid_date||p.due_date)}</td>
         <td className="whitespace-nowrap font-medium">{inr(p.amount)}</td>
         <td><MethodMark method={p.review_pending?p.review_method:p.cash_request||p.cash_collection_requested?"cash":p.method}/></td>

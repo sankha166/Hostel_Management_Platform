@@ -387,7 +387,6 @@ class Payment(BaseModel):
 
 class PaymentIn(BaseModel):
     """Owner creates a bill/charge for a tenant."""
-    invoice: str = Field(default="", max_length=6990508)
     period:str=Field(default="",max_length=48)
     stay_id: str
     type: Literal["rent", "electricity", "water", "maintenance", "deposit", "mess", "other"] = "other"

@@ -184,11 +184,7 @@ async def create_bill(body: PaymentIn, member: dict = Depends(owner_member)):
             rent_month=label if body.type == "rent" else "",
             created_at=now_iso(),
         )
-        invoice = {}
-        if body.invoice:
-            doc = await run_in_threadpool(normalize_document, decode_upload(body.invoice), as_pdf=True)
-            invoice["invoice_file"] = await save_attachment(db, doc)
-        await db.payments.insert_one({**pay.model_dump(), **invoice})
+        await db.payments.insert_one(pay.model_dump())
         await notify(pay.student_id, "New charge", f"{pay.description} · ₹{pay.amount:,.2f}",
                      student_link(pay.model_dump()))
     return pay
@@ -552,7 +548,8 @@ async def download_receipt(payment_id: str, member: dict = Depends(current_membe
     return Response(
         content=pdf,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="receipt-{payment_id[:8]}.pdf"'},
+        headers={"Content-Disposition": f'attachment; filename="receipt-{payment_id[:8]}.pdf"',
+                 "Cache-Control": "private, no-store"},
     )
 
 
@@ -671,6 +668,7 @@ async def payment_options(pid: str, member: dict = Depends(current_member)):
 @router.get("/payments/{pid}/document/{kind}")
 async def payment_document(pid: str, kind: str, member: dict = Depends(current_member)):
     pay = await db.payments.find_one({"id": pid})
+    # Older charges can still have a private supporting attachment.
     if not pay or kind not in ("proof", "invoice", "approval"):
         raise not_found()
     owner = pay["owner_id"] == member["user_id"]
@@ -730,7 +728,6 @@ async def transfer(pid: str, body: Transfer, member: dict = Depends(current_memb
 class Review(BaseModel):
     saved_signature_id: str = Field(default="", max_length=64)
     password: SecretStr = SecretStr("")
-    invoice: str = Field(default="", max_length=MAX_ENCODED)
     review_id: str = Field(default="", max_length=100)
     strokes: list[list[tuple[int, int]]] = Field(default_factory=list, max_length=100)
     receipt: str = Field(default="", max_length=MAX_ENCODED)
@@ -771,18 +768,12 @@ async def review_payment(pid: str, body: Review, member: dict = Depends(owner_me
             signature = await payment_signatures.approval_mark(member["user_id"], body.saved_signature_id)
         else:
             signature = render_signature(body.strokes)
-        attachments = {}
-        if body.invoice:
-            if pay.get("invoice_file"):
-                raise HTTPException(409, "This bill already has an attachment. Reopen the review.")
-            invoice = await run_in_threadpool(normalize_document, decode_upload(body.invoice), as_pdf=True)
-            attachments["invoice_file"] = await save_attachment(db, invoice)
         receipt = None
         if body.receipt:
             receipt = await run_in_threadpool(normalize_document, decode_upload(body.receipt), as_pdf=True)
         approval_id = await save_attachment(db, signature)
         await db.payments.update_one({"id": pid}, {"$set": {
-            **attachments, "approval_id": new_id(),
+            "approval_id": new_id(),
             "approval_method": "saved" if body.saved_signature_id else "drawn",
             "approval_file": approval_id, "approved_at": now_iso(), "approved_by": member["user_id"],
             "approver_name": member.get("full_name", "Property owner"),

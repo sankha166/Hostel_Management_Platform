@@ -119,42 +119,144 @@ def agreement_pdf(stay: dict, prop: dict, owner_name: str) -> bytes:
     return buf.getvalue()
 
 
+def _receipt_lines(value, font, size, width):
+    """Wrap label values, including unbroken payment references, without truncation."""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    text = " ".join(str(value or "-").replace("₹", "INR ").split())
+    lines = []
+    line = ""
+    for word in text.split():
+        if line and stringWidth(line + " " + word, font, size) > width:
+            lines.append(line)
+            line = ""
+        for char in ((" " if line else "") + word):
+            if stringWidth(line + char, font, size) > width:
+                lines.append(line)
+                line = ""
+            line += char
+    return lines + [line]
+
+
+def _receipt_amount(amount):
+    whole, fraction = f"{float(amount or 0):.2f}".split(".")
+    parts = [whole[-3:]]
+    for end in range(len(whole) - 3, 0, -2):
+        parts.append(whole[max(0, end - 2):end])
+    return "INR " + ",".join(reversed(parts)) + "." + fraction
+
+
 def receipt_pdf(pay: dict) -> bytes:
-    buf = io.BytesIO()
-    c = canvas.Canvas(buf, pagesize=A4)
+    """Render a portrait receipt on a page sized to the actual rows and branding."""
+    import base64
+    from reportlab.lib.utils import ImageReader
+
     t = pay.get("template") or {}
-    y = _header(c, "Payment Receipt", f"Receipt for {pay.get('student_name', 'Resident')}", t)
-    method = (pay.get("method") or "online").replace("_", " ").title()
-    lines = [
-        ("Receipt ID", pay.get("id", "-")[:18]),
-        *([("Period", pay["period"])] if pay.get("period") else []),
-        ("Description", pay.get("description", "-")),
-        ("Category", (pay.get("type") or "-").title()),
-        ("Property", pay.get("property_name", "-")),
-        ("Amount Paid", _money(pay.get("amount", 0))),
-        ("Paid On", pay.get("paid_date", "-")),
-        ("Payment Method", method),
-        ("Status", "PAID"),
-        ("Billed To", pay.get("student_name", "-")),
+    width, pad = 318, 20
+    right = width - pad
+    ink, muted = colors.HexColor("#142B45"), colors.HexColor("#53657B")
+    accent = colors.HexColor(t.get("color") or "#1765C0")
+    regular, bold = "Helvetica", "Helvetica-Bold"
+    logo = t.get("logo")
+    name = _receipt_lines(t.get("brand") or "Residential Nexus", bold, 15,
+                          width - 2 * pad - (44 if logo else 0))
+    header = 44 + 17 * len(name)
+    method = pay.get("method") or "online"
+    fields = [
+        ("Billed to", pay.get("student_name")),
+        ("Property", pay.get("property_name")),
+        ("Description", pay.get("description")),
     ]
+    if t.get("category", True):
+        fields.append(("Category", (pay.get("type") or "-").title()))
+    if pay.get("period") or pay.get("rent_month"):
+        fields.append(("Period", pay.get("period") or pay["rent_month"]))
+    if t.get("method", True):
+        fields.append(("Payment method", {"upi": "UPI", "qr": "QR transfer", "bank": "Bank transfer"}
+                       .get(method, method.replace("_", " ").title())))
+    fields.extend([("Paid on", pay.get("paid_date")), ("Receipt ID", pay.get("id"))])
     if t.get("gst"):
-        lines.append(("GSTIN", t["gst"]))
+        fields.append(("GSTIN", t["gst"]))
     if pay.get("approved_at"):
-        lines.append(("Reviewed by", pay.get("approver_name") or "Property owner"))
-        lines.append(("Approved (UTC)", pay["approved_at"][:16].replace("T", " ")))
+        fields.extend([
+            ("Reviewed by", pay.get("approver_name") or "Property owner"),
+            ("Approved (UTC)", pay["approved_at"][:16].replace("T", " ")),
+        ])
     if pay.get("approval_id"):
-        lines.append(("Approval ID", pay["approval_id"]))
+        fields.append(("Approval ID", pay["approval_id"]))
     if pay.get("signature"):
-        lines.append(("Cash confirmed by", pay["signature"]))
-    if t.get("footer"):
-        lines.append(("Note", t["footer"]))
-    for label, value in lines:
-        if label == "Payment Method" and not t.get("method", True):
-            continue
-        if label == "Category" and not t.get("category", True):
-            continue
-        y = _kv(c, y, label, str(value))
-    _footer(c)
+        fields.append(("Cash confirmed by", pay["signature"]))
+
+    rows = []
+    for label, value in fields:
+        size = 8.4 if label.endswith(" ID") else 10
+        rows.append((label, size, _receipt_lines(value, regular, size, right - 112)))
+    note = _receipt_lines(t["footer"], regular, 9, width - 2 * pad) if t.get("footer") else []
+    # Let the rows breathe when the owner hides optional fields, keeping a portrait format.
+    body_height = sum(12 * len(lines) for _, _, lines in rows)
+    content_height = header + 82 + body_height + 17 + (12 * len(note) + 9 if note else 0)
+    spacing = max(12, (width * 1.08 - content_height) / len(rows))
+    height = content_height + spacing * len(rows)
+
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(width, height))
+    c.setTitle("Payment receipt - " + str(pay.get("id", "")))
+    c.setAuthor("Residential Nexus")
+    c.setFillColor(accent)
+    c.rect(0, height - 5, width, 5, stroke=0, fill=1)
+    if logo:
+        c.drawImage(ImageReader(io.BytesIO(base64.b64decode(logo))), pad, height - 51,
+                    34, 34, preserveAspectRatio=True, mask="auto")
+    x = pad + (44 if logo else 0)
+    c.setFillColor(ink)
+    c.setFont(bold, 15)
+    y = height - 30
+    for line in name:
+        c.drawString(x, y, line)
+        y -= 17
+    c.setFont(regular, 10)
+    c.setFillColor(muted)
+    preview = pay.get("id") == "PREVIEW"
+    c.drawString(x, y, "Payment receipt" + ("  /  Preview" if preview else ""))
+
+    y = height - header
+    c.setFillColor(colors.linearlyInterpolatedColor(colors.white, accent, 0, 1, 0.065))
+    c.roundRect(pad, y - 61, width - 2 * pad, 61, 6, stroke=0, fill=1)
+    c.setFillColor(muted)
+    c.setFont(regular, 9)
+    c.drawString(pad + 12, y - 19, "Amount paid")
+    c.setFillColor(ink)
+    c.setFont(bold, 20)
+    c.drawString(pad + 12, y - 43, _receipt_amount(pay.get("amount")))
+    c.setFillColor(colors.HexColor("#D9F4E8"))
+    c.roundRect(right - 58, y - 40, 46, 19, 8, stroke=0, fill=1)
+    c.setFillColor(colors.HexColor("#096445"))
+    c.setFont(bold, 9)
+    c.drawCentredString(right - 35, y - 33.5, "PAID")
+    y -= 82
+    c.setStrokeColor(colors.HexColor("#E2E8F0"))
+    c.setLineWidth(0.5)
+    for label, size, lines in rows:
+        c.setFont(regular, 9)
+        c.setFillColor(muted)
+        c.drawString(pad, y, label)
+        c.setFillColor(ink)
+        c.setFont(regular, size)
+        for line in lines:
+            c.drawRightString(right, y, line)
+            y -= 12
+        rule_y = y + 3 - (spacing - 12) / 2
+        c.line(pad, rule_y, right, rule_y)
+        y -= spacing
+
+    c.setFont(regular, 9)
+    c.setFillColor(ink)
+    for line in note:
+        c.drawString(pad, y, line)
+        y -= 12
+    c.setFont(regular, 8)
+    c.setFillColor(muted)
+    c.drawCentredString(width / 2, 16, "Residential Nexus  /  Payment record")
     c.showPage()
     c.save()
     return buf.getvalue()
