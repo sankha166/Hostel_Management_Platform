@@ -29,6 +29,120 @@ import type {
 import { inr, FALLBACK_IMG } from "@/lib/format";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
+const SAMPLE_OWNER_PROPERTIES: OwnerProperty[] = [
+  {
+    id: "sample-owner-1",
+    name: "Sunrise Boys Hostel",
+    type: "hostel",
+    city: "Kolkata",
+    address: "12 Lake Road, Ballygunge",
+    state: "West Bengal",
+    district: "Kolkata",
+    pincode: "700019",
+    lat: 22.5261, lng: 88.3639,
+    amenities: ["Wi-Fi", "Laundry", "CCTV", "Water Purifier", "Power Backup"],
+    images: ["https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80"],
+    rating: 4.5, reviews_count: 38,
+    price_from: 5500,
+    owner_name: "Rajan Mehta",
+    meals_available: true,
+    gender_policy: "male",
+    status: "active",
+    recommended_for: "students",
+    occupancy_types: ["single", "double"],
+    beds_available: 4,
+    description: "A well-maintained boys hostel near Ballygunge, with clean rooms and home-cooked food.",
+    landmark: "Near Ballygunge Phari",
+    maps_url: "",
+    contact_name: "Rajan Mehta",
+    contact_phone: "9800000001",
+    contact_email: "rajan@example.com",
+    room_configs: [],
+    collected: 72000,
+    due: 5500,
+    listed: true,
+    review_note: "",
+    rooms_count: 10,
+    beds_total: 24,
+    beds_occupied: 20,
+    occupancy: 83,
+  },
+  {
+    id: "sample-owner-2",
+    name: "Green Leaf PG for Girls",
+    type: "pg",
+    city: "Bangalore",
+    address: "7 BTM 2nd Stage, Near Forum Mall",
+    state: "Karnataka",
+    district: "Bangalore Urban",
+    pincode: "560076",
+    lat: 12.9165, lng: 77.6101,
+    amenities: ["Wi-Fi", "AC", "Housekeeping", "Security", "Gym"],
+    images: ["https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=800&q=80"],
+    rating: 4.7, reviews_count: 61,
+    price_from: 8000,
+    owner_name: "Priya Nair",
+    meals_available: false,
+    gender_policy: "female",
+    status: "active",
+    recommended_for: "students",
+    occupancy_types: ["single", "double", "triple"],
+    beds_available: 7,
+    description: "Premium PG accommodation for working women and students in BTM Layout.",
+    landmark: "Near Forum Mall",
+    maps_url: "",
+    contact_name: "Priya Nair",
+    contact_phone: "9800000002",
+    contact_email: "priya@example.com",
+    room_configs: [],
+    collected: 128000,
+    due: 8000,
+    listed: true,
+    review_note: "",
+    rooms_count: 14,
+    beds_total: 32,
+    beds_occupied: 25,
+    occupancy: 78,
+  },
+  {
+    id: "sample-owner-3",
+    name: "Scholar's Den",
+    type: "hostel",
+    city: "Pune",
+    address: "Plot 5, Kothrud, Near COEP",
+    state: "Maharashtra",
+    district: "Pune",
+    pincode: "411038",
+    lat: 18.5074, lng: 73.8077,
+    amenities: ["Wi-Fi", "Study Room", "CCTV", "Mess", "Parking"],
+    images: ["https://images.unsplash.com/photo-1543489822-c49534f3271f?auto=format&fit=crop&w=800&q=80"],
+    rating: 4.3, reviews_count: 22,
+    price_from: 6200,
+    owner_name: "Suresh Patil",
+    meals_available: true,
+    gender_policy: "any",
+    status: "active",
+    recommended_for: "students",
+    occupancy_types: ["double", "triple"],
+    beds_available: 3,
+    description: "Quiet, study-friendly hostel for engineering students near COEP campus.",
+    landmark: "Near COEP College",
+    maps_url: "",
+    contact_name: "Suresh Patil",
+    contact_phone: "9800000003",
+    contact_email: "suresh@example.com",
+    room_configs: [],
+    collected: 55800,
+    due: 12400,
+    listed: true,
+    review_note: "",
+    rooms_count: 8,
+    beds_total: 20,
+    beds_occupied: 17,
+    occupancy: 85,
+  },
+];
+
 export const due = (p: Payment) => p.status === "pending" || p.status === "overdue";
 export const category = (r: Room) => (r.room_type === "custom" && r.label ? r.label : r.room_type);
 export function useAction(done?: () => void) {
@@ -75,6 +189,8 @@ export function Portfolio({ preview = false }: { preview?: boolean }) {
   if (q.isLoading) return <div className="rn-loading mt-5 h-64" />;
   if (q.isError) return <button onClick={() => q.refetch()}>Couldn’t load properties. Retry</button>;
   const rows = q.data ?? [];
+  const isSample = rows.length === 0;
+  const displayRows = isSample ? SAMPLE_OWNER_PROPERTIES : rows;
   return (
     <section className="mt-6">
       {preview && (
@@ -85,26 +201,27 @@ export function Portfolio({ preview = false }: { preview?: boolean }) {
           </Link>
         </div>
       )}
-      {!rows.length && (
-        <div className="card-soft p-6 text-sm text-ink-2">
-          No properties yet. Add a property to manage rooms and rent here.
-        </div>
+      {isSample && (
+        <p className="mb-4 rounded-lg border border-border bg-lav-3 px-4 py-2.5 text-xs text-ink-2">
+          Sample properties shown for reference — add your first property to get started.
+        </p>
       )}
       <div
         className={
           "grid gap-5 " +
-          (rows.length === 1 ? "" : rows.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-3")
+          (displayRows.length === 1 ? "" : displayRows.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-3")
         }
       >
-        {rows.slice(0, preview ? 3 : undefined).map((p) => (
+        {displayRows.slice(0, preview ? 3 : undefined).map((p) => (
           <Link
             key={p.id}
             className={
               "card-soft card-hover overflow-hidden " +
-              (rows.length === 1 ? "md:grid md:grid-cols-[40%_1fr]" : "")
+              (isSample ? "pointer-events-none opacity-75 " : "") +
+              (displayRows.length === 1 ? "md:grid md:grid-cols-[40%_1fr]" : "")
             }
             data-testid={"owner-property-" + p.id}
-            to={"/owner/properties/" + p.id}
+            to={isSample ? "#" : "/owner/properties/" + p.id}
           >
             <div className="relative">
               <div className="grid aspect-[2/1] h-full w-full place-items-center bg-lav-2 text-violet-brand">

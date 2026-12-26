@@ -121,6 +121,53 @@ function FilterSection({ title, children }: { title: string; children: React.Rea
   );
 }
 
+const SAMPLE_PROPERTIES: import("@/lib/types").PropertyCard[] = [
+  {
+    id: "sample-1",
+    name: "Sunrise Boys Hostel",
+    type: "hostel",
+    city: "Kolkata",
+    address: "12 Lake Road, Ballygunge",
+    state: "West Bengal",
+    district: "Kolkata",
+    pincode: "700019",
+    lat: 22.5261, lng: 88.3639,
+    amenities: ["Wi-Fi", "Laundry", "CCTV", "Water Purifier"],
+    images: ["https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80"],
+    rating: 4.5, reviews_count: 38,
+    price_from: 5500,
+    owner_name: "Rajan Mehta",
+    meals_available: true,
+    gender_policy: "male",
+    status: "active",
+    recommended_for: "students",
+    occupancy_types: ["single", "double"],
+    beds_available: 4,
+  },
+  {
+    id: "sample-2",
+    name: "Green Leaf PG for Girls",
+    type: "pg",
+    city: "Bangalore",
+    address: "7 BTM 2nd Stage, Near Forum Mall",
+    state: "Karnataka",
+    district: "Bangalore Urban",
+    pincode: "560076",
+    lat: 12.9165, lng: 77.6101,
+    amenities: ["Wi-Fi", "AC", "Housekeeping", "Security"],
+    images: ["https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=800&q=80"],
+    rating: 4.7, reviews_count: 61,
+    price_from: 8000,
+    owner_name: "Priya Nair",
+    meals_available: false,
+    gender_policy: "female",
+    status: "active",
+    recommended_for: "students",
+    occupancy_types: ["single", "double", "triple"],
+    beds_available: 7,
+  },
+];
+
 export function Landing() {
   const christmas = isChristmasSeason();
   const navigate = useNavigate();
@@ -301,43 +348,31 @@ export function Landing() {
                 icon: <MapPin className="h-7 w-7" />,
                 title: "Discover Hostels",
                 desc: "Search verified hostels by city, budget, and amenities. Use AI-powered filters to find your perfect match instantly.",
-                color: "from-blue-500/10 to-blue-500/5",
-                ring: "ring-blue-200",
-                iconBg: "bg-blue-50 text-blue-600",
-                badge: "bg-blue-600",
               },
               {
                 n: 2,
                 icon: <MessageSquare className="h-7 w-7" />,
                 title: "Connect & Visit",
                 desc: "Chat with property owners, ask questions, and schedule an in-person or virtual visit before committing.",
-                color: "from-violet-500/10 to-violet-500/5",
-                ring: "ring-violet-200",
-                iconBg: "bg-violet-50 text-violet-600",
-                badge: "bg-violet-600",
               },
               {
                 n: 3,
                 icon: <KeyRound className="h-7 w-7" />,
                 title: "Move In & Settle",
                 desc: "Confirm your booking, complete KYC, pay securely, and move in — with 24/7 support every step of the way.",
-                color: "from-emerald-500/10 to-emerald-500/5",
-                ring: "ring-emerald-200",
-                iconBg: "bg-emerald-50 text-emerald-600",
-                badge: "bg-emerald-600",
               },
             ].map((s) => (
               <div
                 key={s.n}
-                className={`relative flex flex-col items-center rounded-2xl bg-gradient-to-b ${s.color} p-7 ring-1 ${s.ring} text-center shadow-sm transition-shadow duration-200 hover:shadow-md`}
+                className="card-soft card-hover relative flex flex-col items-center rounded-lg p-7 text-center"
               >
                 {/* Step number badge */}
-                <span className={`absolute -top-3.5 left-1/2 -translate-x-1/2 flex h-7 w-7 items-center justify-center rounded-full ${s.badge} text-xs font-bold text-white shadow`}>
+                <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-[#1765C0] text-xs font-bold text-white shadow-sm">
                   {s.n}
                 </span>
 
                 {/* Icon circle */}
-                <span className={`flex h-16 w-16 items-center justify-center rounded-2xl ${s.iconBg} shadow-sm`}>
+                <span className="flex h-16 w-16 items-center justify-center rounded-lg bg-lav-2 text-violet-brand">
                   {s.icon}
                 </span>
 
@@ -763,17 +798,17 @@ export function About() {
       ],
     },
     {
-      icon: <ShieldCheck className="h-6 w-6" />,
-      title: "For Admins",
+      icon: <ChefHat className="h-6 w-6" />,
+      title: "For Home Cooks",
       color: "from-emerald-500/10 to-emerald-500/5",
       ring: "ring-emerald-200",
       iconBg: "bg-emerald-50 text-emerald-600",
       features: [
-        { icon: <Users className="h-4 w-4" />, text: "Full user & role management" },
-        { icon: <Building className="h-4 w-4" />, text: "Property approvals & oversight" },
-        { icon: <Star className="h-4 w-4" />, text: "Booking & payment monitoring" },
-        { icon: <Zap className="h-4 w-4" />, text: "Platform-wide revenue analytics" },
-        { icon: <BadgeCheck className="h-4 w-4" />, text: "KYC verification controls" },
+        { icon: <Zap className="h-4 w-4" />, text: "List your meals & daily menu" },
+        { icon: <Users className="h-4 w-4" />, text: "Reach students in your locality" },
+        { icon: <Star className="h-4 w-4" />, text: "Build your reputation with ratings" },
+        { icon: <MessageSquare className="h-4 w-4" />, text: "Take orders via in-app messaging" },
+        { icon: <BadgeCheck className="h-4 w-4" />, text: "Get paid securely through the platform" },
       ],
     },
   ];
@@ -804,7 +839,7 @@ export function About() {
           <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-ink-2">
             Residential Nexus digitises hostels, PGs, and co-living spaces end-to-end.
             Students find verified stays with AI-powered matching, owners manage everything
-            from one dashboard, and admins keep the whole platform running smoothly.
+            from one dashboard, and home cooks bring nutritious meals right to the doorstep.
           </p>
         </div>
 
@@ -833,7 +868,7 @@ export function About() {
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-blue-100">
             We believe finding and managing a hostel shouldn't be a painful, opaque process.
-            By bringing students, owners, and administrators onto one connected platform, we
+            By bringing students, owners, and home cooks onto one connected platform, we
             eliminate paperwork, reduce friction, and let everyone focus on what matters.
           </p>
         </div>
