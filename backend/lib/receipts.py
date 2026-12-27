@@ -18,6 +18,9 @@ from reportlab.pdfgen import canvas
 INK = HexColor("#0B2447")
 MUTED = HexColor("#455B77")
 LINE = HexColor("#D9E5F2")
+EMERALD = HexColor("#047857")
+MINT = HexColor("#E7F9F1")
+MINT_ICON = HexColor("#C7F1DE")
 REGULAR, BOLD = "Helvetica", "Helvetica-Bold"
 WIDTH, PAD, COLUMN = 520, 18, 236
 
@@ -320,9 +323,10 @@ def _verification(c, y, pay, accent, preview, demo):
     link = None if preview else receipt_link(pay["id"])
     c.setFillColor(_mix(white, accent, .075))
     c.roundRect(PAD, y - 98, WIDTH - 2 * PAD, 98, 12, fill=1, stroke=0)
-    c.setFillColor(_mix(white, accent, .16))
+    confirmed = not (preview or demo)
+    c.setFillColor(MINT_ICON if confirmed else _mix(white, accent, .16))
     c.roundRect(31, y - 68, 38, 38, 10, fill=1, stroke=0)
-    _icon(c, "shield", 50, y - 49, accent)
+    _icon(c, "shield" if confirmed else "document", 50, y - 49, EMERALD if confirmed else accent)
     c.setFillColor(INK)
     c.setFont(BOLD, 13)
     c.drawString(82, y - 35, "Receipt verification" if not preview else "Receipt preview")
@@ -371,32 +375,33 @@ def receipt_pdf(pay: dict) -> bytes:
     caption = "Preview  /  No payment made" if preview else "Test payment" if demo else "Confirmed payment record"
     _masthead(c, height, template.get("brand") or "Residential Nexus", template.get("logo"), accent, caption)
     top = height - 123
-    c.setFillColor(_mix(white, accent, .10))
+    # Show the mint styling in the owner's preview, but reserve the paid check for issued receipts.
+    c.setFillColor(_mix(white, accent, .10) if demo else MINT)
     c.roundRect(PAD, top - 75, WIDTH - 2 * PAD, 75, 13, fill=1, stroke=0)
-    c.setFillColor(_mix(white, accent, .20))
+    c.setFillColor(_mix(white, accent, .20) if demo else MINT_ICON)
     c.roundRect(32, top - 59, 44, 44, 11, fill=1, stroke=0)
-    c.setStrokeColor(accent)
+    c.setStrokeColor(accent if demo else EMERALD)
     c.setLineWidth(1.5)
     for shift in (6, 0, -6):
         c.ellipse(44, top - 41 + shift, 64, top - 34 + shift)
     for x in (44, 64):
         c.line(x, top - 31.5, x, top - 43.5)
-    c.setFillColor(MUTED)
+    c.setFillColor(MUTED if demo else EMERALD)
     c.setFont(BOLD, 9.8)
-    c.drawString(92, top - 26, "AMOUNT PAID")
+    c.drawString(92, top - 26, "SAMPLE AMOUNT" if preview else "DEMO AMOUNT" if demo else "AMOUNT PAID")
     c.setFillColor(INK)
     amount = _receipt_amount(pay.get("amount"))
     c.setFont(BOLD, _fit(amount, 280, 29))
     c.drawString(91, top - 56, amount)
-    c.setFillColor(accent if preview or demo else HexColor("#07824F"))
+    c.setFillColor(accent if preview or demo else EMERALD)
     c.roundRect(388, top - 54, 98, 33, 16, fill=1, stroke=0)
     c.setFont(BOLD, 13)
     c.setFillColor(white)
     if preview or demo:
         c.drawCentredString(437, top - 42, "PREVIEW" if preview else "DEMO")
     else:
-        _icon(c, "check", 411, top - 37, white)
-        c.drawString(426, top - 42, "PAID")
+        _icon(c, "check", 416, top - 37, white)
+        c.drawString(431, top - 42, "PAID")
 
     y = height - 211
     _panel(c, PAD, y, "Tenant & property", "person", left, body, accent)

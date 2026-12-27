@@ -66,6 +66,17 @@ class DocumentTests(unittest.TestCase):
         for phrase in ("UPI", "Cedar House", "LAST", "Received in full", "Test Owner"):
             self.assertIn(phrase, detailed.extract_text())
 
+    def test_paid_badge_only_on_issued_receipts(self):
+        from lib.receipts import receipt_pdf
+
+        for pid, method, badge in [("rent-1", "bank", "PAID"), ("PREVIEW", "bank", "PREVIEW"),
+                                   ("demo-1", "demo", "DEMO")]:
+            with self.subTest(badge=badge):
+                data = receipt_pdf(dict(id=pid, method=method, amount=4500))
+                lines = PdfReader(io.BytesIO(data)).pages[0].extract_text().splitlines()
+                self.assertEqual(set(lines) & {"PAID", "PREVIEW", "DEMO"}, {badge})
+                self.assertEqual("AMOUNT PAID" in lines, badge == "PAID")
+
     def test_receipt_date_room_and_transfer_details(self):
         from lib.pdfgen import receipt_pdf
         from lib.receipts import payment_stamp, receipt_link

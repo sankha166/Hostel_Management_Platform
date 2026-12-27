@@ -54,7 +54,10 @@ export function ReceiptCheck() {
   return (
     <article className="card-soft mx-auto max-w-xl overflow-hidden">
       <header className="bg-gradient-to-br from-[#102d53] to-[#1765c0] p-6 text-white">
-        <h1 className="flex items-center gap-2 font-semibold"><ShieldCheck size={20} />
+        <h1 className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold ${
+          p.demo ? "bg-white/15 text-white" : "bg-emerald-100 text-emerald-900"
+        }`}>
+          {p.demo ? <FileSearch size={17} aria-hidden /> : <ShieldCheck size={17} aria-hidden />}
           {p.demo ? "Demo payment" : "Payment confirmed"}
         </h1>
         <p className="mt-3 text-3xl font-semibold tabular-nums">{inr(p.amount, 2)}</p>
