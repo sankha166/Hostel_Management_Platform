@@ -72,7 +72,7 @@ export interface FileRef {
 }
 
 export interface KycIn {
-  personal: { full_name: string; dob: string; gender: string; phone: string; alt_phone: string; email: string };
+  personal: { full_name: string; dob: string; gender: string; phone: string; alt_phone: string; whatsapp?: string; email: string };
   address: { line1: string; state: string; district: string; city: string; pincode: string };
   business: { host_type?: "individual" | "registered_business"; gst_registered?: boolean; legal_name: string; brand_name: string; gstin: string; trade_license: string; business_email: string; operating_since: string; description: string };
   identity: { id_type: "aadhaar" | "passport" | "driving_license" | "voter_id"; id_number: string; pan_number: string };
@@ -115,6 +115,8 @@ export interface MeResponse {
 }
 
 export interface PropertyCard {
+  contact_phone?: string;
+  contact_whatsapp?: string;
   house_rules?:string[];
   id: string;
   name: string;

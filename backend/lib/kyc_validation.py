@@ -20,6 +20,7 @@ ID_RULES = {
 def normalize_kyc(body: KycIn, registered_email: str) -> KycIn:
     # The authenticated registration email is canonical, not a user-editable KYC field.
     body.personal.email = registered_email
+    body.personal.whatsapp = body.personal.whatsapp.strip()
     if body.business.host_type == "individual":
         body.business.legal_name = body.personal.full_name.strip()
     if not body.business.gst_registered:
@@ -53,6 +54,8 @@ def validate_kyc(k: dict) -> list[str]:
         errs.append("Valid GSTIN")
     if p["alt_phone"] and not PHONE_RE.fullmatch(p["alt_phone"].strip()):
         errs.append("Valid alternate phone")
+    if p.get("whatsapp") and not PHONE_RE.fullmatch(p["whatsapp"].strip()):
+        errs.append("Valid WhatsApp number")
     if b["business_email"] and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", b["business_email"].strip()):
         errs.append("Valid support email")
     if b.get("host_type", "individual") == "registered_business" and not b["legal_name"].strip(): errs.append("Registered legal business name")

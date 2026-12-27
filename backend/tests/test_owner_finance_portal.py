@@ -67,6 +67,31 @@ def test_owner_finance_portal(monkeypatch):
         options = client.get(f"/api/student/payments/{pay_id}/accounts").json()["accounts"]
         assert options[0]["id"] == saved["id"] and options[0]["number"] == bank["number"]
         assert client.get(profile_url).status_code == 403
+        # A verified transfer must keep its original masked destination even if removed.
+        import io
+        from pypdf import PdfReader
+        from routers import payments
+
+        monkeypatch.setattr(payments, "schedule_receipt", lambda *_: None)
+        transfer = {"account_id": saved["id"], "reference": "UTR999999"}
+        assert client.post(f"/api/student/payments/{pay_id}/transfer", json=transfer).is_success
+        assert client.get(f"/api/receipts/{pay_id}").status_code == 409
         who = owner
         assert client.delete(account_url + "/" + saved["id"]).is_success
+        pending = next(row for row in client.get("/api/owner/payments").json() if row["id"] == pay_id)
+        review = {"accept": True, "reference": transfer["reference"], "review_id": pending["review_id"],
+                  "strokes": [[[10, 12], [115, 77], [128, 22]]]}
+        assert client.post(f"/api/owner/payments/{pay_id}/review", json=review).is_success
+        pdf = client.get(f"/api/pdf/receipt/{pay_id}")
+        assert pdf.status_code == 200
+        text = PdfReader(io.BytesIO(pdf.content)).pages[0].extract_text()
+        assert "Ending 9012" in text and bank["number"] not in text
+        assert "ABCD0123456" in text and "UTR999999" in text
+        assert "201 / Bed 1" in text and "IST" in text
+        assert client.get(f"/api/receipts/{pay_id}").json()["room"] == "201"
+        who = student
+        assert client.get(f"/api/receipts/{pay_id}").is_success
+        who = outsider
+        assert client.get(f"/api/receipts/{pay_id}").status_code == 404
+        who = owner
         assert client.get(account_url).json()[0]["primary"]

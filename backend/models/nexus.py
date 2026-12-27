@@ -208,6 +208,7 @@ class KycPersonal(BaseModel):
     gender: str = ""
     phone: str = ""
     alt_phone: str = ""
+    whatsapp: str = Field(default="", max_length=30)
     email: str = ""
 
 
@@ -279,6 +280,7 @@ class OwnerProfileEdit(BaseModel):
     """Only non-verification contact and introduction fields may change directly."""
     model_config = ConfigDict(extra="forbid")
     alt_phone: str = Field(max_length=30)
+    whatsapp: str | None = Field(default=None, max_length=30)
     business_email: str = Field(max_length=254)
     description: str = Field(max_length=2000)
 

@@ -228,20 +228,23 @@ async def edit_verified_profile(body: OwnerProfileEdit, member: dict = Depends(o
     if cur.get("revision_draft"):
         raise HTTPException(status_code=409, detail="Continue or discard the saved re-verification draft before editing contact details.")
     phone, email, bio = body.alt_phone.strip(), body.business_email.strip(), body.description.strip()
+    whatsapp = cur["personal"].get("whatsapp", "") if body.whatsapp is None else body.whatsapp.strip()
+    if whatsapp and not PHONE_RE.fullmatch(whatsapp):
+        raise HTTPException(422, "Enter a valid WhatsApp mobile number")
     if phone and not PHONE_RE.fullmatch(phone):
         raise HTTPException(status_code=422, detail="Enter a valid alternate mobile number")
     if email and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise HTTPException(status_code=422, detail="Enter a valid support email")
-    personal = {**cur["personal"], "alt_phone": phone, "email": member["email"]}
+    personal = {**cur["personal"], "alt_phone": phone, "whatsapp": whatsapp, "email": member["email"]}
     business = {**cur["business"], "business_email": email, "description": bio}
     now = now_iso()
     # The verified identity, government IDs, host type and documents never change here.
     snapshot = cur.get("review_snapshot") or KycIn.model_validate(cur).model_dump()
-    snapshot = {**snapshot, "personal": {**snapshot["personal"], "alt_phone": phone, "email": member["email"]},
+    snapshot = {**snapshot, "personal": {**snapshot["personal"], "alt_phone": phone, "whatsapp": whatsapp, "email": member["email"]},
                 "business": {**snapshot["business"], "business_email": email, "description": bio}}
     doc = {**cur, "personal": personal, "business": business, "review_snapshot": snapshot,
            "updated_at": now, "history": [*_history(cur), {"action": "profile_updated", "at": now, "reason": ""}]}
-    await _write_kyc(member["user_id"], cur, doc, {})
+    await _write_kyc(member["user_id"], cur, doc, {"public_whatsapp": whatsapp})
     return Kyc(**doc)
 
 
@@ -348,6 +351,7 @@ async def _decide_kyc(owner_id: str, approve: bool, reason: str, background: Bac
     if approve:
         changes.update({"full_name": cur["personal"]["full_name"].strip(),
                         "phone": cur["personal"]["phone"],
+                        "public_whatsapp": cur["personal"].get("whatsapp", ""),
                         "business_name": cur["business"]["brand_name"],
                         "business_address": ", ".join(filter(None, [cur["address"][key] for key in ("line1", "city", "district", "state", "pincode")]))})
     await _write_kyc(owner_id, cur, doc, changes)

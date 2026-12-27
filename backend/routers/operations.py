@@ -15,7 +15,7 @@ from lib.db import db
 from lib.authz import owner_member, not_found
 from lib.notify import notify
 from lib.pdfgen import receipt_pdf
-from lib.util import today_iso
+from lib.util import now_iso, today_iso
 from models.nexus import new_id
 from routers.properties import _own_property
 
@@ -95,7 +95,15 @@ async def preview(pid: str, body: Template, member: dict = Depends(owner_member)
                 student_name="Sample tenant",
                 property_name=p["name"],
                 amount=4500,
-                method="cash",
+                student_id="TN-1024",
+                room_number="H1-203",
+                bed=2,
+                method="bank",
+                transaction_id="SAMPLE-84572193",
+                account_label="Sample bank",
+                receipt_account={"ending": "4821", "ifsc": "DEMO0000123", "holder": "Example Host"},
+                rent_month=today_iso()[:7],
+                paid_at=now_iso(),
                 paid_date=today_iso(),
                 type="rent",
                 description="Sample monthly rent",

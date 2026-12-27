@@ -1,3 +1,4 @@
+import { ListingContacts } from "@/components/ListingContacts";
 import { ContactOwner } from "@/components/Inbox";
 import { ProfileGate, useAdmission } from "@/components/StudentProfile";
 import { HeroSnow, isChristmasSeason } from "@/components/Christmas";
@@ -52,9 +53,9 @@ function ExplorePropertyCard({ p, wished, onWish }: { p: PropertyCard; wished: b
     ? googleMapsUrl(p.lat, p.lng)
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([p.name, p.address, p.city, p.pincode].filter(Boolean).join(", "))}`;
   return (
-    <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#DCE5EF] bg-white shadow-[0_3px_12px_rgba(27,65,112,.07)] transition-shadow hover:shadow-[0_8px_20px_rgba(27,65,112,.12)] md:h-[248px] md:flex-row" data-testid={`property-card-${p.id}`}>
-      <div className="relative aspect-[1.05/1] w-full shrink-0 overflow-hidden bg-[#EAF1F8] md:aspect-auto md:h-full md:w-[28%]">
-        <img src={p.images[0] || FALLBACK_IMG} alt={p.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 hover:scale-105" />
+    <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#DCE5EF] bg-white shadow-[0_3px_12px_rgba(27,65,112,.07)] transition-shadow hover:shadow-[0_8px_20px_rgba(27,65,112,.12)] md:min-h-[260px] md:flex-row" data-testid={`property-card-${p.id}`}>
+      <div className="relative aspect-[1.05/1] w-full shrink-0 overflow-hidden bg-[#EAF1F8] md:aspect-auto md:w-[28%]">
+        <img src={p.images[0] || FALLBACK_IMG} alt={p.name} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 hover:scale-105" />
         <button type="button" onClick={() => onWish(p.id)} aria-label={wished ? "Remove from wishlist" : "Save to wishlist"} aria-pressed={wished} className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-[#1765C0] shadow-sm" data-testid={`wishlist-toggle-${p.id}`}>
           <Heart className={cn("h-4 w-4", wished && "fill-rose-500 text-rose-500")} />
         </button>
@@ -85,6 +86,7 @@ function ExplorePropertyCard({ p, wished, onWish }: { p: PropertyCard; wished: b
           {p.meals_available && <span className="inline-flex items-center gap-1 font-medium text-[#A95108]"><ChefHat className="h-3.5 w-3.5" />Meals available</span>}
           {p.beds_available > 0 && <span className={cn("font-semibold", p.beds_available <= 2 ? "text-rose-700" : "text-emerald-700")}>{p.beds_available <= 2 ? `Only ${p.beds_available} bed${p.beds_available === 1 ? "" : "s"} left` : `${p.beds_available} beds available`}</span>}
         </div>
+        <ListingContacts property={p} />
         <div className="mt-3 flex flex-wrap items-end justify-between gap-2 border-t border-[#E6EDF4] pt-2">
           <div>
             <p className="text-[10px] text-[#667B93]">Monthly rent from</p>
@@ -657,7 +659,8 @@ export function PropertyPage() {
                 {(p.lat != null && p.lng != null) && <div className="mt-5"><MapView lat={p.lat} lng={p.lng} />
                   <a href={p.maps_url || googleMapsUrl(p.lat, p.lng)} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-violet-brand hover:underline" data-testid="property-google-maps-link"><MapPin className="h-3.5 w-3.5" />Get directions on Google Maps</a></div>}
                 {me?.profile.role==="student"&&<div className="mt-4"><ContactOwner pid={p.id}/></div>}
-                {p.contact_phone && <p className="mt-3 text-sm text-ink-2" data-testid="property-contact">Contact: <b className="text-ink">{p.contact_name || p.owner_name}</b> · <a href={`tel:${p.contact_phone.replace(/\s/g, "")}`} className="font-semibold text-violet-brand">{p.contact_phone}</a></p>}
+                {(p.contact_phone || p.contact_whatsapp) && <p className="mt-3 text-sm font-medium text-ink">Contact {p.contact_name || p.owner_name}</p>}
+                <ListingContacts property={p} />
               </div>
               <div className="card-soft p-5 sm:p-6">
                 <h2 className="font-semibold text-ink">Available room types</h2>

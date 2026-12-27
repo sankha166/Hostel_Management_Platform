@@ -50,15 +50,15 @@ export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
   return (
     <nav className="flex-1 overflow-y-auto px-2.5 text-[13px]">
       <Link
-        to="/owner/properties"
+        to="/owner/properties" title="All properties" aria-label="All properties"
         onClick={close}
         className="mx-2 flex items-center gap-2 text-[#c2d5e9] hover:text-white"
       >
         <ArrowLeft size={16} />
-        All properties
+        <span className="rn-side-label">All properties</span>
       </Link>
       {p ? (
-        <div className="mx-2 my-6 flex items-center gap-3">
+        <div className="rn-side-property mx-2 my-6 flex items-center gap-3" title={p.name}>
           <div className="relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg bg-lav-2 text-violet-brand">
             <Bed size={20} />
             {p.images[0] && (
@@ -84,7 +84,7 @@ export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
       )}
       {sections.map(([k, label, Icon]) => (
         <Link
-          key={k}
+          key={k} title={label} aria-label={label}
           onClick={close}
           aria-current={tab === k ? "page" : undefined}
           className={[
@@ -106,10 +106,10 @@ export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
           >
             <Icon size={16} />
           </span>
-          {label}
+          <span className="rn-side-label">{label}</span>
           {alerts.some(n=>n.link.startsWith(path+"?")&&(k==="dashboard"||n.link.includes("tab="+k)))&&<NewDot/>}
           {k === "requests" && !!n && (
-            <span className="ml-auto rounded-lg bg-red-500 px-2 text-xs text-white">{n}</span>
+            <span className="rn-side-badge ml-auto rounded-lg bg-red-500 px-2 text-xs text-white">{n}</span>
           )}
         </Link>
       ))}

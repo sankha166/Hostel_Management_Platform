@@ -21,6 +21,19 @@ router = APIRouter()
 CITIES = ["Kolkata", "Delhi", "Mumbai", "Bangalore", "Pune", "Hyderabad", "Kota", "Chennai", "Jaipur"]
 
 
+async def attach_contacts(props: list[dict]) -> None:
+    """Only publish the listing phone and the host's explicitly shared WhatsApp."""
+    ids = list({p["owner_id"] for p in props if p.get("owner_id")})
+    if not ids:
+        return
+    owners = await db.users.find(
+        {"user_id": {"$in": ids}}, {"user_id": 1, "public_whatsapp": 1}
+    ).to_list(None)
+    public = {u["user_id"]: u.get("public_whatsapp", "") for u in owners}
+    for prop in props:
+        prop["contact_whatsapp"] = public.get(prop.get("owner_id"), "")
+
+
 def card_view(p: dict) -> dict:
     return {
         "id": p["id"],
@@ -34,6 +47,8 @@ def card_view(p: dict) -> dict:
         "reviews_count": p.get("reviews_count", 0),
         "price_from": p.get("price_from", p.get("base_price", 0)) or 0,
         "owner_name": p.get("owner_name", ""),
+        "contact_phone": p.get("contact_phone", ""),
+        "contact_whatsapp": p.get("contact_whatsapp", ""),
         "meals_available": p.get("meals_available", True),
         "gender_policy": p.get("gender_policy", "any"),
         "status": p.get("status", "active"),
@@ -61,7 +76,6 @@ def full_view(p: dict) -> dict:
                 ("lng", None),
                 ("maps_url", ""),
                 ("contact_name", ""),
-                ("contact_phone", ""),
                 ("contact_email", ""),
                 ("room_configs", []),
             )
@@ -199,6 +213,7 @@ async def search_properties(
         )
     total = len(props)
     items = props[offset : offset + limit]
+    await attach_contacts(items)
     return {"items": [card_view(p) for p in items], "total": total}
 
 
@@ -216,6 +231,7 @@ async def list_properties(
         q["$or"] = [{"name": rx}, {"city": rx}, {"address": rx}, {"description": rx}]
     docs = await db.properties.find(q, {"_id": 0}).sort("rating", -1).to_list(limit)
     docs = await attach_price_from(docs)
+    await attach_contacts(docs)
     return [card_view(p) for p in docs]
 
 
@@ -243,6 +259,7 @@ async def property_detail(property_id: str):
         r.update(quote(p, r))
         r["beds_left"] = max(0, r.get("beds_total", 0) - r.get("beds_occupied", 0) - holds[r["id"]])
     p = (await attach_price_from([p]))[0]
+    await attach_contacts([p])
     total_beds = sum(r.get("beds_total", 0) for r in rooms)
     occupied = sum(r.get("beds_occupied", 0) for r in rooms)
     groups = {}

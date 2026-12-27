@@ -180,6 +180,7 @@ def test_property_workflow(monkeypatch):
         assert c.delete(base).status_code == 409
         assert c.delete("/api/owner/rooms/" + room["id"]).status_code == 409
         post("/api/owner/payments/" + pay + "/record-cash")
+        assert c.get("/api/receipts/" + pay).status_code == 409
         assert c.get("/api/pdf/receipt/" + pay).status_code == 409
         req = next(x for x in c.get("/api/owner/payments").json() if x["id"] == pay)["cash_request"]
         body = dict(accept=True, signature=student["full_name"], request_id=req)
@@ -225,6 +226,7 @@ def test_property_workflow(monkeypatch):
         assert c.get("/api/payments/" + pay + "/document/invoice").status_code == 404
         assert c.get(approval).status_code == 404
         who = other
+        assert c.get("/api/receipts/" + pay).status_code == 404
         assert c.get("/api/pdf/receipt/" + pay).status_code == 404
         quote = dict(
             property_id=pid, category="double", priority=True, expected_rent=4500, expected_deposit=800
@@ -331,12 +333,19 @@ def test_property_workflow(monkeypatch):
                     "/api/owner/payments/" + key + "/review",
                     dict(accept=True, **review_fields(key), strokes=signature),
                 )
+            verification = c.get("/api/receipts/" + key)
+            assert verification.is_success and verification.headers["cache-control"] == "private, no-store"
+            summary = verification.json()
+            assert summary["id"] == key and summary["time"].endswith("IST") and summary["demo"]
+            assert summary["room"] and summary["amount"] == 99 and summary["available"]
+            assert "approval_file" not in summary and "receipt_account" not in summary
             receipt_url = "/api/pdf/receipt/" + key
             assert c.get(receipt_url).content.startswith(b"%PDF")
             attachment = {"file": ("receipt.pdf", pdf.content, "application/pdf")}
             assert c.post("/api/owner/payments/" + key + "/receipt", files=attachment).status_code == 409
             assert c.post("/api/owner/payments/" + key + "/invoice", files=attachment).status_code == 404
             who = other
+            assert c.get("/api/receipts/" + key).json() == summary
             assert c.get(receipt_url).content.startswith(b"%PDF")
             who = owner
         post("/api/owner/stays/" + x["id"] + "/checkout", status=409)

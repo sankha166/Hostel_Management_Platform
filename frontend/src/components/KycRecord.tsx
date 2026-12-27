@@ -32,6 +32,7 @@ export function KycRecord({k,admin=false,email,onEdit,prefix="owner-doc",cards=f
   return <>
     <RecordSection title="Personal information" card={cards} icon={<UserRound className="h-4 w-4"/>} action={edit(0)}><dl className={"grid gap-x-6 gap-y-4 sm:grid-cols-2 "+(cards?"":"lg:grid-cols-3")}>
       <RecordField label="Full legal name" value={k.personal.full_name}/><RecordField label="Date of birth" value={k.personal.dob}/><RecordField label="Mobile number" value={k.personal.phone}/>
+      <RecordField label="Public WhatsApp" value={k.personal.whatsapp || "Not shared"}/>
       <RecordField label="Registered email" value={email||k.personal.email}/>
       {k.personal.gender&&<RecordField label="Gender" value={k.personal.gender}/>}
       <div className="sm:col-span-2"><RecordField label="Residential address" value={kycAddress(k)}/></div>

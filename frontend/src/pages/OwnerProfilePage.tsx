@@ -16,7 +16,7 @@ import { useMe } from "@/lib/useMe";
 const input="w-full min-w-0 rounded-lg border border-line bg-white px-3 py-2.5 text-sm text-ink outline-none transition focus:border-violet-brand/60 focus:ring-2 focus:ring-violet-brand/15 disabled:bg-lav-3 disabled:text-ink-2";
 const ID_LABEL={aadhaar:"Aadhaar",passport:"Passport",driving_license:"Driving Licence",voter_id:"Voter ID"} as const;
 const EMPTY:KycIn={
- personal:{full_name:"",dob:"",gender:"",phone:"",alt_phone:"",email:""},
+ personal:{full_name:"",dob:"",gender:"",phone:"",alt_phone:"",whatsapp:"",email:""},
  address:{line1:"",state:"",district:"",city:"",pincode:""},
  business:{host_type:"individual",gst_registered:false,legal_name:"",brand_name:"",gstin:"",trade_license:"",business_email:"",operating_since:"",description:""},
  identity:{id_type:"aadhaar",id_number:"",pan_number:""},
@@ -40,6 +40,7 @@ function stepErrors(k:KycIn,step:number){
   if(k.personal.full_name.trim().length<3)e.push("Full legal name");
   if(!k.personal.dob||k.personal.dob>today())e.push("Valid date of birth");
   if(!PHONE_RE.test(k.personal.phone.trim()))e.push("Valid mobile number");
+  if(k.personal.whatsapp?.trim() && !PHONE_RE.test(k.personal.whatsapp.trim()))e.push("Valid WhatsApp number");
   if(!EMAIL_RE.test(k.personal.email))e.push("Registered email");
   if(!k.docs.photo)e.push("Profile photograph");
   if(!k.address.line1.trim()||!k.address.state||(!k.address.district.trim()||k.address.district==="__other")||!k.address.city.trim())e.push("Complete residential address");
@@ -198,6 +199,9 @@ export function OwnerProfilePage(){
        <Field label="Full legal name" required><input autoComplete="name" className={input} value={k.personal.full_name} onChange={e=>patch("personal",{full_name:e.target.value})} placeholder="As printed on your ID"/></Field>
        <Field label="Date of birth" required><input type="date" max={today()} className={input} value={k.personal.dob} onChange={e=>patch("personal",{dob:e.target.value})}/></Field>
        <Field label="Mobile number" required><input type="tel" autoComplete="tel" className={input} value={k.personal.phone} onChange={e=>patch("personal",{phone:e.target.value})} placeholder="+91 98765 43210"/></Field>
+       <Field label="Public WhatsApp number" hint="Optional. This number will appear on all your hostel listings after approval. Leave it empty to hide WhatsApp.">
+        <input type="tel" maxLength={30} className={input} value={k.personal.whatsapp ?? ""} onChange={e=>patch("personal",{whatsapp:e.target.value})} placeholder="+91 98765 43210" data-testid="kyc-whatsapp"/>
+       </Field>
        <Field label="Registered email" required hint="This is your sign-in email and cannot be changed here."><div className="relative"><input type="email" readOnly aria-readonly="true" className={input+" read-only:bg-lav-3 read-only:text-ink-2 pr-10"} value={registeredEmail} data-testid="kyc-registered-email"/><Lock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-2"/></div></Field>
      </div>
      <div className="mt-6 border-t border-slate-200 pt-5 dark:border-line"><SectionHeading icon={<MapPin className="h-5 w-5"/>} title="Residential address" description="Your current home address, not your property's listing address."/></div>

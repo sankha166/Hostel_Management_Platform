@@ -358,7 +358,7 @@ export function PropertyWizard() {
               <p className="mb-3 font-bold text-ink">Contact for enquiries</p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <Field label="Contact person"><input value={f.contact_name} onChange={(e) => set({ contact_name: e.target.value })} className={input} data-testid="wizard-contact-name-input" /></Field>
-                <Field label="Phone" req><input value={f.contact_phone} onChange={(e) => set({ contact_phone: e.target.value })} placeholder="+91 98765 43210" className={input} data-testid="wizard-contact-phone-input" /></Field>
+                <Field label="Public enquiry phone" hint="Shown on Explore and your hostel page" req><input value={f.contact_phone} onChange={(e) => set({ contact_phone: e.target.value })} placeholder="+91 98765 43210" className={input} data-testid="wizard-contact-phone-input" /></Field>
                 <Field label="Email"><input type="email" value={f.contact_email} onChange={(e) => set({ contact_email: e.target.value })} className={input} data-testid="wizard-contact-email-input" /></Field>
               </div>
             </div>

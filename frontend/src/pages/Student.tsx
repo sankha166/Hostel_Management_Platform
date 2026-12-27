@@ -41,12 +41,12 @@ export function StudentHome() {
 
   const s = d.data?.stay;
   return (
-    <div>
+    <div className="student-home">
       <PageHeader title="Dashboard" subtitle="Your current stay and payment history" />
       <StudentActions/>
       {d.isLoading ? <div className="card-soft h-40 animate-pulse" /> : !s ? <NoStay /> : (
         <DashboardActivity header={
-          <section className="card-soft mb-4 flex flex-wrap items-center gap-3 p-3 sm:gap-4" data-testid="student-hero-banner">
+          <section className="card-soft student-stay mb-4 flex flex-wrap items-center gap-3 p-3 sm:gap-4" data-testid="student-hero-banner">
             <img src={s.property?.images?.[0] || FALLBACK_IMG} alt="" className="size-16 rounded-lg object-cover sm:w-24" />
             <div className="min-w-0 flex-1 basis-40">
               <h2 className="font-semibold text-ink">{s.property_name}</h2>
@@ -67,7 +67,7 @@ export function StudentHome() {
           </div>
           <div className="grid gap-5 lg:grid-cols-2">
             {d.data?.next_due && (
-              <div className="card-soft p-5" data-testid="dashboard-rent-due-card">
+              <div className="card-soft student-due p-5" data-testid="dashboard-rent-due-card">
                 <p className="text-sm font-semibold text-ink-2">Next Payment Due · {d.data.next_due.rent_month}</p>
                 <div className="mt-2 flex items-center justify-between gap-3">
                   <p className="text-3xl font-extrabold text-ink">{inr(d.data.next_due.amount)}</p>
@@ -76,11 +76,11 @@ export function StudentHome() {
                 <p className="mt-1 text-xs text-ink-2">Due on {fmtDate(d.data.next_due.due_date)}</p>
               </div>
             )}
-            <div className="card-soft p-5">
+            <div className="card-soft student-shortcuts p-5">
               <p className="font-bold text-ink">Quick Actions</p>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 {[["/student/stay?tab=rent", "Pay Rent", <CreditCard key="c" className="h-4 w-4" />], ["/student/stay?tab=agreement", "View Agreement", <FileText key="f" className="h-4 w-4" />], ["/student/stay?tab=report", "Report an Issue", <AlertTriangle key="a" className="h-4 w-4" />], ["/student/smart-match", "Smart Match", <Sparkles key="s" className="h-4 w-4" />]].map(([to, l, ic]) => (
-                  <Link key={to as string} to={to as string} className="flex items-center gap-2 rounded-xl border border-line px-3 py-2.5 text-sm font-medium text-ink transition-colors hover:border-violet-brand hover:text-violet-brand" data-testid={`quick-action-${(l as string).toLowerCase().replace(/\s+/g, "-")}`}>{ic}{l}</Link>
+                  <Link key={to as string} to={to as string} className="flex min-w-0 items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold transition-colors sm:text-sm" data-testid={`quick-action-${(l as string).toLowerCase().replace(/\s+/g, "-")}`}>{ic}{l}</Link>
                 ))}
               </div>
             </div>

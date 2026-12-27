@@ -66,7 +66,7 @@ def test_upload_to_admin_decision(monkeypatch):
         for principal in principals.values():
             await test_db.users.insert_one(principal)
         await test_db.properties.insert_one({"id": "kyc-test-property-"+suffix, "owner_id": owner,
-                                             "owner_name": "Test owner", "status": "active"})
+                                             "owner_name": "Test owner", "contact_phone": "9888877777", "status": "active"})
         try:
             yield
         finally:
@@ -138,8 +138,20 @@ def test_upload_to_admin_decision(monkeypatch):
 
         draft = solo().model_dump()
         draft["docs"].update(ids)
+        draft["personal"]["whatsapp"] = "+91 90000 11111"
         saved = c.put("/api/owner/kyc", headers=h(owner), json=draft)
         assert saved.status_code == 200, saved.text
+        def public_contacts():
+            listing_id = "kyc-test-property-" + suffix
+            card = next(x for x in c.get("/api/properties/search").json()["items"] if x["id"] == listing_id)
+            listing = c.get("/api/properties/" + listing_id).json()
+            for item in (card, listing):
+                assert item["contact_phone"] == "9888877777"
+                assert "personal" not in item and "alt_phone" not in item
+            assert card["contact_whatsapp"] == listing["contact_whatsapp"]
+            return card["contact_whatsapp"]
+
+        assert public_contacts() == ""
         assert saved.json()["personal"]["email"] == principals[owner]["email"]
         assert not any(k["owner_id"]==owner for k in c.get("/api/admin/kyc?status=all", headers=h(admin)).json())
         assert c.get("/api/admin/kyc",headers=h(other)).status_code == 403
@@ -182,14 +194,20 @@ def test_upload_to_admin_decision(monkeypatch):
         assert c.get("/api/files/"+replacement,headers=h(owner)).content==PNG
 
         code = final["host_code"]
+        assert public_contacts() == final["personal"]["whatsapp"] == "+91 90000 11111"
         contacts = {"alt_phone": "9876543210", "business_email": "support@example.com", "description": "New introduction"}
         assert c.patch("/api/owner/kyc/profile", headers=h(owner), json={**contacts, "full_name": "Bypass"}).status_code == 422
         assert c.patch("/api/me", headers=h(owner), json={"full_name": "Bypass"}).status_code == 409
         assert c.post("/api/me/bootstrap", headers=h(owner), json={"role":"owner","full_name":"Bypass"}).status_code == 409
         assert c.patch("/api/owner/kyc/profile", headers=h(owner), json={**contacts, "business_email": "invalid"}).status_code == 422
+        assert c.patch("/api/owner/kyc/profile", headers=h(owner), json={**contacts, "whatsapp": "bad"}).status_code == 422
+        contacts["whatsapp"] = "9123456789"
         edited=c.patch("/api/owner/kyc/profile", headers=h(owner), json=contacts)
         assert edited.status_code==200, edited.text
         edited=edited.json()
+        assert public_contacts() == contacts["whatsapp"]
+        assert c.patch("/api/owner/kyc/profile", headers=h(owner), json={**contacts, "whatsapp": ""}).is_success
+        assert public_contacts() == ""
         assert edited["status"]=="verified" and edited["host_code"]==code
         assert edited["personal"]["alt_phone"]==contacts["alt_phone"] and edited["business"]["description"]==contacts["description"]
         assert edited["identity"]==final["identity"] and edited["docs"]==final["docs"]

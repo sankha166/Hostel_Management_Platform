@@ -617,3 +617,76 @@ body:has(.dashboard-content) [data-slot="dialog-content"] {
     color: var(--color-brand-ink2);
   }
 }
+
+/* Only the fixed desktop navigation collapses. The mobile sheet keeps its labels. */
+@media (min-width: 1024px) {
+  #dashboard-sidebar[data-collapsed="true"] :is(.rn-side-label, .rn-side-brand a > span, .rn-side-property > div:last-child) {
+    display: none;
+  }
+  #dashboard-sidebar[data-collapsed="true"] :is(.rn-side-brand, nav > a, .rn-side-property, button) {
+    position: relative;
+    justify-content: center;
+    padding-inline: 0;
+    margin-inline: 0;
+  }
+  #dashboard-sidebar[data-collapsed="true"] nav > a {
+    width: 44px;
+    min-height: 42px;
+    margin-inline: auto;
+    margin-bottom: 6px;
+  }
+  #dashboard-sidebar[data-collapsed="true"] nav svg { width: 18px; height: 18px; }
+  #dashboard-sidebar[data-collapsed="true"] .rn-side-property { margin-block: 12px 20px; }
+  #dashboard-sidebar[data-collapsed="true"] :is(.rn-side-badge, .rn-new-dot) {
+    position: absolute; top: 2px; right: 2px;
+  }
+  #dashboard-sidebar[data-collapsed="true"] .rn-side-badge {
+    font-size: 10px; line-height: 15px; padding: 0 4px;
+  }
+  #dashboard-sidebar[data-collapsed="true"] .rn-new-dot:has(+ .rn-side-badge) { display: none; }
+}
+/* Animate one shared width so content and navigation stay aligned during resize. */
+@property --nav-width {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 256px;
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  .rn-dashboard-frame:not(:has(#dashboard-sidebar [role="separator"]:active)) {
+    transition: --nav-width .18s ease;
+  }
+}
+
+/* Carry the student activity palette into the remaining cards. */
+.student-home { --blue: #1765c0; --green: #087865; --purple: #7341c3; --orange: #bd5510; }
+.student-home :is(.student-stay, [data-testid="empty-state"], .rn-stat:nth-child(1), .student-shortcuts a:nth-child(1)) { --accent: var(--blue); }
+.student-home :is(.rn-stat:nth-child(2), .student-shortcuts a:nth-child(2)) { --accent: var(--purple); }
+.student-home :is(.rn-stat:nth-child(3), .student-shortcuts a:nth-child(3), .student-due) { --accent: var(--orange); }
+.student-home :is(.rn-stat:nth-child(4), .student-shortcuts a:nth-child(4)) { --accent: var(--green); }
+.student-home :is(.student-stay, [data-testid="empty-state"], .student-due, .rn-stat, .rn-measure) {
+  background: linear-gradient(115deg, var(--card), color-mix(in srgb, var(--accent) 11%, var(--card)));
+}
+.student-home [data-testid="empty-state"] > div:first-child {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+  padding: 12px;
+  border-radius: var(--radius-lg);
+}
+.student-home .rn-stat { min-width: 0; }
+.student-home .rn-stat > div:first-child svg {
+  width: 30px; height: 30px; padding: 6px; border-radius: var(--radius-lg); flex: none;
+}
+.student-home :is(.rn-stat > div:first-child svg, .student-shortcuts a) {
+  color: color-mix(in srgb, var(--accent) 82%, var(--foreground));
+  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+}
+.student-home .student-shortcuts a:hover { background: color-mix(in srgb, var(--accent) 18%, var(--card)); }
+.student-home .student-shortcuts svg { flex: none; }
+.dark .student-home :is(.rn-stat > div:first-child svg, .student-shortcuts a) {
+  color: color-mix(in srgb, var(--accent) 40%, white);
+}
+@media (max-width: 480px) {
+  .student-home .rn-stat { padding: 12px; }
+  .student-home .rn-stat > div:first-child { align-items: start; flex-direction: column; }
+  .student-home .rn-stat > div:nth-child(2) { font-size: 16px; overflow-wrap: anywhere; }
+}

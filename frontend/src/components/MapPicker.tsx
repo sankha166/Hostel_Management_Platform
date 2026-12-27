@@ -5,6 +5,7 @@ import "leaflet/dist/leaflet.css";
 import { Link } from "react-router-dom";
 import { Crosshair, ExternalLink, Loader2, MapPin, Search } from "lucide-react";
 import { toast } from "sonner";
+import { ListingContacts } from "./ListingContacts";
 import type { PropertyCard } from "@/lib/types";
 
 const PIN = L.divIcon({
@@ -126,6 +127,7 @@ export function PropertyMap({ properties }: { properties: PropertyCard[] }) {
               <div className="min-w-36">
                 <p className="font-semibold">{p.name}</p>
                 <p className="text-xs">{p.city} · ₹{p.price_from.toLocaleString("en-IN")}/month</p>
+                <ListingContacts property={p} />
                 <Link to={`/property/${p.id}`} className="mt-1 inline-block text-xs font-semibold text-violet-brand">View details</Link>
               </div>
             </Popup>

@@ -26,6 +26,7 @@ from pydantic import Field, SecretStr
 from routers import payment_signatures
 from lib.email import receipt_email, send_once
 from lib.pdfgen import receipt_pdf
+from lib.receipts import payment_stamp, payment_method
 from lib.util import month_label, next_due_date, now_iso, today_iso
 from models.nexus import CheckoutIn, CheckoutOut, Payment, PaymentIn, WalletTxn, new_id
 
@@ -64,19 +65,21 @@ def _stripe_integration():
 
 async def _email_receipt(payment_id: str) -> None:
     pay = await db.payments.find_one({"id": payment_id, "status": "paid"}, {"_id": 0})
-    if not pay:
+    if not pay or pay.get("manual"):
         return
+    pay = await receipt_record(pay)
     user = await db.users.find_one({"user_id": pay["student_id"]}, {"_id": 0, "email": 1, "full_name": 1})
     if not user or not user.get("email"):
         return
     subject, html = receipt_email(pay, (user.get("full_name") or "there").split()[0])
+    pdf = await run_in_threadpool(receipt_pdf, pay)
     await send_once(
         f"receipt:{payment_id}",
         "receipt",
         user["email"],
         subject,
         html,
-        attachments=[(f"receipt-{payment_id[:8]}.pdf", receipt_pdf(pay))],
+        attachments=[(f"receipt-{payment_id[:8]}.pdf", pdf)],
     )
 
 
@@ -561,8 +564,30 @@ async def stripe_webhook(request: Request):
 # ---- receipts ---------------------------------------------------------------
 
 
-@router.get("/pdf/receipt/{payment_id}")
-async def download_receipt(payment_id: str, member: dict = Depends(current_member)):
+async def room_snapshot(pay: dict) -> dict:
+    """Match only this tenant and property. A pre-allocation deposit may have no room."""
+    match = {key: pay[key] for key in ("property_id", "student_id", "owner_id") if key in pay}
+    if len(match) != 3:
+        return {}
+    row = None
+    if pay.get("stay_id"):
+        row = await db.stays.find_one({**match, "id": pay["stay_id"]}, {"room_number": 1, "bed": 1})
+    elif pay.get("booking_id"):
+        row = await db.bookings.find_one({**match, "id": pay["booking_id"]}, {"room_number": 1, "bed": 1})
+    return {key: (row or {}).get(key) for key in ("room_number", "bed")}
+
+
+async def receipt_record(pay: dict) -> dict:
+    room = pay.get("receipt_room")
+    if room is None or (pay.get("booking_id") and pay.get("stay_id")):
+        # Once a deposit becomes a stay, show the allotted room instead of the original hold.
+        allocation = await room_snapshot(pay)
+        if allocation.get("room_number") or room is None:
+            room = allocation
+    return {**room, **pay}
+
+
+async def authorized_receipt(payment_id: str, member: dict) -> dict:
     pay = await db.payments.find_one({"id": payment_id}, {"_id": 0})
     if not pay:
         raise not_found()
@@ -575,19 +600,43 @@ async def download_receipt(payment_id: str, member: dict = Depends(current_membe
         raise not_found()
     if pay["status"] != "paid":
         raise HTTPException(409, "Payment has not been confirmed")
+    return pay
+
+
+@router.get("/receipts/{payment_id}")
+async def check_receipt(payment_id: str, response: Response, member: dict = Depends(current_member)):
+    # The QR contains only a link. Enforce the same access checks as the PDF.
+    pay = await receipt_record(await authorized_receipt(payment_id, member))
+    response.headers["Cache-Control"] = "private, no-store"
+    stamp, time = payment_stamp(pay)
+    show_method = (pay.get("template") or {}).get("method", True)
+    return {
+        "id": pay["id"], "amount": pay["amount"], "date": stamp, "time": time,
+        "tenant": pay.get("student_name"), "property": pay.get("property_name"),
+        "room": pay.get("room_number"), "bed": pay.get("bed"),
+        "description": pay.get("description"), "demo": pay.get("method") == "demo",
+        "method": payment_method(pay) if show_method else None,
+        "reference": pay.get("transaction_id") if show_method else None,
+        "available": not pay.get("manual") or bool(pay.get("receipt_file")),
+    }
+
+
+@router.get("/pdf/receipt/{payment_id}")
+async def download_receipt(payment_id: str, member: dict = Depends(current_member)):
+    pay = await authorized_receipt(payment_id, member)
     if pay.get("manual"):
         stored = await db.read_owner_file(pay["receipt_file"]) if pay.get("receipt_file") else None
         if not stored:
             raise HTTPException(409, "Waiting for the owner to upload the receipt")
         pdf = stored[0]
     else:
-        pdf = receipt_pdf(pay)
+        pdf = await run_in_threadpool(receipt_pdf, await receipt_record(pay))
     return Response(
         content=pdf,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f'attachment; filename="receipt-{payment_id[:8]}.pdf"',
             "Cache-Control": "private, no-store",
+            "Content-Disposition": f'attachment; filename="receipt-{payment_id[:8]}.pdf"',
         },
     )
 
@@ -637,6 +686,7 @@ async def settle(pay, method, ref, verified=False, account=None, receipt=None):
                     "student_note": "",
                     "proof_type": None,
                     "account_label": "",
+                    "receipt_account": {},
                     "review_reference": "",
                     "review_method": "",
                     "review_at": None,
@@ -706,6 +756,9 @@ async def settle(pay, method, ref, verified=False, account=None, receipt=None):
             "$set": dict(
                 status="paid",
                 paid_date=today_iso(),
+                paid_at=now_iso(),
+                receipt_room=await room_snapshot(pay),
+                receipt_account=pay.get("receipt_account", {}) if verified and method in ("bank", "upi", "qr") else {},
                 method=method,
                 transaction_id=ref,
                 cash_request=None,
@@ -778,6 +831,16 @@ async def payment_document(pid: str, kind: str, member: dict = Depends(current_m
     )
 
 
+def transfer_snapshot(account: dict) -> dict:
+    # Never copy the full bank account, UPI address or QR image to the ledger.
+    if account["kind"] == "bank":
+        return {"ending": account["number"][-4:], "ifsc": account["ifsc"], "holder": account.get("holder")}
+    if account["kind"] == "upi":
+        user, _, bank = account["upi"].partition("@")
+        return {"upi": user[:1] + "****@" + bank[:64]}
+    return {}
+
+
 class Transfer(BaseModel):
     note: str = Field(default="", max_length=500)
     proof: str = Field(default="", max_length=MAX_ENCODED)
@@ -816,6 +879,7 @@ async def transfer(pid: str, body: Transfer, member: dict = Depends(current_memb
                 "$set": {
                     "proof_file": proof_id,
                     "student_note": body.note.strip(),
+                    "receipt_account": transfer_snapshot(account),
                     "proof_type": doc[1] if doc else None,
                 }
             },

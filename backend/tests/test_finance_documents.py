@@ -65,3 +65,28 @@ class DocumentTests(unittest.TestCase):
         self.assertGreater(detailed.mediabox.height, simple.mediabox.height)
         for phrase in ("UPI", "Cedar House", "LAST", "Received in full", "Test Owner"):
             self.assertIn(phrase, detailed.extract_text())
+
+    def test_receipt_date_room_and_transfer_details(self):
+        from lib.pdfgen import receipt_pdf
+        from lib.receipts import payment_stamp, receipt_link
+        from unittest.mock import patch
+
+        payment = dict(id="receipt-321", paid_at="2026-12-31T19:00:00+00:00", method="bank",
+                       student_name="Example Tenant", student_id="TN-1024", room_number="H1-203", bed=2,
+                       type="rent", amount=4500, transaction_id="UTR88888888",
+                       receipt_account={"ending": "4821", "ifsc": "ABCD0123456", "holder": "Example Host"},
+                       property_name="Test Residence")
+        self.assertEqual(payment_stamp(payment), ("2027-01-01", "12:30 AM IST"))
+        with patch.dict("os.environ", APP_URL="https://example.com/"):
+            self.assertEqual(receipt_link(payment["id"]), "https://example.com/receipts/receipt-321")
+            page = PdfReader(io.BytesIO(receipt_pdf(payment))).pages[0]
+            for word in ("TN-1024", "H1-203", "Bed 2", "12:30 AM IST", "UTR88888888",
+                         "Ending 4821", "ABCD0123456", "Example Host", "Bank transfer"):
+                self.assertIn(word, page.extract_text())
+        with patch.dict("os.environ", APP_URL=""):
+            self.assertIsNone(receipt_link(payment["id"]))
+            hidden = receipt_pdf({**payment, "template": {"method": False}})
+            text = PdfReader(io.BytesIO(hidden)).pages[0].extract_text()
+            self.assertNotIn("ABCD0123456", text)
+            self.assertNotIn("UTR88888888", text)
+            self.assertIn("Scan for the receipt ID", text)

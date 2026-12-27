@@ -1,9 +1,9 @@
 import { AccountMenu, useLogout } from "./AccountMenu";
 import {PropertyNav} from "./PropertyNav"
 import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router-dom";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
-  BadgeCheck, Gem, ReceiptText, Building2, CreditCard, Heart, Home, LayoutDashboard, LogOut, Menu, MessageSquare,
+  PanelLeftClose, PanelLeftOpen, BadgeCheck, Gem, ReceiptText, Building2, CreditCard, Heart, Home, LayoutDashboard, LogOut, Menu, MessageSquare,
   PlusSquare, Search, ShieldCheck, Sparkles, Utensils, Wallet, Star, MapPin, ArrowRight,
  Users,
  ChevronRight,
@@ -239,10 +239,10 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
   const { busy, logout } = useLogout();
   return (
     <div className="rn-sidebar flex h-full flex-col">
-      <div className="border-b border-white/10 px-5 py-5"><Logo light /></div>
+      <div className="rn-side-brand flex h-16 shrink-0 items-center border-b border-white/10 px-5"><Logo light /></div>
       {selected&&selected!=="new"?<PropertyNav id={selected} close={onNavigate}/>:<nav className="flex-1 space-y-1 overflow-y-auto px-2.5">
         {NAV[role].map((n) => (
-          <NavLink key={n.to} to={n.to} end={n.end} onClick={onNavigate}
+          <NavLink key={n.to} to={n.to} title={n.label} aria-label={n.label} end={n.end} onClick={onNavigate}
             data-testid={`nav-${n.label.toLowerCase().replace(/\s+/g, "-")}`}
             className={({ isActive }) => cn("group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1 text-[13px] font-medium leading-5 transition-colors duration-150",
               isActive
@@ -256,7 +256,7 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
                     : "text-[#aac6e5] group-hover:text-white")}>
                   {n.icon}
                 </span>
-                <span className="truncate">{n.label}</span>
+                <span className="rn-side-label truncate">{n.label}</span>
                 {((n.to==="/owner"||n.to==="/student")&&!!alerts?.unread ||
                 n.to==="/owner/payments"&&alerts?.items.some(x=>!x.read&&x.link.includes("tab=payments")) ||
                 n.to==="/student/stay"&&alerts?.items.some(x=>!x.read&&x.link.startsWith("/student/stay")))&&<NewDot/>}
@@ -266,9 +266,9 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
         ))}
       </nav>}
       <div className="border-t border-white/10 p-3">
-        <button onClick={logout} disabled={busy} data-testid="nav-logout-button"
+        <button onClick={logout} title="Logout" aria-label="Logout" disabled={busy} data-testid="nav-logout-button"
           className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#c2d5e9] transition-colors hover:bg-white/10 hover:text-white">
-          <LogOut className="h-4 w-4" /> Logout
+          <LogOut className="h-4 w-4" /><span className="rn-side-label">Logout</span>
         </button>
       </div>
     </div>
@@ -293,6 +293,14 @@ export function DashboardLayout({ allow }: { allow?: Role[] }) {
 }
 
 function DashboardInner({ allow }: { allow?: Role[] }) {
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem("rn.sidebar.collapsed") === "yes"; }
+    catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("rn.sidebar.collapsed", collapsed ? "yes" : "no"); }
+    catch { /* Private browsing can restrict storage. */ }
+  }, [collapsed]);
   const [width,setWidth]=useState(256)
   const resize=(v:number)=>setWidth(Math.min(380,Math.max(216,v)))
   const { data, isLoading, isError } = useMe();
@@ -304,9 +312,9 @@ function DashboardInner({ allow }: { allow?: Role[] }) {
   if (allow && !allow.includes(role)) return <Navigate to={homeFor(role)} replace />;
   const p = data.profile;
   return (
-    <div className="app-page-background min-h-screen bg-lav" style={{"--nav-width":width+"px"} as React.CSSProperties}>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[var(--nav-width)] border-r border-[#1f3b5b] bg-[#12283f] lg:block"><SidebarNav role={role} />
-      <div role="separator" tabIndex={0} aria-label="Resize navigation" aria-orientation="vertical" aria-valuemin={216} aria-valuemax={380} aria-valuenow={width}
+    <div className="rn-dashboard-frame app-page-background min-h-screen bg-lav" style={{"--nav-width":(collapsed ? 76 : width)+"px"} as React.CSSProperties}>
+      <aside id="dashboard-sidebar" data-collapsed={collapsed} className="fixed inset-y-0 left-0 z-30 hidden w-[var(--nav-width)] border-r border-[#1f3b5b] bg-[#12283f] lg:block"><SidebarNav role={role} />
+      <div role="separator" hidden={collapsed} tabIndex={collapsed ? -1 : 0} aria-label="Resize navigation" aria-orientation="vertical" aria-valuemin={216} aria-valuemax={380} aria-valuenow={width}
         className="absolute inset-y-0 -right-1 w-2 cursor-col-resize touch-none hover:bg-blue-400/20 focus-visible:bg-blue-400/30"
         onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(e.clientX)}} onDoubleClick={()=>resize(256)}
         onKeyDown={e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();resize(width+(e.key==="ArrowLeft"?-12:12))}}}/>
@@ -320,8 +328,20 @@ function DashboardInner({ allow }: { allow?: Role[] }) {
       <div className="dashboard-content lg:pl-[var(--nav-width)]">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-line bg-card/85 px-4 backdrop-blur-md sm:px-6">
           <div className="flex items-center gap-3">
-            <button className="rounded-lg p-2 text-ink hover:bg-lav-3 lg:hidden" onClick={() => setOpen(true)} data-testid="mobile-menu-button" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
+            <button className="rounded-lg p-2 text-ink hover:bg-lav-3 lg:hidden" onClick={() => setOpen(true)} data-testid="mobile-menu-button" aria-label="Open menu" aria-expanded={open}><Menu className="h-5 w-5" /></button>
             <div className="lg:hidden"><Logo size="sm" /></div>
+            <button
+              type="button"
+              aria-controls="dashboard-sidebar"
+              aria-expanded={!collapsed}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              onClick={() => setCollapsed(value => !value)}
+              className="hidden size-9 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-lav-3 hover:text-violet-brand focus-visible:ring-2 focus-visible:ring-blue-500 lg:grid"
+              data-testid="toggle-sidebar"
+            >
+              {collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
+            </button>
             <span className="hidden rounded-lg bg-lav-2 px-3 py-1 text-xs font-semibold capitalize text-violet-deep lg:inline" data-testid="role-badge">{role} portal</span>
           </div>
           <div className="flex items-center gap-2">

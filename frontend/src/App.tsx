@@ -1,3 +1,4 @@
+import { ReceiptCheck } from "@/pages/ReceiptCheck";
 import { Subscription } from "@/pages/Subscription";
 import { Routes, Route, Navigate, useLocation, useNavigate, type Location } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
@@ -60,6 +61,7 @@ export default function App() {
           <Route path="/admin" element={<AdminHome />} />
         </Route>
         <Route element={<DashboardLayout />}>
+          <Route path="/receipts/:id" element={<ReceiptCheck />} />
           <Route path="/messages" element={<Messages />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/settings" element={<SettingsPage />} />

@@ -32,11 +32,12 @@ const secondary = "inline-flex items-center justify-center gap-2 rounded-lg bord
 const primary = "inline-flex items-center justify-center gap-2 rounded-lg bg-violet-brand px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-deep disabled:opacity-50";
 
 function EditContactDialog({record,open,onClose,onRecord,onReverify}:{record:Kyc;open:boolean;onClose:()=>void;onRecord:(k:Kyc)=>void;onReverify:()=>void}){
+  const [whatsapp,setWhatsapp]=useState(record.personal.whatsapp ?? "");
   const [phone,setPhone]=useState(record.personal.alt_phone);
   const [email,setEmail]=useState(record.business.business_email);
   const [bio,setBio]=useState(record.business.description);
   const save=useMutation({
-    mutationFn:()=>apiPatch<Kyc>("/owner/kyc/profile",{alt_phone:phone,business_email:email,description:bio}),
+    mutationFn:()=>apiPatch<Kyc>("/owner/kyc/profile",{alt_phone:phone,whatsapp,business_email:email,description:bio}),
     onSuccess:k=>{onRecord(k);toast.success("Profile updated");onClose();},
   });
   return <Dialog open={open} onOpenChange={v=>{if(!v&&!save.isPending)onClose();}}>
@@ -45,6 +46,10 @@ function EditContactDialog({record,open,onClose,onRecord,onReverify}:{record:Kyc
       <form className="space-y-4" onSubmit={e=>{e.preventDefault();save.mutate();}}>
         <label className="block text-sm font-medium text-ink">Support email<input className={field} type="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} placeholder="support@example.com" data-testid="owner-edit-support-email" disabled={save.isPending}/></label>
         <label className="block text-sm font-medium text-ink">Alternate mobile number<input className={field} type="tel" maxLength={30} value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+91" data-testid="owner-edit-alt-phone" disabled={save.isPending}/></label>
+        <label className="block text-sm font-medium text-ink">Public WhatsApp number
+          <input className={field} type="tel" maxLength={30} value={whatsapp} onChange={e=>setWhatsapp(e.target.value)} placeholder="+91 98765 43210" data-testid="owner-edit-whatsapp" disabled={save.isPending}/>
+          <span className="mt-1 block text-xs font-normal text-ink-2">Shared on all your hostel listings. Clear the number to remove the WhatsApp link.</span>
+        </label>
         <label className="block text-sm font-medium text-ink">Host introduction<textarea rows={4} className={field+" resize-y"} maxLength={2000} value={bio} onChange={e=>setBio(e.target.value)} data-testid="owner-edit-description" disabled={save.isPending}/><span className="mt-1 block text-right text-xs text-ink-2">{bio.length}/2000</span></label>
         <div className="flex items-start gap-3 rounded-lg bg-lav-3 p-3.5"><Lock className="mt-0.5 h-4 w-4 shrink-0 text-violet-brand"/><div className="text-xs leading-5 text-ink-2">Change your legal name, primary phone, photograph, address, business details or identity documents through re-verification. <button type="button" className="font-semibold text-violet-brand hover:underline" disabled={save.isPending} onClick={()=>{onClose();onReverify();}}>Start re-verification</button></div></div>
         {save.isError&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-200">{errMsg(save.error,"Unable to update profile.")}</p>}
