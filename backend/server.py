@@ -64,7 +64,7 @@ async def root():
 @api_router.get("/health")
 async def health():
     # A public, non-sensitive marker for checking that Vite reaches the current API.
-    return {"status": "ok", "service": "residential-nexus", "upload_api": UPLOAD_API_VERSION}
+    return {"status": "ok", "service": "residential-nexus", "upload_api": UPLOAD_API_VERSION, "student_documents_api": 2}
 
 @api_router.post("/status", response_model=StatusCheck)
 async def create_status_check(input: StatusCheckCreate):

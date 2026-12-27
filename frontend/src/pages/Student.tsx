@@ -1,5 +1,5 @@
-import { Roommates, RentHistory } from "@/components/StayDetails";
-import { ChatLink } from "@/components/Allocation";
+import { RentHistory } from "@/components/StayDetails";
+import { StayOverview } from "@/components/StayOverview";
 import { stayLength } from "@/lib/format";
 import { ChargeMark, PreviousAttachment, Receipt } from "@/components/FinanceTools";
 import {PayButton} from "@/components/Collections"
@@ -10,7 +10,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   AlertTriangle, ArrowRight, CalendarDays, Clock, CreditCard, Download, Eye, FileText, Heart,
-  Minus, Plus, Search, ShoppingBag, Sparkles, Star, Wallet as WalletIcon, Home,
+  Minus, Plus, ReceiptText, Search, ShoppingBag, Sparkles, Star, Wallet as WalletIcon, Home,
 } from "lucide-react";
 import { apiDownload, apiGet, apiPost, errMsg } from "@/lib/api";
 import type { Complaint, FoodCategory, FoodCook, FoodDish, FoodOrder, Payment, PropertyCard, Recommendation, StudentDashboard, WalletState } from "@/lib/types";
@@ -110,28 +110,22 @@ export function MyStay() {
       <StudentActions/>
       {d.isLoading ? <div className="card-soft h-40 animate-pulse" /> : !s ? <NoStay /> : (
         <Tabs value={tab} onValueChange={(v) => setSp({ tab: String(v) })}>
-          <TabsList variant="line" className="mb-5 w-full justify-start overflow-x-auto">
-            {[["overview", "Overview"], ["rent", "Rent Payment"], ["agreement", "Agreement"], ["bills", "Bills"], ["report", "Report"]].map(([v, l]) => <TabsTrigger key={v} value={v} data-testid={`stay-tab-${v}`}>{l}</TabsTrigger>)}
+          <TabsList variant="line" className="mb-3 grid !h-auto w-full grid-cols-5 gap-0 p-0 sm:mb-5">
+            {([
+              ["overview","Overview","Overview",Home],
+              ["rent","Rent Payment","Rent",CreditCard],
+              ["agreement","Agreement","Agreement",FileText],
+              ["bills","Bills","Bills",ReceiptText],
+              ["report","Report","Report",AlertTriangle],
+            ] as const).map(([v,label,short,Icon])=>(
+              <TabsTrigger key={v} value={v} data-testid={"stay-tab-"+v} aria-label={label}
+                className="h-auto min-w-0 flex-col gap-1 px-0 py-2 text-[10px] min-[360px]:text-[11px] data-active:text-blue-700 after:bg-blue-700 sm:flex-row sm:gap-2 sm:text-sm">
+                <Icon size={16}/><span className="sm:hidden">{short}</span><span className="hidden sm:block">{label}</span>
+              </TabsTrigger>
+            ))}
           </TabsList>
           <TabsContent value="overview">
-          <Roommates stay={s}/>
-          {!!s.property?.house_rules?.length&&<section className="card-soft mb-5 p-5"><h2 className="font-semibold">Hostel rules</h2><ul className="mt-2 list-disc space-y-1 pl-5 text-sm break-words">{s.property.house_rules.map((rule,i)=><li key={i}>{rule}</li>)}</ul></section>}
-            <div className="grid gap-5 lg:grid-cols-2">
-              <div className="card-soft p-5" data-testid="stay-details-card">
-                <div className="flex items-center justify-between"><p className="font-semibold text-ink">Stay details</p><ChatLink id={s.conversation_id}/></div>
-                {[["Check-in", fmtDate(s.check_in)],["Length of stay",stayLength(s)],["Bed",String(s.bed??"—")],["Monthly rent",inr(s.rent_amount)],["Security deposit",inr(s.deposit_amount)],["Address",s.property?.address||"—"], ["Room Type", roomTypeLabel(s.room_type)], ["Room", `${s.room_number} · Floor ${s.floor}`], ["Agreement",s.agreement_signed?"Signed":"Signature pending"], ["Owner", s.owner.name], ["Owner Phone", s.owner.phone || "—"]].map(([k, v]) => (
-                  <div key={k} className="flex justify-between border-b border-line py-2.5 text-sm last:border-0"><span className="text-ink-2">{k}</span><span className="font-semibold text-ink">{v}</span></div>
-                ))}
-              </div>
-              <div className="card-soft p-5">
-                <p className="font-bold text-ink">Quick Actions</p>
-                <div className="mt-3 space-y-2">
-                  {[["rent", "Pay Rent", <CreditCard key="c" className="h-4 w-4" />], ["agreement", "View Agreement", <FileText key="f" className="h-4 w-4" />], ["report", "Report an Issue", <AlertTriangle key="a" className="h-4 w-4" />]].map(([t, l, ic]) => (
-                    <button key={t as string} onClick={() => setSp({ tab: t as string })} className="flex w-full items-center gap-3 rounded-xl border border-line px-4 py-3 text-sm font-medium text-ink transition-colors hover:border-violet-brand hover:text-violet-brand" data-testid={`stay-quick-${t}`}>{ic}{l}</button>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <StayOverview key={s.id} stay={s} onTab={tab=>setSp({tab})}/>
           </TabsContent>
           <TabsContent value="rent">
             <RentHistory stay={s}/>

@@ -118,6 +118,8 @@ def test_admission(monkeypatch):
         b = post("/bookings", request)
         assert b["status"] == "new" and not b["payment_id"]
         cid = b["conversation_id"]
+        assert post("/student/properties/" + pid + "/conversation")["id"] == cid
+        assert get("/conversations")[0]["peer_name"] == owner["full_name"]
         chat = "/conversations/" + cid + "/messages"
         assert "desk" in get(chat)[0]["text"]
         who = outsider
@@ -125,6 +127,10 @@ def test_admission(monkeypatch):
         post(chat, {"text": "no"}, 404)
         who = owner
         assert get("/conversations")[0]["peer_id"] == student["user_id"]
+        row = get("/conversations")[0]
+        assert row["unread"] and row["city"] == "Kolkata" and row["peer_role"] == "student"
+        post("/conversations/" + cid + "/read/" + row["last_id"])
+        assert not get("/conversations")[0]["unread"]
         post(chat, {"text": "Yes, for each resident"})
         post("/owner/bookings/" + b["id"] + "/reject")
         who = student
@@ -151,6 +157,18 @@ def test_admission(monkeypatch):
                 city="Kolkata",
                 college="College",
                 course="CSE",
+                study_year="Year 2",
+                institute_type="College",
+                blood_group="Unknown",
+                state="West Bengal",
+                district="Kolkata",
+                pincode="700001",
+                college_state="West Bengal",
+                college_district="Kolkata",
+                college_pincode="700107",
+                college_city="Kolkata",
+                college_address="Campus Road",
+                guardian_relation="Father",
                 guardian_phone="1234567899",
                 guardian_name="Sample",
             ),
@@ -166,6 +184,49 @@ def test_admission(monkeypatch):
         )
         for kind in ["photo", "signature", "institute", "government", "guardian"]:
             assert c.post("/api/student/admission/" + kind, files=files).is_success
+        options = get("/student/admission")
+        assert options["ready"] and options["completed"] == options["total"]
+        assert get("/health")["student_documents_api"] == 2
+        assert c.patch("/api/me", json={"guardian_relation": ""}).is_success
+        assert "guardian_relation" in get("/student/admission")["missing"]
+        post(accept, answer, 422)
+        assert c.patch(
+            "/api/me", json={"guardian_relation": "Mother", "alternate_name": "Guardian 2"}
+        ).is_success
+        assert not get("/student/admission")["ready"]
+        assert c.patch("/api/me", json={"alternate_name": "", "full_name": "Updated Name"}).is_success
+        assert c.patch("/api/me", json={"blood_group": "bad"}).status_code == 422
+        assert c.patch("/api/me", json={"college_pincode": "700"}).status_code == 422
+        upload = "/api/student/documents"
+        assert (
+            c.post(upload, data={"kind": "guardian", "document_type": "College ID"}, files=files).status_code
+            == 422
+        )
+        for key in options["options"]:
+            data = {"kind": key, "document_type": options["options"][key][-1]}
+            assert c.post(upload, data=data, files=files).is_success
+            preview = c.get(upload + "/" + key)
+            assert preview.content.startswith(b"\xff\xd8") and "private" in preview.headers["cache-control"]
+        pdf = io.BytesIO()
+        Image.new("RGB", (32, 32), "green").save(pdf, format="PDF")
+        attachment = {"file": ("proof.pdf", pdf.getvalue(), "application/pdf")}
+        assert (
+            c.post(
+                upload, data={"kind": "photo", "document_type": "Recent portrait"}, files=attachment
+            ).status_code
+            == 422
+        )
+        assert c.post(
+            upload, data={"kind": "address", "document_type": "Utility bill"}, files=attachment
+        ).is_success
+        assert c.get(upload + "/address").content == pdf.getvalue()
+        assert get("/student/admission")["types"]["guardian"] == "Driving licence"
+        who = mate
+        assert c.get(upload + "/guardian").status_code == 404
+        who = owner
+        assert c.get(upload + "/photo").status_code == 403
+        assert get("/conversations")[0]["peer_name"] == "Updated Name"
+        who = student
         held = post(accept, answer)
         pay = held["payment_id"]
         session = post("/payments/checkout", dict(payment_id=pay, origin_url="http://localhost:3000"))
@@ -174,7 +235,11 @@ def test_admission(monkeypatch):
         assert c.get("/api/pdf/receipt/" + pay).content.startswith(b"%PDF")
         post("/bookings/" + b["id"] + "/release", status=409)
         who = owner
-        stamp = get(url + "/submission")["submitted_at"]
+        submitted = get(url + "/submission")
+        assert submitted["types"]["address"] == "Utility bill"
+        assert c.get("/api" + url + "/submission/address").content == pdf.getvalue()
+        assert submitted["profile"]["guardian_relation"] == "Mother"
+        stamp = submitted["submitted_at"]
         assignment = dict(room_id=r2["id"], bed=2, check_in=today, reviewed=True, submitted_at=stamp)
         who = student
         post("/student/bookings/" + b["id"] + "/submit")
@@ -184,6 +249,9 @@ def test_admission(monkeypatch):
         post(url + "/approve", {**assignment, "bed": 1}, 409)
         sid = post(url + "/approve", assignment)["stay_id"]
         post(url + "/approve", assignment, 409)
+        emergency = get(base + "/tenant-profile/" + student["user_id"])["resident"]
+        assert emergency["guardian_relation"] == "Mother" and emergency["blood_group"] == "Unknown"
+        assert "medical_notes" not in emergency
         endpoint = "/owner/stays/" + sid + "/increases"
         pct = dict(
             mode="percent",
@@ -209,3 +277,22 @@ def test_admission(monkeypatch):
         assert stay["original_rent"] == 6000 and stay["rent_amount"] == 6500 and len(stay["increases"]) == 2
         assert "PRIVATE" not in str(stay["roommates"]) and stay["roommates"][0]["name"] == "Mate"
         assert sorted(x["amount"] for x in get("/student/payments")) == [850, 6000]
+
+        assert stay["beds"] == [{"bed": 1, "status": "occupied"}, {"bed": 2, "status": "mine"}]
+        assert set(stay["roommates"][0]) == {"name", "bed", "college", "course", "study_year"}
+        review = "/api/student/stays/" + sid + "/review"
+        body = {"rating": 4, "comment": "Quiet rooms, helpful staff."}
+        who = mate
+        assert c.put(review, json=body).status_code == 404
+        who = owner
+        assert c.put(review, json=body).status_code == 403
+        who = student
+        for invalid in [{"comment": " "}, {"rating": 0}, {"rating": 6}, {"rating": True}]:
+            assert c.put(review, json={**body, **invalid}).status_code == 422
+        assert c.put(review, json=body).is_success
+        assert get("/student/dashboard")["stay"]["review"]["comment"] == body["comment"]
+        assert c.put(review, json={**body, "rating": 5}).is_success
+        listing = get("/properties/" + pid)
+        assert listing["rating"] == 5 and listing["reviews_count"] == 1
+        assert set(listing["reviews"][0]) == {"rating", "comment", "updated_at"}
+        assert "Updated Name" not in str(listing["reviews"])

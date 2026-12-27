@@ -271,6 +271,9 @@ async def property_detail(property_id: str):
     return {
         **full_view(p),
         "rooms": list(groups.values()),
+        "reviews": await db.stay_reviews.find(
+            {"property_id":property_id},{"rating":1,"comment":1,"updated_at":1,"id":0}
+        ).sort("updated_at",-1).to_list(10),
         "room_configs": [],
         "house_rules": p.get("rules", {}).get("house_rules", []),
         "business_date": today_iso(),

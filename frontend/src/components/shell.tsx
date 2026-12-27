@@ -160,9 +160,11 @@ export function PropertyCardView({ p, wished, onWish, testid, landing }: { landi
             <a href={propertyMapsUrl(p)} target="_blank" rel="noreferrer" aria-label={`View ${p.name} on Google Maps`} title="View on Google Maps" className="mr-1 inline-flex shrink-0 items-center justify-center rounded-md p-1 text-[#1765C0] hover:bg-[#EFF5FC]" data-testid={`property-map-link-${p.id}`}>
               <MapPin className="h-3.5 w-3.5" />
             </a>
+            {p.reviews_count > 0 ? <>
             <Star className="h-3.5 w-3.5 fill-[#F59E0B] text-[#F59E0B]" />
             <span>{p.rating.toFixed(1)}</span>
-            <span className="font-normal text-[#667B93]">({p.reviews_count} reviews)</span>
+            <span className="font-normal text-[#667B93]">({p.reviews_count} {p.reviews_count === 1 ? "review" : "reviews"})</span>
+            </> : <span className="font-normal text-ink-2">No reviews yet</span>}
           </div>
 
           <p className="mt-1 flex items-center gap-1 truncate text-xs text-[#667B93]">

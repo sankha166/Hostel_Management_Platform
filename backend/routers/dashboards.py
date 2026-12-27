@@ -159,9 +159,12 @@ async def student_dashboard(member: dict = Depends(current_member)):
     q = {} if member["role"] == "admin" else {"student_id": member["user_id"]}
     stay = await db.stays.find_one({**q, "status": {"$in": ["active", "notice_given"]}},
                                    {"_id": 0}, sort=[("created_at", -1)])
+    from routers.messages import unread
+    convos = await db.conversations.find({"participants": member["user_id"]}).to_list(None)
+    unread_count = sum(unread(c,member["user_id"]) for c in convos)
     if not stay:
         return {"stay": None, "next_due": None, "pending_bills": [], "recent_payments": [],
-                "wallet_balance": 0.0, "unread_messages": 0}
+                "wallet_balance": 0.0, "unread_messages": unread_count}
     from routers.stays import _stay_view
     view = await _stay_view(stay)
     await db.payments.update_many(
@@ -177,7 +180,7 @@ async def student_dashboard(member: dict = Depends(current_member)):
     for entry in paid:entry.pop("template",None)
     txns = await db.wallet_txns.find({"student_id": stay["student_id"]}, {"_id": 0}).to_list(500)
     balance = round(sum(t["amount"] if t["type"] == "credit" else -t["amount"] for t in txns), 2)
-    convos = await db.conversations.find({"participants": member["user_id"]}, {"_id": 0}).to_list(50)
+
 
     next_due = None
     if rent_due:
@@ -192,6 +195,6 @@ async def student_dashboard(member: dict = Depends(current_member)):
         "pending_bills": bills,
         "recent_payments": paid,
         "wallet_balance": balance,
-        "unread_messages": len(convos),
+        "unread_messages": unread_count,
         "due_anchor": next_due_date(),
     }

@@ -21,7 +21,12 @@ export function ChatLink({ id }: { id?: string }) {
   ) : null;
 }
 
-type Submission = { submitted_at: string; profile: Record<string, string>; documents: string[] };
+type Submission = {
+  types?: Record<string, string>;
+  submitted_at: string;
+  profile: Record<string, string>;
+  documents: string[];
+};
 type Option = {
   room_id: string;
   room_number: string;
@@ -75,33 +80,52 @@ export function StudentSubmission({
             ["email", "Email"],
             ["phone", "Phone"],
             ["gender", "Gender"],
+            ["blood_group", "Blood group"],
             ["city", "City"],
+            ["district", "District"],
+            ["state", "State"],
+            ["pincode", "PIN"],
             ["college", "Institute"],
             ["course", "Course"],
+            ["study_year", "Study year"],
+            ["college_address", "Campus"],
+            ["college_city", "Campus city"],
+            ["college_district", "Campus district"],
+            ["college_state", "Campus state"],
+            ["college_pincode", "Campus PIN"],
+            ["guardian_relation", "Relationship"],
+            ["alternate_name", "Alternate contact"],
+            ["alternate_relation", "Relationship"],
+            ["alternate_phone", "Alternate phone"],
             ["guardian_name", "Guardian"],
             ["guardian_phone", "Guardian phone"],
             ["address", "Address"],
-          ].map(([key, label]) => (
-            <div key={key}>
-              <dt className="text-xs text-ink-2">{label}</dt>
-              <dd>{key === "dob" ? fmtDate(data.profile[key]) : data.profile[key]}</dd>
-            </div>
-          ))}
+          ]
+            .filter(([key]) => data.profile[key])
+            .map(([key, label]) => (
+              <div key={key}>
+                <dt className="text-xs text-ink-2">{label}</dt>
+                <dd>{key === "dob" ? fmtDate(data.profile[key]) : data.profile[key]}</dd>
+              </div>
+            ))}
         </dl>
       </div>
       <div className="flex flex-wrap gap-2">
-        {docs.map(([key, label, Icon]) => (
-          <a
-            href={"/api" + url + "/" + key}
-            className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-3 py-2 text-xs font-medium text-blue-800"
-            key={key}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <Icon size={14} />
-            {label} <ExternalLink size={12} />
-          </a>
-        ))}
+        {docs
+          .filter(([key]) => data.documents.includes(key))
+          .map(([key, label, Icon]) => (
+            <a
+              href={"/api" + url + "/" + key}
+              className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-3 py-2 text-xs font-medium text-blue-800"
+              key={key}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Icon size={14} />
+              {label}
+              {data.types?.[key] ? " · " + data.types[key] : ""} <ExternalLink size={12} />
+            </a>
+          ))}
       </div>
       {onCheck && (
         <label className="flex items-start gap-2 text-sm">

@@ -10,13 +10,108 @@ from routers.admission import show_file
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 
-from lib.authz import current_member, not_found, owner_member
+from lib.authz import current_member, not_found, owner_member, require_role
+from lib.inventory import bed_map
+from routers.properties import card_view
 from lib.db import db
 from lib.pdfgen import agreement_pdf
 from lib.util import now_iso, today_iso
 from pydantic import BaseModel, Field
 
 router = APIRouter()
+
+
+def review_view(review):
+    return {k: review[k] for k in ("rating", "comment", "updated_at")} if review else None
+
+
+class ReviewIn(BaseModel):
+    rating: int = Field(ge=1, le=5, strict=True)
+    comment: str = Field(min_length=1, max_length=1000)
+
+
+@router.put("/student/stays/{sid}/review")
+async def review_stay(sid: str, body: ReviewIn, member: dict = Depends(require_role("student"))):
+    scope = {"id": sid, "student_id": member["user_id"], "status": {"$in": ["active", "notice_given"]}}
+    stay = await db.stays.find_one(scope)
+    if not stay:
+        raise not_found()
+    pid = stay["property_id"]
+    async with db.atomic(pid):
+        stay = await db.stays.find_one({**scope, "property_id": pid})
+        prop = await db.properties.find_one({"id": pid})
+        if not stay or not prop:
+            raise not_found()
+        if not stay.get("check_in") or stay["check_in"][:10] > today_iso():
+            raise HTTPException(409, "You can review your hostel after check-in.")
+        if not body.comment.strip():
+            raise HTTPException(422, "Write a short review of your stay")
+        review = {
+            "property_id": pid,
+            "rating": body.rating,
+            "comment": body.comment.strip(),
+            "updated_at": now_iso(),
+        }
+        old = await db.stay_reviews.find_one({"id": sid})
+        await db.stay_reviews.update_one({"id": sid}, {"$set": review}, upsert=True)
+        # Preserve ratings from before written reviews were available, without rounding each update.
+        count = prop.get("reviews_count", 0)
+        total = prop.get("rating_total", prop.get("rating", 0) * count)
+        total += body.rating - (old["rating"] if old else 0)
+        count += 0 if old else 1
+        await db.properties.update_one(
+            {"id": pid},
+            {"$set": {"rating_total": total, "reviews_count": count, "rating": round(total / count, 2)}},
+        )
+        return review_view(review)
+
+
+async def room_view(stay):
+    if not stay.get("room_id"):
+        return [], []
+    scope = {"room_id": stay["room_id"], "property_id": stay["property_id"]}
+    room = await db.rooms.find_one({"id": scope["room_id"], "property_id": scope["property_id"]})
+    residents = await db.stays.find({**scope, "status": {"$in": ["active", "notice_given"]}}).to_list(None)
+    by_id = {r["id"]: r for r in residents}
+    used = bed_map(room or {"id": scope["room_id"], "beds_occupied": len(residents)}, residents)
+    holds = await db.bookings.find({**scope, "status": {"$in": ["invited", "holding"]}}, {"bed": 1}).to_list(
+        None
+    )
+    for hold in holds:
+        if hold.get("bed"):
+            used.setdefault(hold["bed"], "reserved")
+    capacity = (room or {}).get("beds_total") or max(used, default=0)
+    ids = [r["student_id"] for r in residents if r["id"] != stay["id"]]
+    people = (
+        {
+            u["user_id"]: u
+            for u in await db.users.find(
+                {"user_id": {"$in": ids}},
+                {"user_id": 1, "full_name": 1, "college": 1, "course": 1, "study_year": 1},
+            ).to_list(None)
+        }
+        if ids
+        else {}
+    )
+    beds, roommates = [], []
+    for number in range(1, capacity + 1):
+        occupant = by_id.get(used.get(number))
+        status = "reserved" if number in used else "vacant"
+        if occupant and occupant["id"] == stay["id"]:
+            status = "mine"
+        elif occupant and (occupant.get("check_in") or "")[:10] <= today_iso():
+            status = "occupied"
+            saved = occupant.get("resident") or {}
+            person = people.get(occupant["student_id"], {})
+            roommates.append(
+                {
+                    "name": occupant.get("student_name") or person.get("full_name") or "Resident",
+                    "bed": number,
+                    **{k: person.get(k) or saved.get(k, "") for k in ("college", "course", "study_year")},
+                }
+            )
+        beds.append({"bed": number, "status": status})
+    return beds, roommates
 
 
 async def _stay_view(stay: dict) -> dict:
@@ -30,32 +125,16 @@ async def _stay_view(stay: dict) -> dict:
         if stay.get("owner_id")
         else None
     )
-    roommates = []
-    if stay.get("room_id"):
-        others = await db.stays.find(
-            {
-                "room_id": stay["room_id"],
-                "property_id": stay["property_id"],
-                "student_id": {"$ne": stay["student_id"]},
-                "status": {"$in": ["active", "notice_given"]},
-            }
-        ).to_list(None)
-        for other in others:
-            person = other.get("resident") or {}
-            roommates.append(
-                {
-                    "name": other.get("student_name", "Resident"),
-                    "bed": other.get("bed"),
-                    "college": person.get("college", ""),
-                    "course": person.get("course", ""),
-                }
-            )
+    beds, roommates = await room_view(stay)
+    review = await db.stay_reviews.find_one({"id": stay["id"]})
     return {
         **stay,
         "roommates": roommates,
+        "beds": beds,
+        "review": review_view(review),
         "business_date": today_iso(),
         "property": {
-            **{k: v for k, v in (p or {}).items() if k not in ("rules", "docs")},
+            **(card_view(p) if p else {}),
             "house_rules": (p or {}).get("rules", {}).get("house_rules", []),
         },
         "owner": {
@@ -197,7 +276,17 @@ async def tenant_profile(pid: str, student_id: str, member: dict = Depends(owner
                 {
                     k: v
                     for k, v in data["profile"].items()
-                    if k in fields or k in ("guardian_name", "guardian_phone")
+                    if k in fields
+                    or k
+                    in (
+                        "guardian_name",
+                        "guardian_phone",
+                        "guardian_relation",
+                        "alternate_name",
+                        "alternate_relation",
+                        "alternate_phone",
+                        "blood_group",
+                    )
                 }
             )
             resident["avatar_url"] = "/api/owner/bookings/" + submitted["id"] + "/submission/photo"

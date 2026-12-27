@@ -68,6 +68,18 @@ def test_property_workflow(monkeypatch):
                 gender="Other",
                 college="Test University",
                 course="CSE",
+                study_year="Year 2",
+                institute_type="College",
+                blood_group="Unknown",
+                state="West Bengal",
+                district="Kolkata",
+                pincode="700001",
+                college_state="West Bengal",
+                college_district="Kolkata",
+                college_pincode="700107",
+                college_city="Kolkata",
+                college_address="Campus Road",
+                guardian_relation="Father",
                 address="Test Road",
                 city="Kolkata",
                 guardian_name="Guardian",
@@ -275,7 +287,9 @@ def test_property_workflow(monkeypatch):
         who = other
         assert c.get("/api/student/stay").json()["bed"] == 1
         assert c.get("/api/student/stay").json()["roommates"] == [
-            dict(name=student["full_name"], bed=2, college="Test University", course="CSE")
+            dict(
+                name=student["full_name"], bed=2, college="Test University", course="CSE", study_year="Year 2"
+            )
         ]
         assert c.get("/api/properties/" + pid).json()["beds_available"] == 0
         x = c.get("/api/student/stay").json()

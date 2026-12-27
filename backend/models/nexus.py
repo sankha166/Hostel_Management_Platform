@@ -35,6 +35,21 @@ class Profile(BaseModel):
     guardian_name: str = ""
     guardian_phone: str = ""
     medical_notes: str = ""
+    blood_group: str = ""
+    state: str = ""
+    district: str = ""
+    pincode: str = ""
+    institute_type: str = ""
+    study_year: str = ""
+    college_address: str = ""
+    college_city: str = ""
+    college_state: str = ""
+    college_district: str = ""
+    college_pincode: str = ""
+    guardian_relation: str = ""
+    alternate_name: str = ""
+    alternate_phone: str = ""
+    alternate_relation: str = ""
     # owner fields
     business_name: str = ""
     business_address: str = ""
@@ -62,7 +77,22 @@ class ProfileUpdate(BaseModel):
     city: str | None = None
     guardian_name: str | None = None
     guardian_phone: str | None = None
-    medical_notes: str | None = None
+    medical_notes: str | None = Field(None, max_length=1000)
+    blood_group: str | None = Field(None, max_length=120)
+    state: str | None = Field(None, max_length=120)
+    district: str | None = Field(None, max_length=120)
+    pincode: str | None = Field(None, max_length=120)
+    institute_type: str | None = Field(None, max_length=120)
+    study_year: str | None = Field(None, max_length=120)
+    college_address: str | None = Field(None, max_length=350)
+    college_city: str | None = Field(None, max_length=120)
+    college_state: str | None = Field(None, max_length=120)
+    college_district: str | None = Field(None, max_length=120)
+    college_pincode: str | None = Field(None, max_length=120)
+    guardian_relation: str | None = Field(None, max_length=120)
+    alternate_name: str | None = Field(None, max_length=120)
+    alternate_phone: str | None = Field(None, max_length=120)
+    alternate_relation: str | None = Field(None, max_length=120)
     business_name: str | None = None
     business_address: str | None = None
     upi_id: str | None = None

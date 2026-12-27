@@ -22,6 +22,21 @@ export interface Profile {
   guardian_name: string;
   guardian_phone: string;
   medical_notes: string;
+  blood_group?: string;
+  state?: string;
+  district?: string;
+  pincode?: string;
+  institute_type?: string;
+  study_year?: string;
+  college_address?: string;
+  college_city?: string;
+  college_state?: string;
+  college_district?: string;
+  college_pincode?: string;
+  guardian_relation?: string;
+  alternate_name?: string;
+  alternate_phone?: string;
+  alternate_relation?: string;
   business_name: string;
   business_address: string;
   upi_id: string;
@@ -165,6 +180,7 @@ export interface Room {
 }
 
 export interface PropertyDetail extends PropertyFull {
+  reviews?:HostelReview[];
   business_date?:string;
   quick?:boolean;house_rules:string[];
   rooms: (Quote & {label:string;room_type:Room["room_type"];max_price:number;beds_left:number})[];
@@ -253,11 +269,15 @@ export interface OwnerLite {
   avatar_url?: string;
 }
 
+export interface HostelReview {rating:number;comment:string;updated_at:string}
+export interface RoommateCard {name:string;bed?:number;college?:string;course?:string;study_year?:string}
 export interface Stay {
   business_date?:string;
   increases?: {id:string; previous:number;rent:number;mode:"percent"|"amount";value:number;note:string;at:string;document:boolean}[];
   booking_id?:string; original_rent?:number; conversation_id?:string;house_rules?:string[];
-  roommates?:{name:string;bed?:number;college?:string;course?:string}[];
+  roommates?:RoommateCard[];
+  beds?:{bed:number;status:"mine"|"occupied"|"reserved"|"vacant"}[];
+  review?:HostelReview|null;
 
   advance?:number;bed?:number;signature?:string;resident?:{college?:string;course?:string;city?:string;guardian_name?:string;guardian_phone?:string;phone?:string;email?:string;avatar_url?:string;full_name?:string};
   id: string;
@@ -406,6 +426,7 @@ export interface WalletState {
 }
 
 export interface ConversationView {
+  city?:string;thumbnail?:string;last_id?:string;unread?:boolean;available?:boolean;sent_by_me?:boolean;
   id: string;
   peer_id: string;
   peer_name: string;

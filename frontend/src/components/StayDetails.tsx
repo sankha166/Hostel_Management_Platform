@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { FileText, TrendingUp, UsersRound } from "lucide-react";
+import { FileText, TrendingUp } from "lucide-react";
 import { apiDownload, apiPost, errMsg } from "@/lib/api";
 import { toast } from "sonner";
-import { fmtDate, initials, inr } from "@/lib/format";
+import { fmtDate, inr } from "@/lib/format";
 import type { Stay } from "@/lib/types";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { FilePicker, fileData } from "./FinanceTools";
@@ -176,33 +176,3 @@ export function RentHistory({ stay }: { stay: Stay }) {
   );
 }
 
-export function Roommates({ stay }: { stay: Stay }) {
-  if (!stay.roommates?.length) return null;
-  return (
-    <section className="card-soft mb-5 p-5">
-      <h2 className="flex items-center gap-2 font-semibold">
-        <UsersRound size={18} className="text-violet-brand" />
-        Your roommates <span className="text-xs font-normal text-ink-2">Room {stay.room_number}</span>
-      </h2>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {stay.roommates.map((m, i) => (
-          <details key={i} className="rounded-lg border border-line bg-card p-3 text-sm">
-            <summary className="flex cursor-pointer items-center gap-2">
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-blue-50 text-xs font-semibold text-blue-800">
-                {initials(m.name)}
-              </span>
-              <span className="min-w-0 flex-1 break-words">
-                {m.name}
-                <span className="block text-xs text-ink-2">{m.bed ? "Bed " + m.bed : "Roommate"}</span>
-              </span>
-              <span className="text-xs text-violet-brand">Profile ▾</span>
-            </summary>
-            <p className="mt-3 break-words border-t border-line pt-2 text-xs text-ink-2">
-              {[m.college, m.course].filter(Boolean).join(" · ") || "No education details added"}
-            </p>
-          </details>
-        ))}
-      </div>
-    </section>
-  );
-}

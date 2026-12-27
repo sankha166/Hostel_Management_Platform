@@ -7,6 +7,8 @@ from urllib.parse import quote
 from lib.authz import current_member, effective_role
 from lib.db import db
 from lib.util import now_iso
+from routers.admission import CHOICES
+from lib.kyc_validation import PIN_RE
 from models.nexus import BootstrapIn, MeResponse, Profile, ProfileUpdate
 
 router = APIRouter()
@@ -61,6 +63,13 @@ async def bootstrap_me(body: BootstrapIn, member: dict = Depends(current_member)
 @router.patch("/me", response_model=Profile)
 async def update_me(body: ProfileUpdate, member: dict = Depends(current_member)):
     changes = {k: v for k, v in body.model_dump().items() if v is not None}
+    if member["role"] == "student":
+        changes = {k: v.strip() for k, v in changes.items()}
+        for k, v in changes.items():
+            if v and k in CHOICES and v not in CHOICES[k]:
+                raise HTTPException(422, f"Select a valid {k.replace('_',' ')}")
+            if k.endswith("pincode") and v and not PIN_RE.fullmatch(v):
+                raise HTTPException(422, "Enter a six-digit PIN code")
     if not changes:
         raise HTTPException(status_code=422, detail="nothing to update")
     if member["role"] == "owner" and member.get("kyc_status") in ("pending", "verified", "rejected"):

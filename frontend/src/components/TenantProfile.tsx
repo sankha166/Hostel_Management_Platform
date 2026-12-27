@@ -31,7 +31,10 @@ export function exportPayments(pays: Payment[], filename = "payment-ledger.csv")
   const link = document.createElement("a"); link.href=url; link.download=filename; document.body.append(link); link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
-type Resident = NonNullable<Stay["resident"]>;
+type Resident = NonNullable<Stay["resident"]> & {
+  guardian_relation?: string; blood_group?: string;
+  alternate_name?: string; alternate_relation?: string; alternate_phone?: string;
+};
 type Snapshot = { resident: Resident; property_name: string; stays: Stay[]; bookings: Booking[]; payments: Payment[]; reports: Complaint[] };
 type Target = { propertyId: string; studentId: string; name: string; avatar?: string; stayId?: string };
 const tabs = ["Overview & allocation","Payment history","Documents","Activity log"] as const;
@@ -110,7 +113,9 @@ export function TenantProfileDialog({ target, onClose, initialTab=0 }: {target:T
       <div className="min-h-0 flex-1 overflow-y-auto bg-lav p-4 sm:p-6">
         {q.isLoading?<div className="rn-loading h-64"/>:q.isError?<div className="rounded-lg border border-line bg-card p-5"><p>Could not load this tenant profile.</p><button className="btn-outline mt-3" onClick={()=>q.refetch()}>Retry</button></div>:x&&<>
           {tab===0&&<div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.5fr)]">
-            <div className="space-y-4"><Panel title="Personal information" icon={<UserRound size={18}/>}><dl className="grid gap-3"><Data label="Email" value={r?.email}/><Data label="Phone" value={r?.phone}/><Data label="College" value={r?.college}/><Data label="Course" value={r?.course}/><Data label="City" value={r?.city}/><Data label="Guardian" value={[r?.guardian_name,r?.guardian_phone].filter(Boolean).join(" · ")}/></dl></Panel><Panel title="Recent activity" icon={<History size={18}/>}><div className="space-y-4">{activity.slice(0,4).map(a=><div key={a.id} className="border-l-2 border-blue-200 pl-3"><p className="text-xs text-ink-2">{fmtDate(a.date)}</p><p className="mt-1 font-medium">{a.text}</p><p className="text-xs text-ink-2">{a.detail}</p></div>)}{!activity.length&&<p className="text-ink-2">No activity yet.</p>}</div><button onClick={()=>setTab(3)} className="mt-4 text-xs font-medium text-violet-brand">View activity log →</button></Panel></div>
+            <div className="space-y-4"><Panel title="Personal information" icon={<UserRound size={18}/>}><dl className="grid gap-3"><Data label="Email" value={r?.email}/><Data label="Phone" value={r?.phone}/><Data label="College" value={r?.college}/><Data label="Course" value={r?.course}/><Data label="City" value={r?.city}/><Data label="Guardian" value={[r?.guardian_name,r?.guardian_relation,r?.guardian_phone].filter(Boolean).join(" · ")}/>
+            {r?.alternate_name&&<Data label="Second guardian" value={[r.alternate_name,r.alternate_relation,r.alternate_phone].filter(Boolean).join(" · ")}/>}
+            {r?.blood_group&&<Data label="Blood group (self-reported)" value={r.blood_group}/>}</dl></Panel><Panel title="Recent activity" icon={<History size={18}/>}><div className="space-y-4">{activity.slice(0,4).map(a=><div key={a.id} className="border-l-2 border-blue-200 pl-3"><p className="text-xs text-ink-2">{fmtDate(a.date)}</p><p className="mt-1 font-medium">{a.text}</p><p className="text-xs text-ink-2">{a.detail}</p></div>)}{!activity.length&&<p className="text-ink-2">No activity yet.</p>}</div><button onClick={()=>setTab(3)} className="mt-4 text-xs font-medium text-violet-brand">View activity log →</button></Panel></div>
             <div className="min-w-0 space-y-4">
               <div className="grid gap-3 md:grid-cols-3">
                 <Panel title="Room allocation" icon={<BedDouble size={18}/>}>{s?<><p className="text-lg font-semibold">Room {s.room_number||"—"}{s.bed?" · Bed "+s.bed:""}</p><p className="mt-1 text-xs capitalize text-ink-2">{s.room_type} · Floor {s.floor}</p><dl className="mt-4 space-y-3 border-t border-line pt-3"><Data label="Move-in" value={fmtDate(s.check_in)}/><Data label="Length of stay" value={stayLength(s)}/><Data label="Expected checkout" value={s.expected_check_out?fmtDate(s.expected_check_out):"Not scheduled"}/></dl></>:<p className="text-ink-2">No stay allocated yet.</p>}</Panel>

@@ -1,3 +1,4 @@
+import { ContactOwner } from "@/components/Inbox";
 import { ProfileGate, useAdmission } from "@/components/StudentProfile";
 import { HeroSnow, isChristmasSeason } from "@/components/Christmas";
 import { LandingOffer } from "@/components/LandingOffer";
@@ -73,7 +74,7 @@ function ExplorePropertyCard({ p, wished, onWish }: { p: PropertyCard; wished: b
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <a href={mapUrl} target="_blank" rel="noreferrer" aria-label={`View ${p.name} on Google Maps`} title="View on Google Maps" className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DCE5EF] text-[#1765C0] hover:bg-[#EFF5FC]" data-testid={`property-map-link-${p.id}`}><MapPin className="h-3.5 w-3.5" /></a>
-            <span className="flex items-center gap-1 rounded-lg bg-[#FFF4E8] px-2 py-1 text-xs font-bold text-[#A95108]"><Star className="h-3.5 w-3.5 fill-[#F07818] text-[#F07818]" />{p.rating.toFixed(1)}<span className="font-normal text-[#667B93]">({p.reviews_count})</span></span>
+            {p.reviews_count > 0 ? (<span className="flex items-center gap-1 rounded-lg bg-[#FFF4E8] px-2 py-1 text-xs font-bold text-[#A95108]"><Star className="h-3.5 w-3.5 fill-[#F07818] text-[#F07818]" />{p.rating.toFixed(1)}<span className="font-normal text-[#667B93]">({p.reviews_count})</span></span>) : <span className="rounded-lg bg-blue-50 px-2 py-1 text-xs font-medium text-blue-800">No reviews yet</span>}
           </div>
         </div>
         <div className="mt-4 flex flex-wrap gap-1.5 md:mt-2 md:max-h-12 md:overflow-hidden">
@@ -399,6 +400,7 @@ export function Explore() {
   const initialFilters = {
     ...emptyFilters,
     city: sp.get("city") || "",
+    pincode: sp.get("pincode") || "",
   };
   const [searchDraft, setSearchDraft] = useState(searchText);
   const [filterDraft, setFilterDraft] = useState(initialFilters);
@@ -451,6 +453,7 @@ export function Explore() {
     setPage(0);
     const params = new URLSearchParams();
     if (filterDraft.city) params.set("city", filterDraft.city);
+    if (filterDraft.pincode) params.set("pincode",filterDraft.pincode);
     if (searchDraft.trim()) params.set("q", searchDraft.trim());
     setSp(params, { replace: true });
   };
@@ -561,6 +564,16 @@ export function Explore() {
               <div>
                 <p className="text-sm font-bold text-[#17375F]" data-testid="explore-result-count">{props.isLoading ? "Loading listings…" : `Showing ${firstResult}–${lastResult} of ${total} properties`}</p>
                 <p className="mt-0.5 text-xs text-[#667B93]">{activeFilters ? "Results match your applied filters." : "Browse all active listings."}</p>
+                {appliedFilters.city && appliedFilters.pincode && <p className="mt-2 text-xs text-ink-2">
+                  PIN {appliedFilters.pincode} · <button className="font-medium text-blue-700" onClick={()=>{
+                    setAppliedFilters({...appliedFilters,pincode:""})
+                    setFilterDraft({...filterDraft,pincode:""})
+                    setPage(0)
+                    const params=new URLSearchParams(sp)
+                    params.delete("pincode")
+                    setSp(params,{replace:true})
+                  }}>Search all of {appliedFilters.city}</button>
+                </p>}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="sr-only" htmlFor="explore-sort">Sort listings</label>
@@ -636,13 +649,14 @@ export function PropertyPage() {
                     <h1 className="text-2xl font-extrabold text-ink" data-testid="property-name">{p.name}</h1>
                     <p className="mt-1 flex items-center gap-1 text-sm text-ink-2"><MapPin className="h-4 w-4" />{p.address}, {p.city}</p>
                   </div>
-                  <div className="flex items-center gap-1 rounded-xl bg-lav-3 px-3 py-1.5 text-sm font-bold"><Star className="h-4 w-4 fill-[#F59E0B] text-[#F59E0B]" />{p.rating.toFixed(1)} <span className="font-medium text-ink-2">({p.reviews_count})</span></div>
+                  {p.reviews_count > 0 ? (<div className="flex items-center gap-1 rounded-xl bg-lav-3 px-3 py-1.5 text-sm font-bold"><Star className="h-4 w-4 fill-[#F59E0B] text-[#F59E0B]" />{p.rating.toFixed(1)} <span className="font-medium text-ink-2">({p.reviews_count})</span></div>) : <span className="rounded-lg bg-blue-50 px-2 py-1 text-xs font-medium text-blue-800">No reviews yet</span>}
                 </div>
                 <p className="mt-4 text-sm leading-relaxed text-ink-2">{p.description}</p>
                 <div className="mt-4 flex flex-wrap gap-2">{p.amenities.map((a) => <span key={a} className="chip !text-xs">{a}</span>)}</div>
                 <div className="mt-4 flex flex-wrap gap-4 text-sm text-ink-2"><span className="capitalize">Type: <b className="text-ink">{p.type}</b></span><span>Occupancy: <b className="text-ink">{p.occupancy}%</b></span><span>Owner: <b className="text-ink">{p.owner_name}</b></span>{p.recommended_for && <span>For: <b className="text-ink">{p.recommended_for === "both" ? "Students & professionals" : p.recommended_for.replace("_", " ")}</b></span>}</div>
                 {(p.lat != null && p.lng != null) && <div className="mt-5"><MapView lat={p.lat} lng={p.lng} />
                   <a href={p.maps_url || googleMapsUrl(p.lat, p.lng)} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-violet-brand hover:underline" data-testid="property-google-maps-link"><MapPin className="h-3.5 w-3.5" />Get directions on Google Maps</a></div>}
+                {me?.profile.role==="student"&&<div className="mt-4"><ContactOwner pid={p.id}/></div>}
                 {p.contact_phone && <p className="mt-3 text-sm text-ink-2" data-testid="property-contact">Contact: <b className="text-ink">{p.contact_name || p.owner_name}</b> · <a href={`tel:${p.contact_phone.replace(/\s/g, "")}`} className="font-semibold text-violet-brand">{p.contact_phone}</a></p>}
               </div>
               <div className="card-soft p-5 sm:p-6">
@@ -656,6 +670,13 @@ export function PropertyPage() {
                   </button>)}
                 </div>
               </div>
+              {!!p.reviews?.length&&<section className="card-soft divide-y divide-line rounded-lg px-5">
+                <h2 className="py-4 font-semibold">Resident reviews</h2>
+                {p.reviews.map((r,i)=><article key={i} className="py-4 text-sm">
+                  <div className="flex flex-wrap items-center gap-2 font-medium"><Star size={16} className="fill-amber-400 text-amber-500"/>{r.rating} / 5 <span className="text-xs text-ink-2">Resident · {new Date(r.updated_at).toLocaleDateString("en-IN")}</span></div>
+                  <p className="mt-2 whitespace-pre-wrap break-words text-ink-2">{r.comment}</p>
+                </article>)}
+              </section>}
             </div>
             <aside className="lg:sticky lg:top-24 lg:self-start">
               <div className="card-soft p-5 sm:p-6" data-testid="booking-panel">
