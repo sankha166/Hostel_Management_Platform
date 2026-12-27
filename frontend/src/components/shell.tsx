@@ -76,7 +76,7 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl" data-testid="page-title">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink" data-testid="page-title">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-ink-2">{subtitle}</p>}
       </div>
       {action}
@@ -318,7 +318,7 @@ function DashboardInner({ allow }: { allow?: Role[] }) {
         </SheetContent>
       </Sheet>
       <div className="dashboard-content lg:pl-[var(--nav-width)]">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-line bg-white/85 px-4 backdrop-blur-md sm:px-6">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-line bg-card/85 px-4 backdrop-blur-md sm:px-6">
           <div className="flex items-center gap-3">
             <button className="rounded-lg p-2 text-ink hover:bg-lav-3 lg:hidden" onClick={() => setOpen(true)} data-testid="mobile-menu-button" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
             <div className="lg:hidden"><Logo size="sm" /></div>

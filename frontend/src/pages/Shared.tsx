@@ -1,3 +1,4 @@
+import { DashboardActivity } from "@/components/DashboardActivity";
 import {StudentProfile} from "@/components/StudentProfile";
 import { SignatureSettings } from "@/components/PaymentSignature";
 import { useEffect, useState } from "react";
@@ -121,11 +122,11 @@ export function AdminHome() {
   const x = s.data;
   return (
     <div className="w-full min-w-0">
-      <PageHeader title="Admin Dashboard" subtitle="A clear overview of activity and health across your hostel platform" />
+      <PageHeader title="Admin Dashboard" subtitle="Manage users, properties and verification requests" />
       <Tabs value={tab} onValueChange={(v) => setSp({ tab: v }, { replace: true })}>
-        <TabsList variant="line" className="mb-5 h-auto w-full max-w-full justify-start gap-1 overflow-x-auto border-b border-line">
+        <TabsList variant="line" className="mb-5 grid h-auto! w-full max-w-full grid-cols-2 justify-start gap-1 border-b border-line min-[370px]:grid-cols-3 sm:flex sm:flex-wrap">
           {["overview", "verifications", "properties", "users", "bookings", "payments", "complaints", "theme"].map((v) => (
-            <TabsTrigger key={v} value={v} className="h-10 flex-none px-3 capitalize" data-testid={`admin-tab-${v}`}>
+            <TabsTrigger key={v} value={v} className="h-9 flex-none px-0.5 text-xs capitalize sm:h-10 sm:px-3 sm:text-sm" data-testid={`admin-tab-${v}`}>
               {v === "theme" ? <><Palette className="mr-1.5 h-3.5 w-3.5" />Theme</> : v}
               {v === "verifications" && !!x?.kyc_pending && <span className="ml-1.5 rounded-full bg-[#EF4444] px-1.5 text-[10px] font-bold text-white">{x.kyc_pending}</span>}
               {v === "properties" && !!x?.properties_pending && <span className="ml-1.5 rounded-full bg-[#EF4444] px-1.5 text-[10px] font-bold text-white">{x.properties_pending}</span>}
@@ -133,15 +134,17 @@ export function AdminHome() {
           ))}
         </TabsList>
         <TabsContent value="overview">
+          <DashboardActivity>
+          <h2 className="mb-3 text-base font-semibold">Platform totals</h2>
           <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard testid="admin-stat-users" icon={<Users className="h-4 w-4 text-violet-brand" />} label="Total users" value={x?.users_total ?? "—"} sub={x && `${x.users_by_role.student ?? 0} students · ${x.users_by_role.owner ?? 0} owners`} />
             <StatCard testid="admin-stat-properties" icon={<Building2 className="h-4 w-4 text-violet-brand" />} label="Properties" value={x?.properties_total ?? "—"} sub={x && `${x.properties_active} active · ${x.properties_pending} need review`} />
-            <StatCard testid="admin-stat-collected" icon={<CreditCard className="h-4 w-4 text-violet-brand" />} label="Rent collected" value={x ? inr(x.collected_total) : "—"} sub={x && `${x.pending_payments} pending payments`} />
+            <StatCard testid="admin-stat-collected" icon={<CreditCard className="h-4 w-4 text-violet-brand" />} label="Total collected" value={x ? inr(x.collected_total) : "—"} sub={x && `${x.pending_payments} pending payments`} />
             <StatCard testid="admin-stat-complaints" icon={<AlertTriangle className="h-4 w-4 text-violet-brand" />} label="Open complaints" value={x?.complaints.open ?? "—"} sub={x && `${x.bookings.new} new booking requests`} />
           </div>
           <div className="mt-5 grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(280px,1fr)]">
             <section className="card-soft min-w-0 overflow-hidden p-4 sm:p-5">
-              <div className="mb-3"><h2 className="font-bold text-ink">Platform revenue</h2><p className="mt-1 text-xs text-ink-2">Collected rent over the last 12 months</p></div>
+              <div className="mb-3"><h2 className="font-bold text-ink">Platform revenue</h2><p className="mt-1 text-xs text-ink-2">Payments received by month</p></div>
               <div className="h-[220px] min-w-0"><RevenueChart data={x?.revenue_series ?? []} /></div>
             </section>
             <section className="card-soft min-w-0 p-4 sm:p-5">
@@ -176,6 +179,7 @@ export function AdminHome() {
               {!x?.recent_users.length && <p className="py-4 text-sm text-ink-2">No new users to show.</p>}
             </section>
           </div>
+          </DashboardActivity>
         </TabsContent>
         <TabsContent value="users"><div className="card-soft overflow-x-auto p-5"><table className="w-full min-w-[600px] text-sm" data-testid="admin-users-table">
           <thead><tr className="text-left text-xs text-ink-2"><th className="py-2">Name</th><th>Email</th><th>Joined</th><th>Role</th></tr></thead>

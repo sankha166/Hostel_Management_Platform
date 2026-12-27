@@ -1,3 +1,4 @@
+import { DashboardActivity } from "@/components/DashboardActivity";
 import { RentHistory } from "@/components/StayDetails";
 import { StayOverview } from "@/components/StayOverview";
 import { stayLength } from "@/lib/format";
@@ -41,17 +42,23 @@ export function StudentHome() {
   const s = d.data?.stay;
   return (
     <div>
-      <PageHeader title="Dashboard" subtitle="Your stay at a glance" />
+      <PageHeader title="Dashboard" subtitle="Your current stay and payment history" />
       <StudentActions/>
       {d.isLoading ? <div className="card-soft h-40 animate-pulse" /> : !s ? <NoStay /> : (
+        <DashboardActivity header={
+          <section className="card-soft mb-4 flex flex-wrap items-center gap-3 p-3 sm:gap-4" data-testid="student-hero-banner">
+            <img src={s.property?.images?.[0] || FALLBACK_IMG} alt="" className="size-16 rounded-lg object-cover sm:w-24" />
+            <div className="min-w-0 flex-1 basis-40">
+              <h2 className="font-semibold text-ink">{s.property_name}</h2>
+              <p className="mt-1 text-xs leading-5 text-ink-2">Room {s.room_number} · Floor {s.floor} · {roomTypeLabel(s.room_type)} · {stayLength(s)}</p>
+            </div>
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <Link className="btn-outline flex-1 whitespace-nowrap text-xs sm:flex-none" to="/student/stay?tab=report"><AlertTriangle size={15}/>Report an issue</Link>
+              <Link className="btn-pill flex-1 whitespace-nowrap text-xs sm:flex-none" to="/student/stay">My Stay<ArrowRight size={15}/></Link>
+            </div>
+          </section>
+        }>
         <div className="space-y-5">
-          <div className="grad-violet relative overflow-hidden rounded-2xl p-6 text-white sm:p-8" data-testid="student-hero-banner">
-            <p className="text-sm text-white/75">Your Stay Overview</p>
-            <h2 className="mt-1 text-2xl font-extrabold">{s.property_name}</h2>
-            <p className="text-sm text-white/75">Room {s.room_number} · Floor {s.floor} · {roomTypeLabel(s.room_type)}</p>
-            <span className="mt-3 inline-flex rounded-full bg-[#DCFCE7] px-3 py-1 text-xs font-bold text-[#15803D]">{stayLength(s)}</span>
-            <img src={s.property?.images?.[0] || FALLBACK_IMG} alt="" className="absolute -right-6 top-1/2 hidden h-40 w-56 -translate-y-1/2 rotate-3 rounded-2xl object-cover shadow-2xl sm:block" />
-          </div>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard testid="stat-monthly-rent" label="Monthly Rent" icon={<CreditCard className="h-4 w-4" />} value={inr(s.rent_amount)} />
             <StatCard testid="stat-next-due" label="Next Due Date" icon={<CalendarDays className="h-4 w-4" />} value={d.data?.next_due ? fmtDate(d.data.next_due.due_date) : "All paid"} />
@@ -79,6 +86,7 @@ export function StudentHome() {
             </div>
           </div>
         </div>
+        </DashboardActivity>
       )}
     </div>
   );
@@ -93,9 +101,10 @@ export function MyStay() {
   const comps = useQuery({ queryKey: ["student-complaints"], queryFn: () => apiGet<Complaint[]>("/student/complaints") });
 
   const [form, setForm] = useState<{ category: string; title: string; description: string; photo_ids: string[] }>({ category: "auto", title: "", description: "", photo_ids: [] });
+  const [uploading, setUploading] = useState(false);
   const report = useMutation({
     mutationFn: () => apiPost<Complaint>("/student/complaints", form),
-    onSuccess: (c) => { toast.success(`Report submitted — ${c.category} · ${c.priority} priority · SLA ${c.sla_hours}h`); setForm({ category: "auto", title: "", description: "", photo_ids: [] }); queryClient.invalidateQueries({ queryKey: ["student-complaints"] }); },
+    onSuccess: (c) => { toast.success(`Report submitted — ${c.category} · ${c.priority} priority · SLA ${c.sla_hours}h`); setForm({ category: "auto", title: "", description: "", photo_ids: [] }); queryClient.invalidateQueries({ queryKey: ["student-complaints"] }); queryClient.invalidateQueries({queryKey:["dashboard-activity"]}); },
     onError: (e) => toast.error(errMsg(e)),
   });
   const s = d.data?.stay;
@@ -181,25 +190,30 @@ export function MyStay() {
           </TabsContent>
           <TabsContent value="report">
             <div className="grid gap-5 lg:grid-cols-2">
-              <form className="card-soft space-y-3 p-5" data-testid="report-form" onSubmit={(e) => { e.preventDefault(); if (!form.title.trim()) { toast.error("Add a short title"); return; } report.mutate(); }}>
-                <p className="font-bold text-ink">Report an Issue</p><p className="-mt-2 text-xs text-ink-2">Let us know what's the matter. We'll look into it.</p>
-                <label className="block text-xs font-semibold text-ink">Issue Type</label>
-                <Select value={form.category} onValueChange={(v: string) => setForm({ ...form, category: v })}>
-                  <SelectTrigger className="w-full rounded-xl" data-testid="report-category-select"><SelectValue>{(v) => ({ auto: "Auto-detect (smart)", plumbing: "Plumbing", electrical: "Electrical", cleaning: "Cleaning", furniture: "Furniture", wifi: "WiFi", security: "Security", food: "Food", other: "Other" } as Record<string, string>)[v as string]}</SelectValue></SelectTrigger>
+              <form className="card-soft space-y-3 p-5" data-testid="report-form" onSubmit={(e) => { e.preventDefault(); if (uploading || report.isPending) return; if (!form.title.trim()) { toast.error("Add a short title"); return; } report.mutate(); }}>
+                <div className="flex items-center gap-3 border-b border-line pb-4"><span className="fin-mark amber"><AlertTriangle size={18}/></span>
+                  <div><h2 className="font-semibold text-ink">Report an issue</h2><p className="text-xs text-ink-2">{s.property_name} · Room {s.room_number}</p></div>
+                </div>
+                <label id="issue-type" className="block text-xs font-medium text-ink">Issue type</label>
+                <Select disabled={report.isPending} value={form.category} onValueChange={(v: string) => setForm({ ...form, category: v })}>
+                  <SelectTrigger aria-labelledby="issue-type" className="w-full rounded-lg" data-testid="report-category-select"><SelectValue>{(v) => ({ auto: "Auto-detect (smart)", plumbing: "Plumbing", electrical: "Electrical", cleaning: "Cleaning", furniture: "Furniture", wifi: "WiFi", security: "Security", food: "Food", other: "Other" } as Record<string, string>)[v as string]}</SelectValue></SelectTrigger>
                   <SelectContent>{["auto", "plumbing", "electrical", "cleaning", "furniture", "wifi", "security", "food", "other"].map((c) => <SelectItem key={c} value={c}>{c === "auto" ? "Auto-detect (smart)" : c[0].toUpperCase() + c.slice(1)}</SelectItem>)}</SelectContent>
                 </Select>
-                <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Title (e.g. Tap leaking in bathroom)" className="w-full rounded-xl border border-line px-3 py-2.5 text-sm outline-none focus:border-violet-brand" data-testid="report-title-input" />
-                <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={4} placeholder="Describe your issue..." className="w-full rounded-xl border border-line px-3 py-2.5 text-sm outline-none focus:border-violet-brand" data-testid="report-description-input" />
-                <PhotoPicker value={form.photo_ids} onChange={(ids) => setForm((f) => ({ ...f, photo_ids: ids }))} />
-                <button disabled={report.isPending} className="btn-pill w-full" data-testid="report-submit-button">{report.isPending ? "Submitting…" : "Submit Report"}</button>
+                <label className="block text-xs font-medium" htmlFor="issue-title">Title</label>
+                <input id="issue-title" disabled={report.isPending} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Title (e.g. Tap leaking in bathroom)" className="w-full rounded-xl border border-line px-3 py-2.5 text-sm outline-none focus:border-violet-brand" data-testid="report-title-input" />
+                <label className="block text-xs font-medium" htmlFor="issue-description">Description</label>
+                <textarea id="issue-description" disabled={report.isPending} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={4} placeholder="Describe your issue..." className="w-full rounded-xl border border-line px-3 py-2.5 text-sm outline-none focus:border-violet-brand" data-testid="report-description-input" />
+                <PhotoPicker key={report.data?.id} busy={uploading} onBusy={setUploading} disabled={report.isPending} value={form.photo_ids} onChange={(ids) => setForm((f) => ({ ...f, photo_ids: ids }))} />
+                <button disabled={uploading || report.isPending} className="btn-pill w-full" data-testid="report-submit-button">{uploading ? "Updating photos…" : report.isPending ? "Submitting…" : "Submit Report"}</button>
               </form>
               <div className="space-y-3" data-testid="my-complaints-list">
                 <p className="font-bold text-ink">My Reports</p>
-                {(comps.data ?? []).length === 0 && <Empty title="No reports yet" />}
+                {comps.isLoading ? <div className="rn-loading h-24"/> : comps.isError ? <button className="btn-outline" onClick={()=>comps.refetch()}>Retry loading reports</button> : !comps.data?.length && <Empty title="No reports yet" />}
                 {comps.data?.map((c) => (
                   <div key={c.id} className="card-soft p-4" data-testid={`complaint-${c.id}`}>
-                    <div className="flex items-start justify-between gap-2"><p className="font-bold text-ink">{c.title}</p><Pill tone={statusTone(c.status)}>{c.status.replace("_", " ")}</Pill></div>
+                    <div className="flex items-start justify-between gap-2"><p className="min-w-0 break-words font-semibold text-ink">{c.title}</p><Pill tone={statusTone(c.status)}>{c.status.replace("_", " ")}</Pill></div>
                     <div className="mt-2 flex flex-wrap gap-1.5"><span className="chip capitalize">{c.category}</span><Pill tone={statusTone(c.priority)}>{c.priority}</Pill><span className="chip">SLA {c.sla_hours}h</span>{c.sla_breached && <Pill tone="red">SLA breached</Pill>}</div>
+                    {c.description&&<p className="mt-3 whitespace-pre-wrap break-words text-sm text-ink-2">{c.description}</p>}
                     <PhotoStrip ids={c.photo_ids} prefix={`complaint-${c.id}`} />
                     {c.resolution_notes && <p className="mt-2 rounded-lg bg-[#DCFCE7]/60 p-2 text-xs text-[#166534]">✓ {c.resolution_notes}</p>}
                     <p className="mt-2 text-[11px] text-ink-2">{fmtDateTime(c.created_at)}</p>

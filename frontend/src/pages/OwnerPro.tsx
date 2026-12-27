@@ -1,3 +1,4 @@
+import { DashboardActivity } from "@/components/DashboardActivity";
 import { CategoryRates, groupsOf, type RateDraft } from "@/components/CategoryRates";
 import { ActivityHighlights } from "@/components/NotificationBell";
 import { TenantProfileButton } from "@/components/TenantProfile";
@@ -123,12 +124,14 @@ export function OwnerOverview() {
   return (
     <div>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div><h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl" data-testid="overview-welcome">Welcome back, {me?.profile.full_name.split(" ")[0] ?? ""}!</h1><p className="mt-1 text-sm text-ink-2">Here is what's happening with your properties today.</p></div>
+        <div><h1 className="text-2xl font-semibold tracking-tight text-ink" data-testid="overview-welcome">Portfolio overview</h1><p className="mt-1 text-sm text-ink-2">Payments, bookings and maintenance across your properties</p></div>
         {addBtn}
       </div>
       <KycBanner status={me?.profile.kyc_status ?? "none"} reason={kyc.data?.rejection_reason} />
 
-      {x?<Metrics items={[["Properties",x.total_properties],["Tenants",x.total_tenants],["Occupancy",x.occupancy+"%"],["Collected",inr(x.total_revenue)],["Rent due",inr(x.outstanding)],["Occupied beds",x.beds_occupied+"/"+x.beds_total]]}/>:d.isError?<button onClick={()=>d.refetch()}>Retry dashboard</button>:<div className="rn-loading h-36"/>}
+      <DashboardActivity>
+      <h2 className="mb-3 text-base font-semibold">Current portfolio</h2>
+      {x?<Metrics items={[["Properties",x.total_properties],["Tenants",x.total_tenants],["Occupancy",x.occupancy+"%"],["All-time total",inr(x.total_revenue)],["Rent due",inr(x.outstanding)],["Occupied beds",x.beds_occupied+"/"+x.beds_total]]}/>:d.isError?<button onClick={()=>d.refetch()}>Retry dashboard</button>:<div className="rn-loading h-36"/>}
       <ActivityHighlights/>
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <div className="card-soft fin-analysis p-5" data-testid="overview-revenue-chart">
@@ -171,6 +174,7 @@ export function OwnerOverview() {
       </div>
 
     <Portfolio preview/>
+      </DashboardActivity>
     </div>
   
   );

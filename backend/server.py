@@ -64,7 +64,7 @@ async def root():
 @api_router.get("/health")
 async def health():
     # A public, non-sensitive marker for checking that Vite reaches the current API.
-    return {"status": "ok", "service": "residential-nexus", "upload_api": UPLOAD_API_VERSION, "student_documents_api": 2}
+    return {"status": "ok", "service": "residential-nexus", "upload_api": UPLOAD_API_VERSION, "student_documents_api": 2, "report_photos": "postgres-v1"}
 
 @api_router.post("/status", response_model=StatusCheck)
 async def create_status_check(input: StatusCheckCreate):
@@ -83,7 +83,7 @@ from routers import (admin, auth, cron, kyc, notifications, roommates, bookings,
                      messages, payments, properties, rooms, smart_match,
                      stays, wallet, wishlist)
 
-from routers import operations, admission
+from routers import operations, admission, activity
 api_router.include_router(auth.router)
 api_router.include_router(me.router)
 api_router.include_router(properties.router)
@@ -100,6 +100,7 @@ api_router.include_router(messages.router)
 api_router.include_router(food.router)
 api_router.include_router(smart_match.router)
 api_router.include_router(dashboards.router)
+api_router.include_router(activity.router)
 api_router.include_router(admin.router)
 api_router.include_router(roommates.router)
 api_router.include_router(cron.router)

@@ -167,6 +167,45 @@ class PostgresDatabase:
                     (metadata["id"], _jsonb(metadata)),
                 )
 
+    async def discard_report_photo(self, uploader_id: str, file_id: str) -> bool:
+        """Only discard this student's unattached PostgreSQL upload, serialized with submission."""
+        async with self.atomic("report:" + uploader_id):
+            removed = await self.files.delete_one({
+                "id": file_id, "uploader_id": uploader_id, "storage_backend": "postgres",
+                "purpose": "complaint_photo", "complaint_id": None,
+            })
+            if not removed.deleted_count:
+                return False
+            async with self.connection() as conn:
+                await conn.execute("DELETE FROM rn_file_objects WHERE file_id = %s", (file_id,))
+            return True
+
+    async def activity_rows(self, scope: dict, since: str, admissions: bool) -> list[tuple]:
+        """Aggregate dated events without fetching documents, receipts or message histories."""
+        collections = ["payments", "complaints"]
+        if admissions:
+            collections.extend(["bookings", "stays"])
+        async with self.connection() as conn:
+            rows = await conn.execute("""
+                WITH events AS (
+                    SELECT collection,
+                        CASE collection WHEN 'payments' THEN document->>'paid_date'
+                                        WHEN 'stays' THEN document->>'check_in'
+                                        ELSE document->>'created_at' END AS stamp,
+                        CASE WHEN collection = 'payments' THEN document->>'type' END AS kind,
+                        CASE WHEN collection = 'payments'
+                             THEN round((document->>'amount')::numeric * 100) END AS paise
+                    FROM rn_documents
+                    WHERE collection = ANY(%s::text[])
+                      AND document @> %s
+                      AND (collection <> 'payments' OR document->>'status' = 'paid')
+                )
+                SELECT collection, stamp, kind, count(*), coalesce(sum(paise), 0)
+                FROM events WHERE stamp >= %s
+                GROUP BY collection, stamp, kind
+            """, (collections, _jsonb(scope), since))
+            return await rows.fetchall()
+
     async def owner_file_storage_ready(self) -> bool:
         """Check the file tables and required privileges without writing any data."""
         async with self._pool.connection() as conn:

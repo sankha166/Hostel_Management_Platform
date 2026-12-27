@@ -512,3 +512,108 @@ body:has(.dashboard-content) [data-slot="dialog-content"] {
 .rn-tenants td:nth-child(2) {min-width:175px;max-width:245px;overflow-wrap:anywhere}
 .rn-tenants small {display:block;margin-top:4px;font-size:12px;color:var(--muted-foreground)}
 .rn-tenants tr:focus-within {background:var(--muted)}
+
+/* A soft canvas keeps the activity cards legible and the navigation distinct. */
+.dashboard-content:has(.rn-overview, .fin-dashboard) {
+  min-height: 100dvh;
+}
+:root:not(.dark) .dashboard-content:has(.rn-overview, .fin-dashboard) {
+  --color-brand-ink: #162b46;
+  --color-brand-ink2: #536881;
+  --foreground: var(--color-brand-ink);
+  --card-foreground: var(--foreground);
+  --muted-foreground: var(--color-brand-ink2);
+  background:
+    radial-gradient(ellipse at 95% 3%, #cdf2ed 0%, transparent 36%),
+    radial-gradient(ellipse at 32% 12%, #dfebff 0%, transparent 42%),
+    radial-gradient(ellipse at 85% 73%, #ffeadb99 0%, transparent 30%),
+    radial-gradient(ellipse at 22% 70%, #ebe4ff 0%, transparent 44%),
+    #f4f7fc;
+  background-size: 100% 960px;
+  background-repeat: no-repeat;
+}
+.dashboard-content :is(.rn-overview, .fin-dashboard) .card-soft {
+  box-shadow: 0 0 0 1px #1c3f6710, 0 2px 4px #1c3f6706, 0 8px 25px -15px #1c3f6733;
+}
+.rn-overview .fin-kpi > span:first-child {
+  width: 2rem;
+  height: 2rem;
+  margin-bottom: .5rem;
+}
+.rn-measure { position: relative; }
+.rn-measure-icon {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+.dark .rn-measure-icon, .dark .rn-measure > span:last-child > span:first-child {
+  color: color-mix(in srgb, var(--accent) 50%, white);
+}
+.rn-measure[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--accent);
+}
+.rn-measure:focus-visible, .rn-scrubber:focus-visible {
+  outline: 2px solid #317fd6;
+  outline-offset: 3px;
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .rn-measure { transition: transform 180ms ease, box-shadow 180ms ease; }
+  .dashboard-content .rn-overview .rn-measure:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px -8px #14376438;
+  }
+}
+.rn-scrubber {
+  appearance: none;
+  background: transparent;
+  touch-action: pan-y;
+  --grip: linear-gradient(90deg, #1765c0 35%,#d7e8fd 35% 42%,#1765c0 42% 58%,#d7e8fd 58% 65%,#1765c0 65%);
+}
+.rn-scrubber::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 32px;
+  border: 2px solid #fff;
+  border-radius: 6px;
+  box-shadow: 0 1px 6px #14487655;
+  background: var(--grip);
+}
+.rn-scrubber::-moz-range-thumb {
+  width: 12px;
+  height: 28px;
+  border: 2px solid #fff;
+  border-radius: 6px;
+  box-shadow: 0 1px 6px #14487655;
+  background: var(--grip);
+}
+
+/* Stack each day's values on phones so dates and labels stay together. */
+@media (max-width: 639px) {
+  .rn-activity-table, .rn-activity-table tbody, .rn-activity-table tr {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .rn-activity-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .rn-activity-table tr { padding-block: .5rem; }
+  .rn-activity-table td {
+    display: flex;
+    justify-content: space-between;
+    padding: .25rem 0;
+    font-size: .8125rem;
+  }
+  .rn-activity-table td:first-child { font-weight: 600; }
+  .rn-activity-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--color-brand-ink2);
+  }
+}

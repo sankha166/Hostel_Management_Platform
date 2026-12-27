@@ -1,88 +1,210 @@
-import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ImagePlus, Loader2, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Camera, ImagePlus, Loader2, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
-import { apiBlobUrl, apiUpload, errMsg } from "@/lib/api";
+import { ApiError, apiDelete, apiUpload, errMsg } from "@/lib/api";
 import type { PhotoUpload } from "@/lib/types";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog";
 
-/** Authenticated thumbnail: photos are served only through the backend (no public URLs). */
+// Render the stored image from the authenticated, same-origin endpoint. A preview
+// remains available after switching tabs and never relies on a temporary blob URL.
 export function AuthImage({ fileId, testId }: { fileId: string; testId: string }) {
-  const q = useQuery({ queryKey: ["photo", fileId], queryFn: () => apiBlobUrl(`/complaints/photos/${fileId}`), staleTime: Infinity });
-  const [open, setOpen] = useState(false);
-  if (q.isLoading) return <div className="h-16 w-16 animate-pulse rounded-lg bg-lav-3" />;
-  if (!q.data) return <div className="flex h-16 w-16 items-center justify-center rounded-lg bg-lav-3 text-[10px] text-ink-2">Unavailable</div>;
-  return (
-    <>
-      <button type="button" onClick={() => setOpen(true)} className="overflow-hidden rounded-lg ring-1 ring-line transition-transform hover:scale-105" data-testid={testId}>
-        <img src={q.data} alt="Issue photo" className="h-16 w-16 object-cover" />
+  const [failed, setFailed] = useState(false);
+  const [version, retry] = useState(0);
+  const url = "/api/complaints/photos/" + encodeURIComponent(fileId) + "?v=" + version;
+  if (failed)
+    return (
+      <button
+        type="button"
+        className="grid size-16 place-content-center justify-items-center gap-1 rounded-lg bg-lav-3 text-xs text-ink-2"
+        onClick={() => {
+          setFailed(false);
+          retry((n) => n + 1);
+        }}
+      >
+        <RefreshCw size={14} />
+        Retry
       </button>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setOpen(false)} data-testid={`${testId}-lightbox`}>
-          <img src={q.data} alt="Issue photo" className="max-h-[85vh] max-w-full rounded-xl" />
-        </div>
-      )}
-    </>
+    );
+  return (
+    <Dialog>
+      <DialogTrigger
+        type="button"
+        aria-label="View issue photo"
+        data-testid={testId}
+        className="block overflow-hidden rounded-lg ring-1 ring-line transition hover:brightness-95"
+      >
+        <img src={url} alt="Issue photo" onError={() => setFailed(true)} className="size-16 object-cover" />
+      </DialogTrigger>
+      <DialogContent className="max-h-[92dvh] rounded-lg sm:max-w-3xl" data-testid={testId + "-lightbox"}>
+        <DialogTitle>Issue photo</DialogTitle>
+        <img
+          src={url}
+          alt="Reported issue"
+          className="mx-auto max-h-[76dvh] max-w-full rounded-lg object-contain"
+        />
+      </DialogContent>
+    </Dialog>
   );
 }
-
 export function PhotoStrip({ ids, prefix }: { ids: string[]; prefix: string }) {
-  if (!ids?.length) return null;
-  return <div className="mt-2 flex flex-wrap gap-2">{ids.map((id, i) => <AuthImage key={id} fileId={id} testId={`${prefix}-photo-${i}`} />)}</div>;
+  return ids?.length ? (
+    <div className="mt-3 flex flex-wrap gap-2">
+      {ids.map((id, i) => (
+        <AuthImage key={id} fileId={id} testId={prefix + "-photo-" + i} />
+      ))}
+    </div>
+  ) : null;
 }
 
-type Local = { id: string; preview: string };
-
-/** Up to 3 photos; uploads on pick and reports the stored ids. */
-export function PhotoPicker({ value, onChange, max = 3 }: { value: string[]; onChange: (ids: string[]) => void; max?: number }) {
+export function PhotoPicker({
+  value,
+  onChange,
+  busy,
+  onBusy,
+  disabled,
+  max = 3,
+}: {
+  value: string[];
+  onChange: (ids: string[]) => void;
+  busy: boolean;
+  onBusy: (v: boolean) => void;
+  disabled: boolean;
+  max?: number;
+}) {
   const ref = useRef<HTMLInputElement>(null);
-  const [items, setItems] = useState<Local[]>([]);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { if (value.length === 0 && items.length) { items.forEach((i) => URL.revokeObjectURL(i.preview)); setItems([]); } }, [value, items]);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [drag, dragging] = useState(false);
+  const locked = busy || disabled;
+  async function remove(id: string) {
+    if (locked) return;
+    onBusy(true);
+    try {
+      await apiDelete("/student/complaints/photos/" + encodeURIComponent(id));
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 404)) {
+        toast.error("Couldn’t remove the photo. Please try again.");
+        return;
+      }
+    } finally {
+      onBusy(false);
+    }
+    onChange(value.filter((v) => v !== id));
+  }
 
   async function pick(files: FileList | null) {
-    if (!files?.length) return;
-    const room = max - items.length;
-    const list = Array.from(files).slice(0, room);
-    if (files.length > room) toast.info(`Up to ${max} photos per report`);
-    setBusy(true);
-    const next = [...items];
-    for (const f of list) {
-      if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { toast.error(`${f.name}: use JPG, PNG or WEBP`); continue; }
-      if (f.size > 5 * 1024 * 1024) { toast.error(`${f.name}: must be under 5 MB`); continue; }
-      try {
-        const r = await apiUpload<PhotoUpload>("/student/complaints/photos", f);
-        next.push({ id: r.id, preview: URL.createObjectURL(f) });
-      } catch (e) { toast.error(errMsg(e, "Upload failed")); }
-    }
-    setItems(next);
-    onChange(next.map((i) => i.id));
-    setBusy(false);
+    if (!files?.length || locked) return;
+    const room = max - value.length;
+    const selected = Array.from(files).slice(0, room);
+    if (files.length > room) toast.info("Up to " + max + " photos per report");
+    if (!selected.length) return;
     if (ref.current) ref.current.value = "";
+    onBusy(true);
+    setErrors([]);
+    const next = [...value],
+      issues: string[] = [];
+    try {
+      for (const file of selected) {
+        if (!file.size || file.size > 5242880) {
+          issues.push(file.name + " — choose a non-empty photo up to 5 MB");
+          continue;
+        }
+        try {
+          const saved = await apiUpload<PhotoUpload>("/student/complaints/photos", file);
+          if (!saved.id) throw Error("No photo ID");
+          next.push(saved.id);
+        } catch (e) {
+          const reason =
+            e instanceof ApiError && e.status === 502
+              ? "Couldn’t reach photo storage. Try again or submit without photos."
+              : errMsg(e, "Upload failed. Check your connection and try again.");
+          issues.push(file.name + " — " + reason);
+        }
+      }
+      onChange(next);
+      setErrors(issues);
+    } finally {
+      onBusy(false);
+    }
   }
-
-  function remove(id: string) {
-    const next = items.filter((i) => i.id !== id);
-    setItems(next);
-    onChange(next.map((i) => i.id));
-  }
-
   return (
-    <div className="rounded-xl border-2 border-dashed border-line p-3" data-testid="report-photo-picker">
-      <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => void pick(e.target.files)} data-testid="report-photo-input" />
-      <div className="flex flex-wrap items-center gap-2">
-        {items.map((i, n) => (
-          <div key={i.id} className="relative" data-testid={`report-photo-preview-${n}`}>
-            <img src={i.preview} alt="" className="h-16 w-16 rounded-lg object-cover" />
-            <button type="button" onClick={() => remove(i.id)} className="absolute -right-1.5 -top-1.5 rounded-full bg-ink p-0.5 text-white" data-testid={`report-photo-remove-${n}`}><X className="h-3 w-3" /></button>
-          </div>
-        ))}
-        {items.length < max && (
-          <button type="button" disabled={busy} onClick={() => ref.current?.click()} className="flex h-16 min-w-16 flex-col items-center justify-center gap-1 rounded-lg bg-lav-3 px-3 text-[11px] font-semibold text-violet-brand transition-colors hover:bg-lav-2" data-testid="report-photo-add-button">
-            {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5" />}{busy ? "Uploading" : "Add photo"}
-          </button>
-        )}
-        <p className="text-[11px] text-ink-2">Attach up to {max} photos of the problem (JPG/PNG, max 5 MB)</p>
+    <div className="space-y-3" data-testid="report-photo-picker">
+      <div className="flex items-center justify-between text-xs font-medium">
+        <span className="flex items-center gap-2">
+          <Camera size={16} className="text-violet-brand" />
+          Issue photos <span className="font-normal text-ink-2">(optional)</span>
+        </span>
+        <span aria-live="polite">
+          {value.length} of {max}
+        </span>
       </div>
+      <input
+        ref={ref}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        multiple
+        hidden
+        disabled={locked}
+        onChange={(e) => void pick(e.target.files)}
+        data-testid="report-photo-input"
+      />
+      {value.length > 0 && (
+        <div className="flex flex-wrap gap-3">
+          {value.map((id, n) => (
+            <div key={id} className="relative" data-testid={"report-photo-preview-" + n}>
+              <AuthImage fileId={id} testId={"report-thumbnail-" + n} />
+              <button
+                type="button"
+                aria-label={"Remove photo " + (n + 1)}
+                disabled={locked}
+                onClick={() => void remove(id)}
+                data-testid={"report-photo-remove-" + n}
+                className="absolute -right-1.5 -top-1.5 rounded-full bg-slate-800 p-1 text-white"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {value.length < max && (
+        <button
+          type="button"
+          data-testid="report-photo-add-button"
+          disabled={locked}
+          onDragOver={(e) => {
+            e.preventDefault();
+            dragging(true);
+          }}
+          onDragLeave={() => dragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            dragging(false);
+            void pick(e.dataTransfer.files);
+          }}
+          onClick={() => ref.current?.click()}
+          className={
+            "flex w-full flex-col items-center gap-1.5 rounded-lg border border-dashed px-3 py-4 text-xs transition " +
+            (drag ? "border-blue-400 bg-blue-100" : "border-line bg-lav-3/60 hover:bg-lav-3")
+          }
+        >
+          {busy ? (
+            <Loader2 className="animate-spin text-violet-brand" size={20} />
+          ) : (
+            <ImagePlus size={20} className="text-violet-brand" />
+          )}
+          <span className="font-semibold text-violet-brand">
+            {busy ? "Updating photos…" : "Choose or drop photos"}
+          </span>
+          <span className="text-ink-2">JPG, PNG or WebP · Up to 5 MB each</span>
+        </button>
+      )}
+      {errors.length > 0 && (
+        <div role="alert" className="space-y-1 break-words rounded-lg bg-red-50 p-3 text-xs text-red-800">
+          {errors.map((error, i) => (
+            <p key={i}>{error}</p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

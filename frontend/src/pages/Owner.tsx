@@ -1,3 +1,4 @@
+import { DashboardActivity } from "@/components/DashboardActivity";
 import { Allocation, ChatLink } from "@/components/Allocation";
 import { CollectCash } from "@/components/CashCollection";
 import { ActivityHighlights } from "@/components/NotificationBell";
@@ -443,6 +444,7 @@ export function OwnerPropertyDetail() {
       />
       <Tabs value={tab}>
         <TabsContent value="dashboard">
+          <DashboardActivity key={d.id} propertyId={d.id}>
           <ActivityHighlights propertyId={d.id}/>
           <Overview
             tenants={myTenants}
@@ -450,6 +452,7 @@ export function OwnerPropertyDetail() {
             pays={pays.data ?? []}
             count={myBookings.filter(x=>["new","allocate"].includes(stateOf(x))).length}
           />
+          </DashboardActivity>
         </TabsContent>
         <TabsContent value="rooms">
           <Inventory
@@ -608,7 +611,7 @@ export function OwnerPropertyDetail() {
                       · {fmtDate(c.created_at)}
                     </p>
                   </div>
-                  <div className="flex gap-1.5">
+                  <div className="flex flex-wrap gap-1.5">
                     <span className="chip capitalize">{c.category}</span>
                     <Pill tone={statusTone(c.priority)}>{c.priority}</Pill>
                     <Pill tone={statusTone(c.status)}>{c.status.replace("_", " ")}</Pill>
