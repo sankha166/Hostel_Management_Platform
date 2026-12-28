@@ -52,11 +52,11 @@ function AuthForm({ mode, presentation }: { mode: AuthMode; presentation: Presen
 
   const authIllustrationSrc = isRegister
     ? role === "owner"
-      ? "/auth-signup-owner.png"
-      : "/auth-signup-student.png"
+      ? "/auth-signup-owner.webp"
+      : "/auth-signup-student.webp"
     : role === "owner"
-      ? "/auth-login-owner.png"
-      : "/auth-login-student.png";
+      ? "/auth-login-owner.webp"
+      : "/auth-login-student.webp";
 
   const authIllustrationAlt = isRegister
     ? role === "owner"
@@ -84,6 +84,7 @@ function AuthForm({ mode, presentation }: { mode: AuthMode; presentation: Presen
         ? { full_name: fullName.trim(), email: email.trim(), password, role }
         : { email: email.trim(), password };
       const account = await apiPost<MeResponse>(`/auth/${mode}`, body);
+      queryClient.clear();
       queryClient.setQueryData(["me"], account);
       // Only the signed-in account endpoint resolves the private owner portrait.
       if (account.profile.role === "owner" && !account.profile.avatar_url && account.profile.kyc_status !== "none") {

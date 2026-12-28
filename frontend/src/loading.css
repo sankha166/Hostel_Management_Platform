@@ -40,7 +40,7 @@
   place-items: center;
   font-size: 3.75rem;
   margin-bottom: 1rem;
-  background: url('/favicon.png') center / 52% auto no-repeat;
+  background: url('/brand-mark.png') center / 52% auto no-repeat;
 }
 .rn-loading-page strong {
   font-size: 1.375rem;
@@ -58,7 +58,7 @@
 .dark .rn-loading-page strong span { color: #78baff; }
 .dark .rn-loading-logo {
   border-radius: 50%;
-  background-image: url('/favicon.png'), radial-gradient(circle, #f2f8ff 49%, transparent 51%);
+  background-image: url('/brand-mark.png'), radial-gradient(circle, #f2f8ff 49%, transparent 51%);
   background-size: 48% auto, 100%;
 }
 

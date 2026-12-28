@@ -92,37 +92,26 @@ def schedule_receipt(payment_id: str) -> None:
     t.add_done_callback(_bg.discard)
 
 
-async def sweep_overdue() -> None:
-    await db.payments.update_many(
-        {"status": "pending", "review_pending": {"$ne": True}, "due_date": {"$lt": today_iso()}},
-        {"$set": {"status": "overdue"}},
-    )
-
-
 # ---- student / owner ledgers ------------------------------------------------
 
 
 @router.get("/student/payments")
 async def student_payments(member: dict = Depends(current_member)):
-    await sweep_overdue()
     q = {} if member["role"] == "admin" else {"student_id": member["user_id"]}
-    docs = await db.payments.find(q, {"_id": 0}).sort("due_date", -1).to_list(None)
+    await db.mark_overdue(q, today_iso())
+    docs = await db.payments.find(q, {"template": 0}).sort("due_date", -1).to_list(None)
     for p in docs:
         p["days_until_due"] = (date.fromisoformat(p["due_date"][:10]) - date.fromisoformat(today_iso())).days
-    for entry in docs:
-        entry.pop("template", None)
     return docs
 
 
 @router.get("/owner/payments")
 async def owner_payments(property_id: str | None = None, member: dict = Depends(owner_member)):
-    await sweep_overdue()
     q: dict = {} if member["role"] == "admin" else {"owner_id": member["user_id"]}
     if property_id:
         q["property_id"] = property_id
-    docs = await db.payments.find(q, {"_id": 0}).sort("due_date", -1).to_list(None)
-    for entry in docs:
-        entry.pop("template", None)
+    await db.mark_overdue(q, today_iso())
+    docs = await db.payments.find(q, {"template": 0}).sort("due_date", -1).to_list(None)
     from lib.inventory import attach_students
 
     await attach_students(docs)

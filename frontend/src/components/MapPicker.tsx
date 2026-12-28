@@ -1,3 +1,5 @@
+import { googleMapsUrl } from "@/lib/mapUrl";
+export { googleMapsUrl } from "@/lib/mapUrl";
 import { useEffect, useState } from "react";
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
@@ -15,7 +17,6 @@ const PIN = L.divIcon({
 });
 const INDIA_CENTER: [number, number] = [22.5726, 88.3639];
 
-export const googleMapsUrl = (lat: number, lng: number) => `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(6)},${lng.toFixed(6)}`;
 
 /** Extract coordinates from a pasted Google Maps link (…/@lat,lng,… or ?q=lat,lng or !3dlat!4dlng). */
 export function parseGoogleMapsLink(url: string): [number, number] | null {

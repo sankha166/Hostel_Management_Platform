@@ -1,3 +1,4 @@
+import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { Loading } from "@/components/Loading";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -10,6 +11,7 @@ import {
   TrendingUp,
   Clock,
   MapPin,
+  ChevronRight,
   Plus,
   Pencil,
   Trash2,
@@ -38,7 +40,11 @@ export function useAction(done?: () => void) {
     onSuccess: (_, v) => {
       toast.success(v.message);
       done?.();
-      queryClient.invalidateQueries();
+      // Refresh related operational records without reloading authentication or identity documents.
+      void queryClient.invalidateQueries({
+        predicate: ({queryKey}) => !["me", "owner-kyc", "admission", "bank-directory", "cities", "choices",
+          "wishlist-ids", "food-cats", "food-menu", "food-cooks"].includes(String(queryKey[0])),
+      });
     },
     onError: (e) => toast.error(errMsg(e)),
   });
@@ -77,7 +83,7 @@ export function Portfolio({ preview = false }: { preview?: boolean }) {
     queryKey: ["owner-props"],
     queryFn: () => apiGet<OwnerProperty[]>("/owner/properties"),
   });
-  if (q.isLoading) return <Loading label="Loading properties" layout="properties" className="mt-5" />;
+  if (q.isLoading) return <Loading label="Loading properties" layout="ledger" className="mt-5" />;
   if (q.isError) return <button onClick={() => q.refetch()}>Couldn’t load properties. Retry</button>;
   const rows = q.data ?? [];
   return (
@@ -95,85 +101,62 @@ export function Portfolio({ preview = false }: { preview?: boolean }) {
           No properties yet. Add a property to manage rooms and rent here.
         </div>
       )}
-      <div
-        className={
-          "grid gap-5 " +
-          (rows.length === 1 ? "" : rows.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-3")
-        }
-      >
-        {rows.slice(0, preview ? 3 : undefined).map((p) => (
-          <Link
-            key={p.id}
-            className={
-              "card-soft card-hover overflow-hidden " +
-              (rows.length === 1 ? "md:grid md:grid-cols-[40%_1fr]" : "")
-            }
-            data-testid={"owner-property-" + p.id}
-            to={"/owner/properties/" + p.id}
-          >
-            <div className="relative">
-              <div className="grid aspect-[2/1] h-full w-full place-items-center bg-lav-2 text-violet-brand">
-                <Building2 size={42} />
-                {p.images[0] && (
-                  <img
-                    src={p.images[0]}
-                    onError={(e) => (e.currentTarget.hidden = true)}
-                    alt=""
-                    className="absolute inset-0 h-full w-full object-cover"
-                  />
-                )}
-              </div>
-              <span className="absolute top-3 left-3 rounded-lg bg-violet-brand px-2 py-1 text-xs font-semibold text-white uppercase">
-                {p.type}
-              </span>
-              {
-                <span className="absolute top-3 right-3 flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-xs">
-                  <Star size={13} color="#db9200" />
-                  {p.reviews_count ? p.rating.toFixed(1) + " (" + p.reviews_count + ")" : "No reviews"}
-                </span>
-              }
-            </div>
-            <div className="p-5">
-              <h3 className="truncate text-lg font-semibold">{p.name}</h3>
-              <div className="mt-1 flex items-center gap-1 text-sm text-ink-2">
-                <MapPin size={14} />
-                {p.city} · {p.rooms_count} {p.rooms_count === 1 ? "room" : "rooms"}{" "}
-                <span className="ml-auto text-xs capitalize">
-                  {p.status === "active" ? (!p.listed ? "Paused" : "Live") : p.status.replace("_", " ")}
-                </span>
-              </div>
-              <div className="mt-5 flex justify-between text-sm">
-                <span>Occupancy</span>
-                <b>
-                  {p.beds_occupied}/{p.beds_total} beds
-                </b>
-              </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-lg bg-lav-3">
-                <div className="h-full bg-violet-brand" style={{ width: p.occupancy + "%" }} />
-              </div>
-              <div className="mt-4 grid grid-cols-2 gap-2 text-center text-xs">
-                {[
-                  ["Collected", p.collected],
-                  ["Outstanding", p.due],
-                ].map(([l, v], i) => (
-                  <div
-                    key={l}
-                    className={
-                      "rounded-lg p-2 " +
-                      (i
-                        ? "bg-rose-500/10 text-rose-700 dark:text-rose-300"
-                        : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300")
-                    }
-                  >
-                    <p className="text-sm font-semibold">{inr(Number(v))}</p>
-                    {l}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </Link>
-        ))}
-      </div>
+      {rows.length > 0 && (
+        <div className="card-soft rn-portfolio overflow-hidden">
+          <div className="rn-property-line bg-lav-3 text-xs font-semibold text-ink-2" aria-hidden="true">
+            <span>Property</span><span>Listing</span><span>Occupancy</span>
+            <span className="text-right">Collected</span><span className="text-right">Outstanding</span>
+          </div>
+          <ul className="divide-y divide-line">
+            {rows.slice(0, preview ? 3 : undefined).map(p => {
+              const live = p.status === "active" && p.listed;
+              const status = p.status === "active" ? (live ? "Live" : "Paused") : p.status.replaceAll("_", " ");
+              return (
+                <li key={p.id}>
+                  <Link to={"/owner/properties/" + p.id} data-testid={"owner-property-" + p.id}
+                    className="rn-property-line group text-ink transition-colors hover:bg-lav-3/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500">
+                    <div className="rn-property-name flex min-w-0 items-center gap-3">
+                      <div className="relative grid h-16 w-20 shrink-0 place-items-center overflow-hidden rounded-lg bg-lav-2 text-violet-brand">
+                        <Building2 size={24} />
+                        {p.images[0] && <img loading="lazy" decoding="async" src={p.images[0]} alt=""
+                          onError={e => {e.currentTarget.hidden = true}} className="absolute inset-0 size-full object-cover" />}
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="truncate text-[15px] font-semibold group-hover:text-violet-brand" title={p.name}>{p.name}</h3>
+                        <p className="my-1 flex items-center gap-1 text-xs text-ink-2">
+                          <MapPin size={12} className="shrink-0" /><span className="truncate">{p.city}</span>
+                          <span className="shrink-0">· {p.rooms_count} {p.rooms_count === 1 ? "room" : "rooms"}</span>
+                        </p>
+                        <p className="flex flex-wrap items-center gap-1 text-xs text-ink-2">
+                          <span className="mr-1 uppercase">{p.type}</span>
+                          <Star size={12} fill="currentColor" className="text-amber-500" />
+                          {p.reviews_count ? p.rating.toFixed(1) + " (" + p.reviews_count + ")" : "No reviews"}
+                        </p>
+                      </div>
+                    </div>
+                    <span className={"rn-listing-status w-fit rounded-lg px-2 py-1 text-xs font-medium capitalize " +
+                      (live ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" :
+                       p.status === "rejected" || p.status === "suspended" ? "bg-rose-500/10 text-rose-700 dark:text-rose-300" :
+                       "bg-amber-500/10 text-amber-800 dark:text-amber-300")}>{status}</span>
+                    <div className="rn-occupancy text-xs">
+                      <div className="flex justify-between gap-1"><span>{p.beds_occupied}/{p.beds_total} beds</span><b>{p.occupancy}%</b></div>
+                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-lav-2">
+                        <div className="h-full rounded-full bg-violet-brand" style={{width:p.occupancy+"%"}} />
+                      </div>
+                    </div>
+                    {([["Collected", p.collected], ["Outstanding", p.due]] as const).map(([label, value], i) =>
+                      <div key={label} className="rn-money min-w-0 text-sm tabular-nums">
+                        <span className="text-xs text-ink-2">{label}</span>
+                        <p className={"font-semibold [overflow-wrap:anywhere] " + (i ? value ? "text-amber-800 dark:text-amber-300" : "text-ink-2" : "text-emerald-700 dark:text-emerald-300")}>{inr(value)}</p>
+                      </div>)}
+                    <ChevronRight className="rn-property-arrow text-ink-2 group-hover:text-violet-brand" size={17} />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }
@@ -400,13 +383,8 @@ export function Inventory({
                 const available = !id && !inv && r.status === "active";
                 const content = (
                   <>
-                    {t?.resident?.avatar_url ? (
-                      <img
-                        referrerPolicy="no-referrer"
-                        className="size-6 rounded-full object-cover"
-                        src={t.resident.avatar_url}
-                        alt=""
-                      />
+                    {t ? (
+                      <ProfilePhoto src={t.resident?.avatar_url} className="size-6" />
                     ) : (
                       <Bed size={15} />
                     )}

@@ -17,11 +17,12 @@ export class ApiError extends Error {
 
 type JsonBody = unknown;
 
-async function request<T>(method: string, path: string, body?: JsonBody): Promise<T> {
+async function request<T>(method: string, path: string, body?: JsonBody, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const res = await fetch(`${BASE}${path}`, {
     method,
+    signal,
     headers,
     credentials: "include",
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -85,7 +86,7 @@ export async function apiBlobUrl(path: string): Promise<string> {
 
 // The response type is yours to declare: nothing infers across the Python boundary, so a
 // TS interface here mirrors the endpoint's Pydantic model by hand — keep the two in sync.
-export const apiGet = <T>(path: string) => request<T>("GET", path);
+export const apiGet = <T>(path: string, signal?: AbortSignal) => request<T>("GET", path, undefined, signal);
 export const apiPost = <T>(path: string, body?: JsonBody) => request<T>("POST", path, body ?? null);
 export const apiPut = <T>(path: string, body?: JsonBody) => request<T>("PUT", path, body ?? null);
 export const apiPatch = <T>(path: string, body?: JsonBody) =>

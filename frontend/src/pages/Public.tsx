@@ -5,8 +5,9 @@ import { ProfileGate, useAdmission } from "@/components/StudentProfile";
 import { HeroSnow, isChristmasSeason } from "@/components/Christmas";
 import { LandingOffer } from "@/components/LandingOffer";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { MapView, PropertyMap, googleMapsUrl } from "@/components/MapPicker";
-import { useEffect, useState } from "react";
+import { googleMapsUrl } from "@/lib/mapUrl";
+import { lazy, Suspense } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -22,7 +23,10 @@ import { Empty, Pill, PropertyCardView } from "@/components/shell";
 import { FALLBACK_IMG, IMAGES, inr, roomTypeLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useMe } from "@/lib/useMe";
-import { queryClient } from "@/lib/queryClient";
+import { queryClient, refreshRecords } from "@/lib/queryClient";
+
+const MapView = lazy(() => import("@/components/MapPicker").then(m => ({default:m.MapView})));
+const PropertyMap = lazy(() => import("@/components/MapPicker").then(m => ({default:m.PropertyMap})));
 
 const CITY_ICONS: Record<string, React.ReactNode> = {
   Kolkata: <Landmark className="h-4 w-4" />, Delhi: <Building className="h-4 w-4" />, Mumbai: <Waves className="h-4 w-4" />,
@@ -233,7 +237,7 @@ export function Landing() {
   {props.isError && (
     <div className="sm:col-span-2 lg:col-span-3">
       <Empty
-        icon={<img src="/unavailable.png" alt="Listings unavailable" className="h-60 w-60 object-contain" />}
+        icon={<img src="/unavailable.webp" alt="Listings unavailable" className="h-60 w-60 object-contain" />}
         title="Listings are unavailable right now"
         hint="Please refresh in a moment."
         action={
@@ -384,56 +388,62 @@ export function Landing() {
   );
 }
 
+const filterKeys = {
+  city:"city", area:"area", pincode:"pincode", minPrice:"min_price", maxPrice:"max_price",
+  propertyType:"property_type", genderPolicy:"gender_policy", occupancyType:"occupancy_type", minRating:"min_rating",
+} as const;
+
+function filtersFromURL(params: URLSearchParams) {
+  const fields = Object.fromEntries(Object.entries(filterKeys).map(([key, param]) =>
+    [key, params.get(param) || ""])) as Record<keyof typeof filterKeys, string>;
+  return { ...fields, amenities: params.getAll("amenities"), mealsOnly: params.get("meals_available") === "true" };
+}
+
+type Filters = ReturnType<typeof filtersFromURL>;
+
+function searchParams(filters: Filters, text: string) {
+  const params = new URLSearchParams();
+  if (text.trim()) params.set("q", text.trim());
+  for (const key of Object.keys(filterKeys) as (keyof typeof filterKeys)[]) {
+    if (filters[key].trim()) params.set(filterKeys[key], filters[key].trim());
+  }
+  if (filters.mealsOnly) params.set("meals_available","true");
+  filters.amenities.forEach(value => params.append("amenities",value));
+  return params;
+}
+
+function rentError({ minPrice, maxPrice }: Filters) {
+  if ([minPrice,maxPrice].some(price => !Number.isFinite(Number(price)) || Number(price) < 0))
+    return "Enter a rent of ₹0 or more.";
+  if (minPrice && maxPrice && Number(minPrice) > Number(maxPrice))
+    return "Minimum rent cannot exceed maximum rent.";
+  return "";
+}
+
 export function Explore() {
   const [sp, setSp] = useSearchParams();
   const searchText = sp.get("q") || "";
-  const emptyFilters = {
-    city: "",
-    area: "",
-    pincode: "",
-    minPrice: "",
-    maxPrice: "",
-    propertyType: "",
-    amenities: [] as string[],
-    genderPolicy: "",
-    occupancyType: "",
-    mealsOnly: false,
-    minRating: "",
-  };
-  const initialFilters = {
-    ...emptyFilters,
-    city: sp.get("city") || "",
-    pincode: sp.get("pincode") || "",
-  };
+  const appliedFilters = filtersFromURL(sp);
   const [searchDraft, setSearchDraft] = useState(searchText);
-  const [filterDraft, setFilterDraft] = useState(initialFilters);
-  const [appliedFilters, setAppliedFilters] = useState(initialFilters);
+  const [filterDraft, setDraft] = useState(appliedFilters);
+  const debounce = useRef<number | undefined>(undefined);
+  const validation = rentError(filterDraft);
   const [sort, setSort] = useState("recommended");
   const [page, setPage] = useState(0);
   const [view, setView] = useState<"list" | "map">("list");
   const { wished, onWish } = useWishlist();
-  const facets = useQuery({ queryKey: ["property-search-facets"], queryFn: () => apiGet<PropertySearchFacets>("/properties/facets") });
-  const props = useQuery({
+  const facets = useQuery({ queryKey: ["property-search-facets"], staleTime: 120_000, queryFn: () => apiGet<PropertySearchFacets>("/properties/facets") });
+  const props = useQuery<PropertySearchResult>({
     queryKey: ["properties", "search", appliedFilters, searchText, sort, page, view],
-    queryFn: () => {
-      const params = new URLSearchParams({
-        limit: String(view === "map" ? 100 : 24),
-        offset: String(view === "map" ? 0 : page * 24),
-        sort,
-      });
-      if (appliedFilters.city) params.set("city", appliedFilters.city);
-      if (appliedFilters.area) params.set("area", appliedFilters.area);
-      if (appliedFilters.pincode) params.set("pincode", appliedFilters.pincode);
-      if (searchText) params.set("search", searchText);
-      if (appliedFilters.minPrice) params.set("min_price", appliedFilters.minPrice);
-      if (appliedFilters.maxPrice) params.set("max_price", appliedFilters.maxPrice);
-      if (appliedFilters.propertyType) params.set("property_type", appliedFilters.propertyType);
-      if (appliedFilters.genderPolicy) params.set("gender_policy", appliedFilters.genderPolicy);
-      if (appliedFilters.occupancyType) params.set("occupancy_type", appliedFilters.occupancyType);
-      if (appliedFilters.mealsOnly) params.set("meals_available", "true");
-      if (appliedFilters.minRating) params.set("min_rating", appliedFilters.minRating);
-      appliedFilters.amenities.forEach((amenity) => params.append("amenities", amenity));
-      return apiGet<PropertySearchResult>(`/properties/search?${params.toString()}`);
+    staleTime: 15_000,
+    placeholderData: (previous, query) => query?.queryKey.at(-1) === view ? previous : undefined,
+    queryFn: ({ signal }) => {
+      const params = searchParams(appliedFilters, "");
+      if (searchText) params.set("search",searchText);
+      params.set("limit",String(view === "map" ? 100 : 24));
+      params.set("offset",String(view === "map" ? 0 : page * 24));
+      params.set("sort",sort);
+      return apiGet<PropertySearchResult>(`/properties/search?${params}`,signal);
     },
   });
   const listings = props.data?.items ?? [];
@@ -447,44 +457,45 @@ export function Explore() {
     appliedFilters.maxPrice, appliedFilters.propertyType, appliedFilters.amenities.length,
     appliedFilters.genderPolicy, appliedFilters.occupancyType, appliedFilters.mealsOnly, appliedFilters.minRating,
   ].filter(Boolean).length;
-  const applyFilters = () => {
-    if (filterDraft.minPrice && filterDraft.maxPrice && Number(filterDraft.minPrice) > Number(filterDraft.maxPrice)) {
-      toast.error("Minimum rent cannot be higher than maximum rent");
-      return;
-    }
-    setAppliedFilters({ ...filterDraft });
+  // The URL is the committed search. Cancel any draft when navigating back or leaving Explore.
+  useEffect(() => {
+    setDraft(filtersFromURL(sp));
+    setSearchDraft(sp.get("q") || "");
     setPage(0);
-    const params = new URLSearchParams();
-    if (filterDraft.city) params.set("city", filterDraft.city);
-    if (filterDraft.pincode) params.set("pincode",filterDraft.pincode);
-    if (searchDraft.trim()) params.set("q", searchDraft.trim());
-    setSp(params, { replace: true });
-  };
+    return () => window.clearTimeout(debounce.current);
+  }, [sp]);
+
+  function updateResults(next: Filters, text = searchDraft, wait = false) {
+    window.clearTimeout(debounce.current);
+    setDraft(next);
+    setSearchDraft(text);
+    if (rentError(next)) return;
+    const commit = () => {
+      const params = searchParams(next,text);
+      setPage(0);
+      if (params.toString() !== sp.toString()) setSp(params,{ replace:true });
+    };
+    if (wait) debounce.current = window.setTimeout(commit, 300);
+    else commit();
+  }
+  const setFilterDraft = (next: Filters) => updateResults(next);
   const clearFilters = () => {
-    const cleared = { ...emptyFilters };
-    setFilterDraft(cleared);
-    setAppliedFilters(cleared);
-    setSearchDraft("");
-    setSp({}, { replace: true });
     setSort("recommended");
-    setPage(0);
+    updateResults(filtersFromURL(new URLSearchParams()),"");
   };
-  const toggleAmenity = (amenity: string) => {
-    setFilterDraft((current) => ({
-      ...current,
-      amenities: current.amenities.includes(amenity)
-        ? current.amenities.filter((item) => item !== amenity)
-        : [...current.amenities, amenity],
-    }));
-  };
+  function toggleAmenity(amenity: string) {
+    const items = filterDraft.amenities;
+    setFilterDraft({ ...filterDraft, amenities: items.includes(amenity)
+      ? items.filter(item => item !== amenity) : [...items, amenity] });
+  }
   return (
     <div className="app-page-background min-h-screen bg-[#F8F5F2]">
       <PublicHeader />
       <div className="mx-auto max-w-7xl px-4 py-0 sm:px-6 lg:px-8">
-        <form className="mt-5 flex flex-col gap-2 rounded-2xl border border-[#DCE5EF] bg-white p-3 shadow-[0_5px_18px_rgba(21,58,101,.08)] sm:flex-row" data-testid="explore-search-form" onSubmit={(e) => { e.preventDefault(); applyFilters(); }}>
+        <form className="mt-5 flex flex-col gap-2 rounded-2xl border border-[#DCE5EF] bg-white p-3 shadow-[0_5px_18px_rgba(21,58,101,.08)] sm:flex-row" data-testid="explore-search-form" onSubmit={(e) => { e.preventDefault(); updateResults(filterDraft); }}>
           <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#DCE5EF] px-3">
             <Search className="h-4 w-4 shrink-0 text-[#1765C0]" />
-            <input value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} placeholder="Search by property, landmark or neighbourhood" className="w-full min-w-0 py-2.5 text-sm text-[#17375F] outline-none placeholder:text-[#8798AA]" data-testid="explore-text-input" />
+            <input value={searchDraft} onChange={(e) => updateResults(filterDraft,e.target.value,true)} placeholder="Search by property, landmark or neighbourhood" className="w-full min-w-0 py-2.5 text-sm text-[#17375F] outline-none placeholder:text-[#8798AA]" data-testid="explore-text-input" />
           </label>
           <button className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#F07818] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#D96816]" data-testid="explore-search-button"><Search className="h-4 w-4" />Search stays</button>
         </form>
@@ -503,22 +514,23 @@ export function Explore() {
                   </select>
                 </label>
                 <label className="block text-[11px] font-medium text-[#667B93]">Area / neighbourhood
-                  <input value={filterDraft.area} onChange={(e) => setFilterDraft({ ...filterDraft, area: e.target.value })} placeholder="e.g. Koramangala" className="mt-1.5 w-full rounded-xl border border-[#DCE5EF] bg-white px-3 py-2.5 text-sm font-normal text-[#17375F] outline-none placeholder:text-[#9AAABC] focus:border-[#1765C0]" data-testid="explore-filter-area" />
+                  <input value={filterDraft.area} onChange={(e) => updateResults({ ...filterDraft, area: e.target.value }, searchDraft, true)} placeholder="e.g. Koramangala" className="mt-1.5 w-full rounded-xl border border-[#DCE5EF] bg-white px-3 py-2.5 text-sm font-normal text-[#17375F] outline-none placeholder:text-[#9AAABC] focus:border-[#1765C0]" data-testid="explore-filter-area" />
                 </label>
                 <label className="block text-[11px] font-medium text-[#667B93]">PIN code
-                  <input inputMode="numeric" maxLength={6} value={filterDraft.pincode} onChange={(e) => setFilterDraft({ ...filterDraft, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} placeholder="6-digit PIN" className="mt-1.5 w-full rounded-xl border border-[#DCE5EF] bg-white px-3 py-2.5 text-sm font-normal text-[#17375F] outline-none placeholder:text-[#9AAABC] focus:border-[#1765C0]" data-testid="explore-filter-pincode" />
+                  <input inputMode="numeric" maxLength={6} value={filterDraft.pincode} onChange={(e) => updateResults({ ...filterDraft, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) }, searchDraft, true)} placeholder="6-digit PIN" className="mt-1.5 w-full rounded-xl border border-[#DCE5EF] bg-white px-3 py-2.5 text-sm font-normal text-[#17375F] outline-none placeholder:text-[#9AAABC] focus:border-[#1765C0]" data-testid="explore-filter-pincode" />
                 </label>
                 </div>
               </FilterSection>
               <FilterSection title="Monthly rent (₹)">
                 <div className="grid grid-cols-2 gap-2">
                   <label className="min-w-0 text-[11px] text-[#667B93]">Minimum
-                    <input aria-label="Minimum monthly rent" type="number" min="0" value={filterDraft.minPrice} onChange={(e) => setFilterDraft({ ...filterDraft, minPrice: e.target.value })} placeholder="₹ min" className="mt-1.5 w-full min-w-0 rounded-xl border border-[#DCE5EF] bg-white px-3 py-2 text-sm text-[#17375F] outline-none focus:border-[#1765C0]" data-testid="explore-min-price" />
+                    <input aria-label="Minimum monthly rent" type="number" min="0" value={filterDraft.minPrice} onChange={(e) => updateResults({ ...filterDraft, minPrice: e.target.value }, searchDraft, true)} placeholder="₹ min" className="mt-1.5 w-full min-w-0 rounded-xl border border-[#DCE5EF] bg-white px-3 py-2 text-sm text-[#17375F] outline-none focus:border-[#1765C0]" data-testid="explore-min-price" />
                   </label>
                   <label className="min-w-0 text-[11px] text-[#667B93]">Maximum
-                    <input aria-label="Maximum monthly rent" type="number" min="0" value={filterDraft.maxPrice} onChange={(e) => setFilterDraft({ ...filterDraft, maxPrice: e.target.value })} placeholder="₹ max" className="mt-1.5 w-full min-w-0 rounded-xl border border-[#DCE5EF] bg-white px-3 py-2 text-sm text-[#17375F] outline-none focus:border-[#1765C0]" data-testid="explore-max-price" />
+                    <input aria-label="Maximum monthly rent" type="number" min="0" value={filterDraft.maxPrice} onChange={(e) => updateResults({ ...filterDraft, maxPrice: e.target.value }, searchDraft, true)} placeholder="₹ max" className="mt-1.5 w-full min-w-0 rounded-xl border border-[#DCE5EF] bg-white px-3 py-2 text-sm text-[#17375F] outline-none focus:border-[#1765C0]" data-testid="explore-max-price" />
                   </label>
                 </div>
+                {validation && <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">{validation}</p>}
               </FilterSection>
               <FilterSection title="Property type">
                 <select value={filterDraft.propertyType} onChange={(e) => setFilterDraft({ ...filterDraft, propertyType: e.target.value })} className="w-full rounded-xl border border-[#DCE5EF] bg-white px-3 py-2.5 text-sm font-normal text-[#17375F] outline-none focus:border-[#1765C0]" data-testid="explore-filter-type">
@@ -555,33 +567,23 @@ export function Explore() {
                 </select>
               </FilterSection>
             </div>
-            <div className="mt-5 border-t border-[#E6EDF4] pt-4">
-              <button type="button" onClick={applyFilters} disabled={props.isFetching} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#1765C0] px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-[#12529C] disabled:cursor-wait disabled:opacity-60" data-testid="explore-apply-filters">
-                <SlidersHorizontal className="h-4 w-4" />{props.isFetching ? "Updating results…" : "Apply filters"}
-              </button>
-              <p className="mt-2 text-center text-[11px] text-[#8798AA]">{activeFilters ? `${activeFilters} filter${activeFilters === 1 ? "" : "s"} applied` : "No filters applied"}</p>
-            </div>
+            <p className="mt-4 border-t border-line pt-3 text-xs text-ink-2" role="status">
+              {props.isFetching ? "Updating results…" : activeFilters ? `${activeFilters} filter${activeFilters === 1 ? "" : "s"} applied` : "Results update automatically"}
+            </p>
           </aside>
           <section className="w-full min-w-0 max-w-[820px]">
             <div className="flex flex-col gap-3 rounded-2xl border border-[#DCE5EF] bg-white p-4 shadow-[0_4px_18px_rgba(27,65,112,.05)] sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-sm font-bold text-[#17375F]" data-testid="explore-result-count">{props.isLoading ? "Search results" : `Showing ${firstResult}–${lastResult} of ${total} properties`}</p>
-                <p className="mt-0.5 text-xs text-[#667B93]">{activeFilters ? "Results match your applied filters." : "Browse all active listings."}</p>
+                <p className="text-sm font-bold text-[#17375F]" data-testid="explore-result-count" aria-live="polite">{props.isPlaceholderData ? "Updating results…" : props.isLoading ? "Search results" : `Showing ${firstResult}–${lastResult} of ${total} properties`}</p>
+                <p className="mt-0.5 text-xs text-[#667B93]">{validation ? "Showing results from your last valid filters." : props.isPlaceholderData ? "Searching available stays" : activeFilters ? "Results match your filters." : "Browse all active listings."}</p>
                 {appliedFilters.city && appliedFilters.pincode && <p className="mt-2 text-xs text-ink-2">
-                  PIN {appliedFilters.pincode} · <button className="font-medium text-blue-700" onClick={()=>{
-                    setAppliedFilters({...appliedFilters,pincode:""})
-                    setFilterDraft({...filterDraft,pincode:""})
-                    setPage(0)
-                    const params=new URLSearchParams(sp)
-                    params.delete("pincode")
-                    setSp(params,{replace:true})
-                  }}>Search all of {appliedFilters.city}</button>
+                  PIN {appliedFilters.pincode} · <button className="font-medium text-blue-700" onClick={() => setFilterDraft({...filterDraft,pincode:""})}>Search all of {appliedFilters.city}</button>
                 </p>}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="sr-only" htmlFor="explore-sort">Sort listings</label>
                 <select id="explore-sort" value={sort} onChange={(e) => { setSort(e.target.value); setPage(0); }} className="min-w-40 rounded-xl border border-[#DCE5EF] bg-white px-3 py-2 text-sm text-[#17375F] outline-none focus:border-[#1765C0]" data-testid="explore-sort">
-                  <option value="recommended">Short By</option><option value="rating">Highest rated</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option>
+                  <option value="recommended">Sort by</option><option value="rating">Highest rated</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option>
                 </select>
                 <div className="inline-flex rounded-xl border border-[#DCE5EF] bg-[#F7FAFD] p-1" role="group" aria-label="Result view">
                   <button type="button" onClick={() => { setView("list"); setPage(0); }} aria-pressed={view === "list"} className={cn("inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold", view === "list" ? "bg-[#1765C0] text-white shadow-sm" : "text-[#526B85] hover:bg-white")} data-testid="explore-list-view"><List className="h-4 w-4" />List</button>
@@ -591,11 +593,11 @@ export function Explore() {
             </div>
             {props.isError && <div className="mt-4"><Empty title="Listings are unavailable right now" hint="Please try again in a moment." action={<button onClick={() => props.refetch()} className="rounded-lg bg-[#1765C0] px-4 py-2 text-sm font-semibold text-white">Retry</button>} /></div>}
             {!props.isError && props.isLoading && <Loading label="Finding stays" layout={view === "map" ? "map" : "explore"} className="mt-4" />}
-            {!props.isLoading && !props.isError && listings.length === 0 && <div className="mt-4"><Empty title="No matching stays" hint="Try changing your search or clearing some filters." action={activeFilters > 0 ? <button onClick={clearFilters} className="rounded-lg bg-[#1765C0] px-4 py-2 text-sm font-semibold text-white">Clear all filters</button> : undefined} /></div>}
+            {!props.isLoading && !props.isPlaceholderData && !props.isError && listings.length === 0 && <div className="mt-4"><Empty title="No matching stays" hint="Try changing your search or clearing some filters." action={activeFilters > 0 ? <button onClick={clearFilters} className="rounded-lg bg-[#1765C0] px-4 py-2 text-sm font-semibold text-white">Clear all filters</button> : undefined} /></div>}
             {!props.isLoading && !props.isError && listings.length > 0 && (view === "map"
               ? <div className="mt-4">
                 {total > listings.length && <p className="mb-2 text-xs text-[#667B93]">Map shows the first {listings.length} matches. Add filters to narrow the results.</p>}
-                <PropertyMap properties={listings} />
+                <Suspense fallback={<Loading label="Loading map" layout="map"/>}><PropertyMap properties={listings} /></Suspense>
               </div>
               : <div className="mt-4 grid min-w-0 grid-cols-1 gap-4">{listings.map((p) => <ExplorePropertyCard key={p.id} p={p} wished={wished.has(p.id)} onWish={onWish} />)}</div>)}
             {view === "list" && totalPages > 1 && <nav className="mt-6 flex items-center justify-between gap-3 rounded-2xl border border-[#DCE5EF] bg-white p-3" aria-label="Search result pages">
@@ -625,7 +627,7 @@ export function PropertyPage() {
   const book = useMutation({
     mutationFn: (priority:boolean) => apiPost<Booking>("/bookings", {property_id:id,category:roomId,priority,move_in_date:moveIn||undefined,expected_rent:selected?.rent_amount,expected_deposit:selected?.deposit_amount,message:msg}),
     onSuccess:b=>{
-      queryClient.invalidateQueries()
+      refreshRecords("my-bookings","student-payments","student-dash","property","properties","notifications","convs","msgs")
       toast.success(b.status==="holding"?"Bed held. Pay your deposit in My Stay.":b.status==="approved"?"Room allocated":"Request sent. Continue in Messages.")
       navigate(b.status==="new"&&b.conversation_id?"/messages?c="+b.conversation_id:"/student/stay",{state:b.payment_id?{pay:b.payment_id}:null})
     },
@@ -657,7 +659,7 @@ export function PropertyPage() {
                 <p className="mt-4 text-sm leading-relaxed text-ink-2">{p.description}</p>
                 <div className="mt-4 flex flex-wrap gap-2">{p.amenities.map((a) => <span key={a} className="chip !text-xs">{a}</span>)}</div>
                 <div className="mt-4 flex flex-wrap gap-4 text-sm text-ink-2"><span className="capitalize">Type: <b className="text-ink">{p.type}</b></span><span>Occupancy: <b className="text-ink">{p.occupancy}%</b></span><span>Owner: <b className="text-ink">{p.owner_name}</b></span>{p.recommended_for && <span>For: <b className="text-ink">{p.recommended_for === "both" ? "Students & professionals" : p.recommended_for.replace("_", " ")}</b></span>}</div>
-                {(p.lat != null && p.lng != null) && <div className="mt-5"><MapView lat={p.lat} lng={p.lng} />
+                {(p.lat != null && p.lng != null) && <div className="mt-5"><Suspense fallback={<Loading label="Loading map" layout="map"/>}><MapView lat={p.lat} lng={p.lng} /></Suspense>
                   <a href={p.maps_url || googleMapsUrl(p.lat, p.lng)} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-violet-brand hover:underline" data-testid="property-google-maps-link"><MapPin className="h-3.5 w-3.5" />Get directions on Google Maps</a></div>}
                 {me?.profile.role==="student"&&<div className="mt-4"><ContactOwner pid={p.id}/></div>}
                 {(p.contact_phone || p.contact_whatsapp) && <p className="mt-3 text-sm font-medium text-ink">Contact {p.contact_name || p.owner_name}</p>}

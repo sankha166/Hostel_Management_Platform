@@ -105,6 +105,7 @@ export interface AppNotification {
 }
 
 export interface NotificationList {
+  stay_counts?: Record<string,number>;
   unread: number;
   items: AppNotification[];
 }
@@ -200,6 +201,7 @@ export interface OwnerProperty extends PropertyFull {
 }
 
 export interface OwnerPropertyDetail extends OwnerProperty {
+  pending_requests?: number;
   rooms: Room[];
   tenants_count: number;
   owner_id: string;
@@ -272,7 +274,7 @@ export interface OwnerLite {
 }
 
 export interface HostelReview {rating:number;comment:string;updated_at:string}
-export interface RoommateCard {name:string;bed?:number;college?:string;course?:string;study_year?:string}
+export interface RoommateCard {avatar_url?:string;name:string;bed?:number;college?:string;course?:string;study_year?:string}
 export interface Stay {
   business_date?:string;
   increases?: {id:string; previous:number;rent:number;mode:"percent"|"amount";value:number;note:string;at:string;document:boolean}[];
@@ -387,6 +389,7 @@ export interface RoommateProfile extends RoommateProfileIn {
 }
 
 export interface RoommateMatch {
+  avatar_url?: string;
   first_name: string;
   room_number: string;
   same_room: boolean;
@@ -428,6 +431,7 @@ export interface WalletState {
 }
 
 export interface ConversationView {
+  peer_avatar_url?:string;
   city?:string;thumbnail?:string;last_id?:string;unread?:boolean;available?:boolean;sent_by_me?:boolean;
   id: string;
   peer_id: string;
@@ -571,6 +575,7 @@ export interface OwnerPropertySummary {
 }
 
 export interface ActivityItem {
+  avatar_url?: string;
   student_id?: string; property_id?: string; stay_id?: string;
   kind: "booking" | "complaint" | "payment" | "checkin";
   title: string;
@@ -599,6 +604,7 @@ export interface StudentDashboard {
 }
 
 export interface AdminUser {
+  avatar_url?: string;
   user_id: string;
   full_name: string;
   email: string;
@@ -626,7 +632,7 @@ export interface AdminStats {
   complaints: { total: number; open: number; resolved: number };
   recent_bookings: Booking[];
   recent_complaints: Complaint[];
-  recent_users: { full_name: string; email: string; role: Role; joined_at: string }[];
+  recent_users: { avatar_url?: string; full_name: string; email: string; role: Role; joined_at: string }[];
 }
 
 export interface AdminProperty {

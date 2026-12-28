@@ -1,3 +1,4 @@
+import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { Loading } from "@/components/Loading";
 import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -25,7 +26,6 @@ import { toast } from "sonner";
 import type { Profile } from "@/lib/types";
 import { STATES, districtOptions, cityFromDistrict, PIN_RE } from "@/lib/india";
 import { ApiError, apiGet, apiPatch, apiUpload, errMsg } from "@/lib/api";
-import { initials } from "@/lib/format";
 import { queryClient } from "@/lib/queryClient";
 
 export const docs = [
@@ -452,19 +452,9 @@ export function StudentProfile({ profile: p }: { profile: Profile }) {
           </div>
           <div className="relative p-3 lg:px-5 lg:pb-5 lg:pt-0">
             <div className="flex items-center gap-3 lg:block">
-              <div className="grid shrink-0 size-14 lg:-mt-10 lg:size-20 place-items-center overflow-hidden rounded-full border-4 border-white bg-blue-100 text-xl font-semibold text-blue-800">
-                {info.data?.documents.includes("photo") ? (
-                  <img
-                    src={"/api/student/admission/photo?v=" + rev}
-                    className="size-full object-cover"
-                    alt="Profile"
-                  />
-                ) : p.avatar_url ? (
-                  <img src={p.avatar_url} className="size-full object-cover" alt="" />
-                ) : (
-                  initials(p.full_name)
-                )}
-              </div>
+              <ProfilePhoto
+                src={p.avatar_url || (info.data?.documents.includes("photo") ? "/api/student/admission/photo?v=" + rev : undefined)}
+                className="size-14 border-4 border-white lg:-mt-10 lg:size-20" />
               <div className="min-w-0">
                 <h2
                   className="lg:mt-3 break-words text-base lg:text-lg font-semibold"

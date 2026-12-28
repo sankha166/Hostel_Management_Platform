@@ -17,7 +17,8 @@ from lib.authz import ENV, SESSION_COOKIE_NAME
 from lib.db import DuplicateKeyError, db
 from lib.passwords import hash_password, verify_password
 from lib.util import now_iso
-from models.nexus import MeResponse, Profile
+from models.nexus import MeResponse
+from routers.me import get_me
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 SESSION_TTL_DAYS = max(1, int(os.environ.get("SESSION_TTL_DAYS", "14")))
@@ -73,10 +74,6 @@ async def _start_session(response: Response, user_id: str) -> None:
     _set_session(response, token)
 
 
-def _auth_response(user: dict) -> MeResponse:
-    return MeResponse(bootstrapped=True, profile=Profile.model_validate(user))
-
-
 @router.post("/register", response_model=MeResponse, status_code=201)
 async def register(body: RegisterIn, response: Response):
     email = _email(body.email)
@@ -111,7 +108,7 @@ async def register(body: RegisterIn, response: Response):
     except DuplicateKeyError as exc:
         raise HTTPException(status_code=409, detail="An account with this email already exists") from exc
     await _start_session(response, user["user_id"])
-    return _auth_response(user)
+    return await get_me(user)
 
 
 @router.post("/login", response_model=MeResponse)
@@ -127,7 +124,7 @@ async def login(body: LoginIn, request: Request, response: Response):
         raise HTTPException(status_code=401, detail="Email or password is incorrect")
     await db.clear_login_failures(attempt_key)
     await _start_session(response, user["user_id"])
-    return _auth_response(user)
+    return await get_me(user)
 
 
 @router.post("/logout", status_code=204)

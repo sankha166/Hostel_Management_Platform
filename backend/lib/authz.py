@@ -22,10 +22,10 @@ async def require_user(request: Request) -> dict:
     if not token:
         raise HTTPException(status_code=401, detail="Sign in required")
     session_hash = hashlib.sha256(token.encode()).hexdigest()
-    user_id = await db.session_user(session_hash)
-    if not user_id:
+    member = await db.session_member(session_hash)
+    if not member:
         raise HTTPException(status_code=401, detail="Session expired; sign in again")
-    return {"user_id": user_id}
+    return member
 
 
 def effective_role(role) -> str:
@@ -35,11 +35,7 @@ def effective_role(role) -> str:
 
 async def current_member(user: dict = Depends(require_user)) -> dict:
     """Load the authenticated user's current profile and role."""
-    uid = user["user_id"]
-    member = await db.users.find_one({"user_id": uid}, {"_id": 0})
-    if member is None:
-        raise HTTPException(status_code=401, detail="Account no longer exists")
-    return {**member, "role": effective_role(member.get("role"))}
+    return {**user, "role": effective_role(user.get("role"))}
 
 
 def require_role(*roles: str):

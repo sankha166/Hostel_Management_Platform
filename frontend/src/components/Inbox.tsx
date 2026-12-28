@@ -1,3 +1,4 @@
+import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { Loading } from "@/components/Loading";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -13,7 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiGet, apiPost, errMsg } from "@/lib/api";
-import { fmtDate, fmtTime, initials } from "@/lib/format";
+import { fmtDate, fmtTime } from "@/lib/format";
 import type { ConversationView, Message } from "@/lib/types";
 import { queryClient } from "@/lib/queryClient";
 import { useMe } from "@/lib/useMe";
@@ -51,16 +52,7 @@ function role(c: ConversationView) {
 }
 
 function Avatar({ c }: { c: ConversationView }) {
-  return (
-    <span
-      className={cn(
-        "grid size-10 shrink-0 place-items-center rounded-full text-sm font-semibold",
-        c.peer_role === "student" ? "bg-teal-50 text-teal-800" : "bg-blue-100 text-blue-900",
-      )}
-    >
-      {initials(c.peer_name)}
-    </span>
-  );
+  return <ProfilePhoto src={c.peer_avatar_url} />;
 }
 
 export function Messages() {
@@ -93,7 +85,7 @@ export function Messages() {
   const timeline = useRef<HTMLDivElement>(null);
   const msgs = useQuery({
     queryKey: ["msgs", uid, id],
-    queryFn: () => apiGet<Message[]>("/conversations/" + id + "/messages"),
+    queryFn: ({ signal }) => apiGet<Message[]>("/conversations/" + id + "/messages", signal),
     enabled: !!cur,
     refetchInterval: 4000,
     retry: 1,
@@ -123,12 +115,14 @@ export function Messages() {
   const send = useMutation({
     mutationFn: ({ cid, text }: { cid: string; text: string }) =>
       apiPost<Message>("/conversations/" + cid + "/messages", { text: text.trim() }),
-    onSuccess: (message, { cid, text }) => {
+    onSuccess: async (message, { cid, text }) => {
       setDrafts((prev) => (prev[cid] === text ? { ...prev, [cid]: "" } : prev));
+      // A poll started before the send must not overwrite the saved message.
+      await queryClient.cancelQueries({ queryKey: ["msgs", uid, cid], exact: true });
       queryClient.setQueryData<Message[]>(["msgs", uid, cid], (old) =>
         old?.some((m) => m.id === message.id) ? old : [...(old ?? []), message],
       );
-      queryClient.invalidateQueries({ queryKey: ["msgs", uid, cid] });
+      // The POST already returned the saved message. Normal polling picks up replies.
       queryClient.invalidateQueries({ queryKey: ["convs"] });
     },
     onError: (e) => toast.error(errMsg(e, "Message wasn’t sent. Your draft is saved in this chat.")),

@@ -1,3 +1,4 @@
+import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { Loading } from "@/components/Loading";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -9,7 +10,7 @@ import { Empty, Pill, statusTone } from "@/components/shell";
 import { DocLink, usePrivateFile } from "@/components/uploads";
 import { KycRecord, KycTimeline, kycDocuments, kycHostLabel } from "@/components/KycRecord";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { FALLBACK_IMG, fmtDate, initials } from "@/lib/format";
+import { FALLBACK_IMG, fmtDate } from "@/lib/format";
 import { queryClient } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +36,7 @@ type ReviewFilter="pending"|"verified"|"rejected"|"all";
 const REVIEW_FILTERS:[ReviewFilter,string][]=[["pending","Awaiting review"],["verified","Verified"],["rejected","Changes requested"],["all","All submitted"]];
 function ReviewProfile({k}:{k:Kyc}){
   const photo=usePrivateFile(k.docs.photo);
-  return <div className="flex min-w-0 items-center gap-3">{photo.data?<img src={photo.data} alt="Submitted photograph" className="h-16 w-16 shrink-0 rounded-md object-cover"/>:<span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md bg-lav-3 text-xl font-medium text-violet-brand">{initials(k.personal.full_name||"?")}</span>}<div className="min-w-0"><h3 className="break-words text-lg font-semibold text-ink">{k.personal.full_name||"Owner"}</h3><p className="mt-1 break-words text-sm text-ink-2">{k.business.brand_name||kycHostLabel(k)}</p><p className="mt-1 break-all text-xs text-ink-2">{k.personal.email}</p>{photo.error&&<button type="button" onClick={photo.retry} className="mt-1 text-xs text-violet-brand underline">Retry photograph</button>}</div></div>;
+  return <div className="flex min-w-0 items-center gap-3"><ProfilePhoto src={photo.data} alt="Submitted photograph" className="size-16 rounded-lg" /><div className="min-w-0"><h3 className="break-words text-lg font-semibold text-ink">{k.personal.full_name||"Owner"}</h3><p className="mt-1 break-words text-sm text-ink-2">{k.business.brand_name||kycHostLabel(k)}</p><p className="mt-1 break-all text-xs text-ink-2">{k.personal.email}</p>{photo.error&&<button type="button" onClick={photo.retry} className="mt-1 text-xs text-violet-brand underline">Retry photograph</button>}</div></div>;
 }
 
 export function KycQueue() {

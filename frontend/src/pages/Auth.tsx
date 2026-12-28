@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Clock3, XCircle } from "lucide-react";
 import { apiGet, ApiError } from "@/lib/api";
-import { queryClient } from "@/lib/queryClient";
+import { refreshPayments } from "@/lib/queryClient";
 import { homeFor, useMe } from "@/lib/useMe";
 import type { PaymentStatus } from "@/lib/types";
 import { AuthModalLink } from "@/components/AuthModalLink";
@@ -42,7 +42,7 @@ export function PaymentSuccess() {
   const review=status.data?.payment_status==="review";
   const paid = status.data?.payment_status === "paid";
   useEffect(() => {
-    if (paid||review) void queryClient.invalidateQueries();
+    if (paid||review) refreshPayments();
   }, [paid,review]);
 
   return (

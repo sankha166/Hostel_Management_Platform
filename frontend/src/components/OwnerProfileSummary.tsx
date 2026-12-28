@@ -1,3 +1,4 @@
+import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { Loading } from "@/components/Loading";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -6,7 +7,7 @@ import { AlertCircle, ArrowRight, BadgeCheck, BedDouble, Building2, CalendarDays
 import { toast } from "sonner";
 import { apiDelete, apiPatch, errMsg } from "@/lib/api";
 import type { Kyc, OwnerProperty } from "@/lib/types";
-import { fmtDate, initials, FALLBACK_IMG } from "@/lib/format";
+import { fmtDate, FALLBACK_IMG } from "@/lib/format";
 import { KycRecord, KycTimeline, kycHostLabel } from "@/components/KycRecord";
 import { usePrivateFile } from "@/components/uploads";
 import { Pill, statusTone } from "@/components/shell";
@@ -88,7 +89,7 @@ export function OwnerProfileSummary(p:SummaryProps){
       <div className="relative bg-linear-to-br from-[#EEF5FE] via-[#F9FBFF] to-[#FFF5E6] px-5 py-7 sm:px-8 sm:py-8 dark:from-[#122039] dark:via-[#101A29] dark:to-[#30261B]">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
           <div className="relative w-fit shrink-0">
-            {photo.data?<img src={photo.data} alt="Profile photograph" className="h-24 w-24 rounded-lg object-cover shadow-md ring-4 ring-white sm:h-28 sm:w-28 dark:ring-slate-800"/>:<div className="flex h-24 w-24 items-center justify-center rounded-lg bg-white text-3xl font-semibold text-violet-brand shadow-md ring-4 ring-white/70 sm:h-28 sm:w-28 dark:ring-slate-800">{initials(k.personal.full_name||"?")}</div>}
+            <ProfilePhoto src={photo.data} alt="Profile photograph" className="size-24 rounded-lg shadow-md ring-4 ring-white sm:size-28 dark:ring-slate-800" />
             {verified&&<span className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white ring-4 ring-white dark:ring-slate-900"><BadgeCheck className="h-5 w-5"/></span>}
           </div>
           <div className="min-w-0 flex-1"><div className="mb-2 flex flex-wrap items-center gap-2"><Pill tone={statusTone(k.status)}>{statusTitle}</Pill>{k.host_code&&<span className="rounded-lg bg-white/75 px-2.5 py-1 text-xs font-medium text-ink-2 dark:bg-slate-800/80">{k.host_code}</span>}</div>

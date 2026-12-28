@@ -117,7 +117,7 @@ async def inbox(member: dict = Depends(current_member)):
         {
             x["user_id"]: x
             for x in await db.users.find(
-                {"user_id": {"$in": list(peers)}}, {"user_id": 1, "full_name": 1, "role": 1}
+                {"user_id": {"$in": list(peers)}}, {"user_id": 1, "full_name": 1, "role": 1, "avatar_url": 1}
             ).to_list(None)
         }
         if peers
@@ -153,6 +153,7 @@ async def inbox(member: dict = Depends(current_member)):
                 "peer_id": peer,
                 "peer_name": (contact.get("full_name") or "").strip() or info.get("name") or role.title(),
                 "peer_role": role,
+                "peer_avatar_url": contact.get("avatar_url", ""),
                 "available": bool(contact),
                 "unread": unread(row, uid),
                 "sent_by_me": row.get("last_sender") == uid,

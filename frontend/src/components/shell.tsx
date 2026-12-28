@@ -1,4 +1,5 @@
-import { LoadingPage } from "@/components/Loading";
+import { Suspense } from "react";
+import { Loading, LoadingPage } from "@/components/Loading";
 import { AccountMenu, useLogout } from "./AccountMenu";
 import {PropertyNav} from "./PropertyNav"
 import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router-dom";
@@ -14,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { useMe, homeFor } from "@/lib/useMe";
 import { FALLBACK_IMG, inr } from "@/lib/format";
 import type { PropertyCard, Role } from "@/lib/types";
-import { NotificationBell, NewDot, useAlerts } from "@/components/NotificationBell";
+import { NotificationBell, UnreadBadge, stayCounts, useAlerts, useHighlights } from "@/components/NotificationBell";
 import { ApiError } from "@/lib/api";
 
 export function Logo({
@@ -35,7 +36,7 @@ export function Logo({
       data-testid="brand-logo-link"
     >
       <img
-        src="/favicon.png"
+        src="/brand-mark.png"
         onError={e=>{e.currentTarget.hidden=true}}
         alt="Residential Nexus logo"
         className={`${iconClass} shrink-0 rounded-md object-contain`}
@@ -236,6 +237,15 @@ const NAV: Record<Role, NavItem[]> = {
 
 function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void }) {
   const alerts=useAlerts().data;
+  const show=useHighlights();
+  const stayTotal=Object.values(stayCounts(alerts)).reduce((a,b)=>a+b,0);
+  function count(path:string) {
+    if(!show) return 0;
+    if(path==="/owner" || path==="/student") return alerts?.unread ?? 0;
+    if(path==="/student/stay") return stayTotal;
+    return alerts?.items.filter(n=>!n.read && (n.link.split("?")[0]===path ||
+      (path==="/owner/payments" && n.link.includes("tab=payments")))).length ?? 0;
+  }
   const selected=useLocation().pathname.match(/^\/owner\/properties\/([^/]+)(?:\/edit)?\/?$/)?.[1];
   const { busy, logout } = useLogout();
   return (
@@ -243,7 +253,7 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
       <div className="rn-side-brand flex h-16 shrink-0 items-center border-b border-white/10 px-5"><Logo light /></div>
       {selected&&selected!=="new"?<PropertyNav id={selected} close={onNavigate}/>:<nav className="flex-1 space-y-1 overflow-y-auto px-2.5">
         {NAV[role].map((n) => (
-          <NavLink key={n.to} to={n.to} title={n.label} aria-label={n.label} end={n.end} onClick={onNavigate}
+          <NavLink key={n.to} to={n.to} title={n.label} aria-label={count(n.to) ? `${n.label}, ${count(n.to)} unread` : n.label} end={n.end} onClick={onNavigate}
             data-testid={`nav-${n.label.toLowerCase().replace(/\s+/g, "-")}`}
             className={({ isActive }) => cn("group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1 text-[13px] font-medium leading-5 transition-colors duration-150",
               isActive
@@ -258,9 +268,7 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
                   {n.icon}
                 </span>
                 <span className="rn-side-label truncate">{n.label}</span>
-                {((n.to==="/owner"||n.to==="/student")&&!!alerts?.unread ||
-                n.to==="/owner/payments"&&alerts?.items.some(x=>!x.read&&x.link.includes("tab=payments")) ||
-                n.to==="/student/stay"&&alerts?.items.some(x=>!x.read&&x.link.startsWith("/student/stay")))&&<NewDot/>}
+                <UnreadBadge count={count(n.to)} label={n.label} />
               </>
             )}
           </NavLink>
@@ -351,7 +359,7 @@ function DashboardInner({ allow }: { allow?: Role[] }) {
             <AccountMenu profile={p} />
           </div>
         </header>
-        <main className="mx-auto max-w-7xl animate-fade-up px-4 py-6 sm:px-6 lg:px-8"><Outlet /></main>
+        <main className="mx-auto max-w-7xl animate-fade-up px-4 py-6 sm:px-6 lg:px-8"><Suspense fallback={<Loading label="Opening page" layout="ledger" />}><Outlet /></Suspense></main>
       </div>
     </div>
   );

@@ -73,7 +73,10 @@ async def my_matches(member: dict = Depends(current_member)):
                                   "student_id": {"$ne": member["user_id"]}}, {"_id": 0}).to_list(500)
     profs = {p["student_id"]: p for p in await db.roommate_profiles.find(
         {"student_id": {"$in": [s["student_id"] for s in others]}}, {"_id": 0}).to_list(500)}
-    out = [RoommateMatch(first_name=_first(s.get("student_name", "")), room_number=s.get("room_number", ""),
+    photos = {person["user_id"]: person.get("avatar_url", "") for person in await db.users.find(
+        {"user_id": {"$in": list(profs)}}, {"user_id": 1, "avatar_url": 1}).to_list(500)} if profs else {}
+    out = [RoommateMatch(avatar_url=photos.get(s["student_id"], ""),
+                         first_name=_first(s.get("student_name", "")), room_number=s.get("room_number", ""),
                          same_room=s.get("room_id") == stay.get("room_id"), match=score(mine, profs[s["student_id"]]))
            for s in others if s["student_id"] in profs]
     return sorted(out, key=lambda m: -m.match)

@@ -475,8 +475,6 @@ body:has(.dashboard-content) [data-slot="dialog-content"] {
 .fin-sign {width:100%;aspect-ratio:10/3;display:block;cursor:crosshair;touch-action:none;border:1px solid var(--input);border-radius:var(--radius-lg);background:linear-gradient(transparent 76%,#d2e0ef 76% 77%,transparent 77%),white}
 .fin-note {display:flex;gap:10px;align-items:flex-start;border-radius:var(--radius-lg);padding:14px;line-height:1.6;font-size:13px;background:color-mix(in srgb,#1765c0 7%,var(--card))}
 .fin-note svg {flex-shrink:0;margin-top:2px;color:#3185d5}
-.rn-new-dot {display:inline-block;flex:0 0 8px;width:8px;height:8px;align-self:center;border-radius:50%;background:#ef435e;box-shadow:0 0 0 3px #ef435e1c}
-.rn-sidebar .rn-new-dot {margin-left:auto;background:#ff7180}
 @media(max-width:767px){
   .fin-ledger td,.fin-ledger td:first-child {padding:5px 0}
   .fin-ledger td:last-child>div {max-width:none;gap:12px}
@@ -487,9 +485,7 @@ body:has(.dashboard-content) [data-slot="dialog-content"] {
   .fin-dashboard .fin-kpi>div:last-child span {display:inline-block}
 }
 @media(prefers-reduced-motion:no-preference){
-  .rn-new-dot {animation:rn-signal 1.3s ease-out 2}
   .fin-control,.fin-primary,.fin-segment button {transition:background-color .18s ease,color .18s ease}
-  @keyframes rn-signal {0% {box-shadow:0 0 0 0 #ef435e66}100% {box-shadow:0 0 0 8px #ef435e00}}
 }
 
 .fin-dashboard input,.fin-dashboard select,.fin-request :is(span,button){max-width:100%}
@@ -630,13 +626,12 @@ body:has(.dashboard-content) [data-slot="dialog-content"] {
   }
   #dashboard-sidebar[data-collapsed="true"] nav svg { width: 18px; height: 18px; }
   #dashboard-sidebar[data-collapsed="true"] .rn-side-property { margin-block: 12px 20px; }
-  #dashboard-sidebar[data-collapsed="true"] :is(.rn-side-badge, .rn-new-dot) {
+  #dashboard-sidebar[data-collapsed="true"] :is(.rn-side-badge, .rn-unread) {
     position: absolute; top: 2px; right: 2px;
   }
   #dashboard-sidebar[data-collapsed="true"] .rn-side-badge {
     font-size: 10px; line-height: 15px; padding: 0 4px;
   }
-  #dashboard-sidebar[data-collapsed="true"] .rn-new-dot:has(+ .rn-side-badge) { display: none; }
 }
 /* Animate one shared width so content and navigation stay aligned during resize. */
 @property --nav-width {
@@ -682,4 +677,52 @@ body:has(.dashboard-content) [data-slot="dialog-content"] {
   .student-home .rn-stat { padding: 12px; }
   .student-home .rn-stat > div:first-child { align-items: start; flex-direction: column; }
   .student-home .rn-stat > div:nth-child(2) { font-size: 16px; overflow-wrap: anywhere; }
+}
+
+/* The available panel width changes with the owner sidebar. */
+.rn-portfolio { container-type: inline-size; }
+.rn-property-line {
+  display: grid;
+  grid-template-columns: minmax(225px,2.2fr) .85fr minmax(105px,1fr) 1fr 1fr 18px;
+  align-items: center;
+  gap: 1rem;
+  padding: .8rem 1.1rem;
+}
+.rn-money { text-align: right; }
+.rn-money > span { display: none; }
+@container (max-width: 810px) {
+  .rn-portfolio > div[aria-hidden] { display: none; }
+  .rn-property-line {
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto;
+    gap: .85rem .5rem;
+    padding: 1rem;
+  }
+  .rn-property-name { grid-column: 1 / 3; }
+  .rn-property-arrow { grid-area: 1 / 3; justify-self: end; }
+  .rn-occupancy { grid-column: 2 / -1; }
+  .rn-money { text-align: left; }
+  .rn-money:last-of-type { grid-column: 2 / -1; }
+  .rn-money > span { display: block; }
+}
+
+.rn-unread {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 18px;
+  min-width: 18px;
+  padding-inline: 5px;
+  border-radius: 999px;
+  background: #185dbc;
+  color: #fff;
+  font: 700 11px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.rn-sidebar .rn-unread { margin-left: auto; background: #cde6ff; color: #103b6b; }
+.rn-sidebar a[aria-current="page"] .rn-unread { background: white; color: #15509a; }
+[data-slot="tabs-trigger"] .rn-unread { background: #dbeafe; color: #17468a; }
+[data-slot="tabs-trigger"][data-active] .rn-unread { background: #185dbc; color: white; }
+@media (max-width: 639px) {
+  [data-slot="tabs-trigger"] .rn-unread { min-width: 15px; height: 15px; padding-inline: 3px; font-size: 10px; }
 }

@@ -1,3 +1,4 @@
+import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { Loading } from "@/components/Loading";
 import { DashboardActivity } from "@/components/DashboardActivity";
 import { CategoryRates, groupsOf, type RateDraft } from "@/components/CategoryRates";
@@ -20,9 +21,9 @@ import { OccupancyDonut } from "@/pages/Owner";
 import { DocUpload, ImagesUpload } from "@/components/uploads";
 import { MapPicker } from "@/components/MapPicker";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FALLBACK_IMG, fmtDate, initials, inr } from "@/lib/format";
+import { FALLBACK_IMG, fmtDate, inr } from "@/lib/format";
 import { GSTIN_RE, PAN_RE, PHONE_RE, PIN_RE, STATES, cityFromDistrict, districtOptions } from "@/lib/india";
-import { queryClient } from "@/lib/queryClient";
+import { queryClient, refreshRecords } from "@/lib/queryClient";
 import { useMe } from "@/lib/useMe";
 import { cn } from "@/lib/utils";
 
@@ -89,7 +90,7 @@ function RevenueBars({ data }: { data: { month: string; revenue: number }[] }) {
 function RequestRow({ b }: { b: Booking }) {
   return (
     <div className="flex items-start gap-3 border-b border-line py-3 last:border-0" data-testid={`overview-request-${b.id}`}>
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-lav-2 text-sm font-bold text-violet-brand">{initials(b.student_name)}</span>
+      <ProfilePhoto src={b.avatar_url} />
       <div className="min-w-0 flex-1"><TenantProfileButton target={{propertyId:b.property_id,studentId:b.student_id,name:b.student_name,avatar:b.avatar_url}} className="text-left text-sm font-semibold text-ink hover:text-violet-brand">{b.student_name}</TenantProfileButton><p className="truncate text-xs text-ink-2">{b.property_name}</p><p className="text-xs text-ink-2">Booking Request{b.room_number && ` · Room ${b.room_number}`}</p></div>
       <div className="flex flex-col items-end gap-2">
         <Pill tone="amber">{b.deposit_paid?"Paid":"Pending"}</Pill>
@@ -105,8 +106,8 @@ const ACT_TONE: Record<ActivityItem["kind"], string> = { booking: "bg-[#FEF3C7] 
 function ActivityRow({ a, i }: { a: ActivityItem; i: number }) {
   return (
     <div className="flex items-start gap-3 border-b border-line py-3 last:border-0" data-testid={`activity-item-${i}`}>
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-lav-2 text-sm font-bold text-violet-brand">{initials(a.title || "?")}</span>
-      <div className="min-w-0 flex-1"><TenantProfileButton target={{propertyId:a.property_id||"",studentId:a.student_id||"",name:a.title||"Tenant",stayId:a.stay_id}} className="text-left text-sm font-semibold text-ink hover:text-violet-brand">{a.title||"Tenant"}</TenantProfileButton><p className="truncate text-xs text-ink-2">{a.subtitle}</p><p className="truncate text-xs text-ink-2">{a.detail}</p></div>
+      <ProfilePhoto src={a.avatar_url} />
+      <div className="min-w-0 flex-1"><TenantProfileButton target={{propertyId:a.property_id||"",studentId:a.student_id||"",avatar:a.avatar_url,name:a.title||"Tenant",stayId:a.stay_id}} className="text-left text-sm font-semibold text-ink hover:text-violet-brand">{a.title||"Tenant"}</TenantProfileButton><p className="truncate text-xs text-ink-2">{a.subtitle}</p><p className="truncate text-xs text-ink-2">{a.detail}</p></div>
       <div className="flex flex-col items-end gap-1.5"><span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold", ACT_TONE[a.kind])}>{KIND_LABEL[a.kind]}</span><Pill tone={statusTone(a.status)}>{a.status.replace("_", " ")}</Pill><span className="text-[10px] text-ink-2">{fmtDate(a.at)}</span></div>
     </div>
   );
@@ -115,7 +116,7 @@ function ActivityRow({ a, i }: { a: ActivityItem; i: number }) {
 export function OwnerOverview() {
   const { data: me } = useMe();
   const d = useQuery({ queryKey: ["owner-dash"], refetchInterval:20000, queryFn: () => apiGet<OwnerDashboard>("/owner/dashboard") });
-  const kyc = useQuery({ queryKey: ["owner-kyc"], queryFn: () => apiGet<Kyc>("/owner/kyc") });
+  const kyc = useQuery({ queryKey: ["owner-kyc"], enabled: me?.profile.kyc_status === "rejected", queryFn: () => apiGet<Kyc>("/owner/kyc") });
   const x = d.data;
   const verified = me?.profile.kyc_status === "verified" || me?.profile.role === "admin";
   const bookingActivity = (x?.recent_activity ?? []).filter((a) => !(a.kind === "booking" && a.status === "new")).slice(0, Math.max(0, 4 - Math.min(3, x?.recent_requests.length ?? 0)));
@@ -249,7 +250,7 @@ export function PropertyWizard() {
   const totals = useMemo(() => ({ rooms: f.room_configs.reduce((s, r) => s + r.rooms_count, 0), beds: f.room_configs.reduce((s, r) => s + r.rooms_count * r.beds_per_room, 0), from: f.room_configs.length ? Math.min(...f.room_configs.map((r) => r.price)) : 0 }), [f.room_configs]);
   const save = useMutation({
     mutationFn: () => (editing ? apiPatch<{ id: string }>(`/owner/properties/${id}`, {...f,room_configs:[],category_edits:edits,additions:f.room_configs}) : apiPost<{ id: string; status: string }>("/owner/properties", f)),
-    onSuccess: (r) => { toast.success(editing ? "Property updated" : "Submitted for review — you'll be notified when it's live"); queryClient.invalidateQueries(); navigate(`/owner/properties/${r.id}`); },
+    onSuccess: (r) => { toast.success(editing ? "Property updated" : "Submitted for review — you'll be notified when it's live"); refreshRecords("owner-prop","owner-props","owner-dash","properties","property","property-search-facets","cities","notifications","admin-props"); navigate(`/owner/properties/${r.id}`); },
     onError: (e) => toast.error(errMsg(e)),
   });
 

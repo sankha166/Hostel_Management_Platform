@@ -1,23 +1,16 @@
+import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { BadgeCheck, ChevronDown, CircleHelp, Gem, LayoutDashboard, LogOut, Settings, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { apiPost } from "@/lib/api";
-import { initials } from "@/lib/format";
 import type { Profile } from "@/lib/types";
 import { homeFor } from "@/lib/useMe";
 import { cn } from "@/lib/utils";
 
 function Avatar({ profile }: { profile: Profile }) {
-  const [failed, setFailed] = useState("");
-  return (
-    <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg bg-violet-brand text-xs font-semibold text-white">
-      {profile.avatar_url && failed !== profile.avatar_url
-        ? <img src={profile.avatar_url} alt="" className="size-full object-cover" onError={() => setFailed(profile.avatar_url)} />
-        : initials(profile.full_name)}
-    </span>
-  );
+  return <ProfilePhoto src={profile.avatar_url} className="size-9 rounded-lg bg-violet-brand text-white"/>;
 }
 
 function Status({ profile }: { profile: Profile }) {

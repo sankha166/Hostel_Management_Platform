@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiDownload, apiFileBlob, apiPost, apiUpload, errMsg } from "@/lib/api";
-import { queryClient } from "@/lib/queryClient";
+import { refreshPayments } from "@/lib/queryClient";
 import { fmtDate, fmtDateTime, inr } from "@/lib/format";
 import type { Payment, PaymentType } from "@/lib/types";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
@@ -111,7 +111,7 @@ function UploadReceipt({p}: {p:Payment}) {
       setOpen(false);
       setFile(null);
       toast.success("Receipt available to you and the tenant");
-      queryClient.invalidateQueries();
+      refreshPayments();
     },
     onError:e=>toast.error(errMsg(e,"Could not upload receipt")),
   });
@@ -170,7 +170,7 @@ export function ReviewDialog({p,close}:{p:Payment;close:()=>void}) {
     }),
     onSuccess:(_,accept)=>{
       toast.success(!accept?"Reference returned to tenant":p.manual&&later?"Approved · receipt due later":"Payment approved");
-      close();queryClient.invalidateQueries();
+      close();refreshPayments();
     },
     onError:e=>toast.error(errMsg(e,"Review could not be saved. Reopen the payment to check its status.")),
   });

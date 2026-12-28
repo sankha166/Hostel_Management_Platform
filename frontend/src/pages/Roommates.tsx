@@ -1,3 +1,4 @@
+import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { Loading } from "@/components/Loading";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -59,7 +60,7 @@ export function RoommatesPage() {
           {prof.data && matches.data?.length === 0 && <Empty title="No matches yet" hint="No one else in your hostel has taken the quiz yet — check back soon." />}
           {matches.data?.map((m, i) => (
             <div key={i} className="card-soft flex items-center gap-4 p-4" data-testid={`roommate-match-${i}`}>
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-lav-3 font-bold text-violet-brand">{m.first_name[0]}</span>
+              <ProfilePhoto src={m.avatar_url} className="size-11" />
               <div className="min-w-0 flex-1">
                 <p className="font-bold text-ink" data-testid={`roommate-match-name-${i}`}>{m.first_name}</p>
                 <p className="flex items-center gap-1 text-xs text-ink-2"><BedDouble className="h-3.5 w-3.5" /> Room {m.room_number}{m.same_room && <span className="ml-1"><Pill tone="violet">Your room</Pill></span>}</p>

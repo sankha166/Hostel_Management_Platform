@@ -36,16 +36,20 @@ class WriteResult:
 
 class PostgresDatabase:
     def __init__(self, dsn: str) -> None:
-        self._pool = AsyncConnectionPool(
-            dsn,
+        self._dsn = dsn
+        self._pool = self._new_pool()
+        self._transaction = ContextVar("rn_transaction", default=None)
+        self._opened = False
+
+    def _new_pool(self):
+        return AsyncConnectionPool(
+            self._dsn,
             min_size=1,
             max_size=int(os.environ.get("DB_POOL_MAX_SIZE", "8")),
             open=False,
             check=AsyncConnectionPool.check_connection,
             kwargs={"row_factory": tuple_row, "prepare_threshold": None},
         )
-        self._transaction = ContextVar("rn_transaction", default=None)
-        self._opened = False
 
     @asynccontextmanager
     async def connection(self):
@@ -84,6 +88,7 @@ class PostgresDatabase:
     async def close(self) -> None:
         if self._opened:
             await self._pool.close()
+            self._pool = self._new_pool()  # A closed pool cannot serve the next app lifespan.
             self._opened = False
 
     async def ensure_schema(self) -> None:
@@ -179,6 +184,17 @@ class PostgresDatabase:
             async with self.connection() as conn:
                 await conn.execute("DELETE FROM rn_file_objects WHERE file_id = %s", (file_id,))
             return True
+
+    async def mark_overdue(self, scope: dict, today: str) -> None:
+        """One scoped write, avoiding per-payment read locks and rewrites in Python."""
+        async with self.connection() as conn:
+            await conn.execute("""
+                UPDATE rn_documents
+                SET document = document || '{"status":"overdue"}'::jsonb
+                WHERE collection = 'payments' AND document @> %s
+                  AND document->'review_pending' IS DISTINCT FROM 'true'::jsonb
+                  AND document->>'due_date' < %s
+            """, (_jsonb({**scope, "status": "pending"}), today))
 
     async def activity_rows(self, scope: dict, since: str, admissions: bool) -> list[tuple]:
         """Aggregate dated events without fetching documents, receipts or message histories."""
@@ -322,10 +338,13 @@ class PostgresDatabase:
                 (token_hash, user_id, expires_at),
             )
 
-    async def session_user(self, token_hash: str) -> str | None:
+    async def session_member(self, token_hash: str) -> dict | None:
+        """Check expiry and load the current account and role in one round trip."""
         async with self._pool.connection() as conn:
             row = await (await conn.execute(
-                "SELECT user_id FROM rn_sessions WHERE token_hash = %s AND expires_at > NOW()",
+                """SELECT u.document FROM rn_sessions s
+                   JOIN rn_documents u ON u.collection = 'users' AND u.record_key = s.user_id
+                   WHERE s.token_hash = %s AND s.expires_at > NOW()""",
                 (token_hash,),
             )).fetchone()
         return row[0] if row else None
@@ -437,8 +456,25 @@ class PostgresCollection:
     async def _fetch(self, query: dict, projection: dict | None, limit: int | None,
                      sort: list[tuple[str, int]] | None = None) -> list[dict]:
         where, params = _compile_filter(query)
-        sql = f"SELECT record_key, document FROM rn_documents WHERE collection = %s AND {where}"
-        values: list[Any] = [self.name, *params]
+        # Avoid transferring entire payment templates, KYC records and room details
+        # when a list only needs a few fields. Preserve missing versus JSON null.
+        fields = [k for k, include in (projection or {}).items() if include and k != "_id"]
+        columns = "document"
+        args = []
+        if not fields and projection:
+            exclude = [k for k, include in projection.items() if not include and k != "_id"]
+            if exclude:
+                columns = "(document - %s::text[])"
+                args = [exclude]
+        if fields and len(fields) < 48:
+            if projection.get("id") != 0 and "id" not in fields:
+                fields.append("id")
+            columns = "jsonb_build_object(" + ", ".join("%s::text, document -> %s::text" for _ in fields) + ")"
+            # Remove missing keys while keeping explicitly stored JSON nulls.
+            columns = "(" + columns + " - ARRAY(SELECT k FROM unnest(%s::text[]) k WHERE NOT (document ? k)))"
+            args = [v for key in fields for v in (key, key)] + [fields]
+        sql = f"SELECT {columns} FROM rn_documents WHERE collection = %s AND {where}"
+        values: list[Any] = [*args, self.name, *params]
         if sort:
             order_by = []
             for field, direction in sort:
@@ -456,7 +492,7 @@ class PostgresCollection:
             values.append(limit)
         async with self._database.connection() as conn:
             rows = await (await conn.execute(sql, values)).fetchall()
-        return [_project(row[1], projection) for row in rows]
+        return [_project(row[0], projection) for row in rows]
 
     async def _update(self, query: dict, update: dict, *, upsert: bool, many: bool) -> WriteResult:
         where, params = _compile_filter(query)
@@ -562,6 +598,18 @@ def _compile_filter(query: dict) -> tuple[str, list[Any]]:
             for _, branch_params in branches:
                 params.extend(branch_params)
             continue
+        # These references are scalar strings. Large portfolios should not build
+        # thousands of OR expressions (five parameters per identifier).
+        if field in {"id", "user_id", "owner_id", "student_id", "property_id", "room_id", "stay_id", "booking_id"}:
+            if isinstance(expected, str):
+                clauses.append("document @> %s")
+                params.append(_jsonb({field: expected}))
+                continue
+            if (isinstance(expected, dict) and set(expected) == {"$in"}
+                    and all(isinstance(item, str) for item in expected["$in"])):
+                clauses.append("(document ->> %s::text) = ANY(%s::text[])")
+                params.extend([field, list(expected["$in"])])
+                continue
         path = field.split(".")
         expression = "document #> %s::text[]"
         if isinstance(expected, dict) and any(str(key).startswith("$") for key in expected):

@@ -1,3 +1,4 @@
+import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { Loading } from "@/components/Loading";
 import { IncreaseButton, RentHistory } from "./StayDetails";
 import { ChatLink, StudentSubmission } from "./Allocation";
@@ -9,7 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowDownToLine, BedDouble, CalendarDays, CreditCard, FileText, History, Mail, Phone, ShieldCheck, UserRound, Wallet, X } from "lucide-react";
 import type { Booking, Complaint, Payment, Stay } from "@/lib/types";
 import { apiDownload, apiGet, apiPatch, apiPost, errMsg } from "@/lib/api";
-import { fmtDate, inr, initials } from "@/lib/format";
+import { fmtDate, inr } from "@/lib/format";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { useAction, due } from "./PropertyPanels";
@@ -94,7 +95,7 @@ export function TenantProfileDialog({ target, onClose, initialTab=0 }: {target:T
       <header className="fin-head shrink-0 border-b border-line bg-white px-4 py-5 sm:px-7">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-            <span className="relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-full bg-[#18395f] text-lg font-semibold text-white sm:size-16">{initials(name)}{(r?.avatar_url||target.avatar)&&<img src={r?.avatar_url||target.avatar} alt="" referrerPolicy="no-referrer" onError={e=>e.currentTarget.hidden=true} className="absolute inset-0 size-full object-cover"/>}</span>
+            <ProfilePhoto src={r?.avatar_url || target.avatar} className="size-14 sm:size-16" />
             <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><DialogTitle className="break-words text-xl font-semibold text-ink sm:text-2xl">{name}</DialogTitle>{x&&<span className={"rounded-full px-2.5 py-1 text-xs font-medium capitalize "+(s?.status==="active"?"bg-emerald-100 text-emerald-800":"bg-lav-3 text-ink-2")}>{status}</span>}</div>
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-2 sm:text-sm">{r?.email&&<span className="inline-flex items-center gap-1 break-all"><Mail size={14}/>{r.email}</span>}{r?.phone&&<span className="inline-flex items-center gap-1"><Phone size={14}/>{r.phone}</span>}{x?.property_name&&<span>{x.property_name}</span>}</div>
             </div>

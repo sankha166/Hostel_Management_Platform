@@ -1,5 +1,7 @@
 """Properties: public marketplace listing/detail + owner CRUD."""
 
+import asyncio
+from collections import Counter, defaultdict
 import re
 from typing import Literal
 
@@ -88,7 +90,7 @@ async def attach_price_from(props: list[dict]) -> list[dict]:
     if not props:
         return props
     ids = [p["id"] for p in props]
-    rooms = await db.rooms.find(
+    rooms = db.rooms.find(
         {"property_id": {"$in": ids}, "status": "active"},
         {
             "_id": 0,
@@ -102,11 +104,16 @@ async def attach_price_from(props: list[dict]) -> list[dict]:
             "amenities": 1,
         },
     ).to_list(None)
+    rows, holds = await asyncio.gather(rooms, reserved(ids, db))
+    return apply_inventory(props, rows, holds)
+
+
+def apply_inventory(props, rooms, holds):
+    """Use the same availability snapshot for prices, filters and property details."""
     min_rent: dict[str, float] = {}
     room_types: dict[str, set[str]] = {}
     available_beds: dict[str, int] = {}
     room_amenities: dict[str, set[str]] = {}
-    holds = await reserved(ids, db)
     by_id = {p["id"]: p for p in props}
     for r in rooms:
         pid = r["property_id"]
@@ -255,10 +262,10 @@ async def property_detail(property_id: str):
         .to_list(None)
     )
     holds = await reserved([property_id], db)
+    apply_inventory([p], rooms, holds)
     for r in rooms:
         r.update(quote(p, r))
         r["beds_left"] = max(0, r.get("beds_total", 0) - r.get("beds_occupied", 0) - holds[r["id"]])
-    p = (await attach_price_from([p]))[0]
     await attach_contacts([p])
     total_beds = sum(r.get("beds_total", 0) for r in rooms)
     occupied = sum(r.get("beds_occupied", 0) for r in rooms)
@@ -310,13 +317,29 @@ async def my_properties(member: dict = Depends(owner_member)):
         raise HTTPException(status_code=403, detail="Owners only")
     q = {} if member["role"] == "admin" else {"owner_id": member["user_id"]}
     docs = await db.properties.find(q, {"_id": 0}).sort("created_at", -1).to_list(200)
-    docs = await attach_price_from(docs)
+    if not docs:
+        return []
+    ids = [p["id"] for p in docs]
+    scope = {"property_id": {"$in": ids}}
+    # Fetch once per collection, even when an owner has many properties.
+    inventory, holds, payments = await asyncio.gather(
+        db.rooms.find(scope).to_list(None),
+        reserved(ids, db),
+        db.payments.find({**scope, "status": {"$in": ["paid", "pending", "overdue"]}},
+                         {"property_id": 1, "status": 1, "amount": 1}).to_list(None),
+    )
+    apply_inventory(docs, [r for r in inventory if r.get("status") == "active"], holds)
+    by_property, ledgers = defaultdict(list), defaultdict(list)
+    for room in inventory:
+        by_property[room["property_id"]].append(room)
+    for payment in payments:
+        ledgers[payment["property_id"]].append(payment)
     out = []
     for p in docs:
-        rooms = await db.rooms.find({"property_id": p["id"]}, {"_id": 0}).to_list(None)
+        rooms = by_property[p["id"]]
+        ledger = ledgers[p["id"]]
         total = sum(r.get("beds_total", 0) for r in rooms)
         occ = sum(r.get("beds_occupied", 0) for r in rooms)
-        ledger = await db.payments.find({"property_id": p["id"]}, {"status": 1, "amount": 1}).to_list(None)
         out.append(
             {
                 **full_view(p),
@@ -433,15 +456,17 @@ async def _own_property(member: dict, property_id: str) -> dict:
 @router.get("/owner/properties/{property_id}")
 async def owner_property_detail(property_id: str, member: dict = Depends(owner_member)):
     p = await _own_property(member, property_id)
-    rooms = (
-        await db.rooms.find({"property_id": property_id}, {"_id": 0})
-        .sort([("floor", 1), ("room_number", 1)])
-        .to_list(None)
+    scope = {"property_id": property_id}
+    rooms, stays, requests = await asyncio.gather(
+        db.rooms.find(scope).sort([("floor", 1), ("room_number", 1)]).to_list(None),
+        db.stays.find({**scope, "status": {"$ne": "checked_out"}}).to_list(None),
+        db.bookings.find({**scope, "status": {"$in": ["invited", "holding", "new"]}},
+                         {"room_id": 1, "status": 1, "deposit_paid": 1}).to_list(None),
     )
     total = sum(r.get("beds_total", 0) for r in rooms)
     occ = sum(r.get("beds_occupied", 0) for r in rooms)
-    stays = await db.stays.find({"property_id": property_id, "status": {"$ne": "checked_out"}}).to_list(None)
-    holds = await reserved([property_id], db)
+    holds = Counter(b.get("room_id") for b in requests if b["status"] in ("invited", "holding"))
+    pending = sum(1 for b in requests if b["status"] == "new" or (b["status"] == "holding" and b.get("deposit_paid")))
     for r in rooms:
         r["beds_left"] = max(0, r["beds_total"] - r["beds_occupied"] - holds[r["id"]])
         r["beds"] = bed_map(r, stays)
@@ -459,6 +484,7 @@ async def owner_property_detail(property_id: str, member: dict = Depends(owner_m
         "beds_occupied": occ,
         "occupancy": round(occ / total * 100) if total else 0,
         "tenants_count": len(stays),
+        "pending_requests": pending,
         "owner_id": p.get("owner_id"),
     }
 

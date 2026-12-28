@@ -6,7 +6,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Banknote } from "lucide-react";
 import { toast } from "sonner";
 import { apiGet, apiPost, errMsg } from "@/lib/api";
-import { queryClient } from "@/lib/queryClient";
+import { refreshPayments } from "@/lib/queryClient";
 import { startCheckout } from "@/lib/pay";
 import type { Payment } from "@/lib/types";
 import { inr } from "@/lib/format";
@@ -95,7 +95,7 @@ export function PayButton({
     onSuccess:()=>{
       toast.success("Owner notified. Confirm payment after handing over the cash.");
       reset();
-      queryClient.invalidateQueries();
+      refreshPayments();
     },
     onError:e=>toast.error(errMsg(e)),
   });
@@ -109,7 +109,7 @@ export function PayButton({
       if (r !== "redirected") {
         toast.success(r === "paid" ? "Payment successful" : "Submitted for owner verification");
         reset();
-        queryClient.invalidateQueries();
+        refreshPayments();
       }
     },
     onError: (e) => toast.error(errMsg(e)),

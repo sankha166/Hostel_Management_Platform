@@ -149,11 +149,10 @@ async def owner_bookings(property_id: str | None = None, member: dict = Depends(
             row.pop("avatar_url", None)
     if property_id:
         return docs
-    out = []
-    for b in docs:
-        p = await db.properties.find_one({"id": b["property_id"]}, {"_id": 0, "name": 1, "city": 1})
-        out.append({**b, "property_city": (p or {}).get("city", "")})
-    return out
+    ids = list({b["property_id"] for b in docs})
+    places = await db.properties.find({"id": {"$in": ids}}, {"city": 1}).to_list(None) if ids else []
+    cities = {place["id"]: place.get("city", "") for place in places}
+    return [{**b, "property_city": cities.get(b["property_id"], "")} for b in docs]
 
 
 class Allocation(BaseModel):
@@ -394,6 +393,9 @@ async def _allocate(b, p, choice, signature="", prepaid=None):
     # first rent due now
     await _create_first_rent(stay, prepaid)
     await notify(stay.student_id, "Room allocated", text, "/student/stay", "success")
+    if not stay.agreement_signed:
+        await notify(stay.student_id, "Agreement ready for review",
+                     stay.property_name + " · Room " + stay.room_number, "/student/stay?tab=agreement")
     await notify(
         stay.owner_id,
         "New tenant",

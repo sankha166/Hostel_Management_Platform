@@ -1,3 +1,4 @@
+import { stayCounts, StayUpdate, UnreadBadge, useAlerts, useHighlights } from "@/components/NotificationBell";
 import { Loading } from "@/components/Loading";
 import { DashboardActivity } from "@/components/DashboardActivity";
 import { RentHistory } from "@/components/StayDetails";
@@ -21,7 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FALLBACK_IMG, fmtDate, fmtDateTime, inr, roomTypeLabel } from "@/lib/format";
 import { startCheckout } from "@/lib/pay";
-import { queryClient } from "@/lib/queryClient";
+import { queryClient, refreshRecords } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { PhotoPicker, PhotoStrip } from "@/components/photos";
 import { PublicFooter, PublicHeader } from "@/components/public";
@@ -96,11 +97,14 @@ export function StudentHome() {
 
 export function MyStay() {
   const [sp, setSp] = useSearchParams();
-  const sign=useMutation({mutationFn:(data:{id:string;name:string})=>apiPost("/student/stays/"+data.id+"/sign",{name:data.name}),onSuccess:()=>{toast.success("Agreement signed");queryClient.invalidateQueries()},onError:e=>toast.error(errMsg(e))})
+  const sign=useMutation({mutationFn:(data:{id:string;name:string})=>apiPost("/student/stays/"+data.id+"/sign",{name:data.name}),onSuccess:()=>{toast.success("Agreement signed");refreshRecords("student-dash","dashboard-activity","notifications")},onError:e=>toast.error(errMsg(e))})
   const tab = sp.get("tab") || "overview";
+  const alerts = useAlerts();
+  const counts = stayCounts(alerts.data);
+  const show = useHighlights();
   const d = useDash();
-  const pays = useQuery({ queryKey: ["student-payments"], queryFn: () => apiGet<Payment[]>("/student/payments") });
-  const comps = useQuery({ queryKey: ["student-complaints"], queryFn: () => apiGet<Complaint[]>("/student/complaints") });
+  const pays = useQuery({ queryKey: ["student-payments"], enabled: tab==="rent" || tab==="bills" || (!!d.data && !d.data.stay), queryFn: () => apiGet<Payment[]>("/student/payments") });
+  const comps = useQuery({ queryKey: ["student-complaints"], enabled: tab==="report", queryFn: () => apiGet<Complaint[]>("/student/complaints") });
 
   const [form, setForm] = useState<{ category: string; title: string; description: string; photo_ids: string[] }>({ category: "auto", title: "", description: "", photo_ids: [] });
   const [uploading, setUploading] = useState(false);
@@ -124,6 +128,7 @@ export function MyStay() {
       <PageHeader title="My Stay" />
       {!s&&!d.isLoading&&pays.data?.some(p=>p.status==="paid"&&p.stay_id)&&<section className="card-soft mb-5 p-5"><h2 className="mb-3 font-semibold">Previous payments</h2>{pays.data.filter(p=>p.status==="paid"&&p.stay_id).map(p=><div key={p.id} className="flex flex-wrap justify-between gap-3 py-2 text-sm"><span>{p.property_name} · {p.description} · {inr(p.amount)}</span><Receipt p={p}/></div>)}</section>}
       <StudentActions/>
+      {!s && d.data && <StayUpdate tab={tab}/>}
       {d.isLoading ? <Loading label="Loading your stay" layout="stay" /> : d.isError && !d.data ? <button className="btn-outline" onClick={() => d.refetch()}>Retry loading your stay</button> : !s ? <NoStay /> : (
         <Tabs value={tab} onValueChange={(v) => setSp({ tab: String(v) })}>
           <TabsList variant="line" className="mb-3 grid !h-auto w-full grid-cols-5 gap-0 p-0 sm:mb-5">
@@ -134,12 +139,15 @@ export function MyStay() {
               ["bills","Bills","Bills",ReceiptText],
               ["report","Report","Report",AlertTriangle],
             ] as const).map(([v,label,short,Icon])=>(
-              <TabsTrigger key={v} value={v} data-testid={"stay-tab-"+v} aria-label={label}
+              <TabsTrigger key={v} value={v} data-testid={"stay-tab-"+v} aria-label={show && counts[v] ? `${label}, ${counts[v]} unread` : label}
                 className="h-auto min-w-0 flex-col gap-1 px-0 py-2 text-[10px] min-[360px]:text-[11px] data-active:text-blue-700 after:bg-blue-700 sm:flex-row sm:gap-2 sm:text-sm">
-                <Icon size={16}/><span className="sm:hidden">{short}</span><span className="hidden sm:block">{label}</span>
+                <span className="relative inline-flex items-center gap-1.5"><Icon size={16}/>
+                  <UnreadBadge count={counts[v] ?? 0} label={label}/></span>
+                <span className="sm:hidden">{short}</span><span className="hidden sm:block">{label}</span>
               </TabsTrigger>
             ))}
           </TabsList>
+          <StayUpdate tab={tab}/>
           <TabsContent value="overview">
             <StayOverview key={s.id} stay={s} onTab={tab=>setSp({tab})}/>
           </TabsContent>

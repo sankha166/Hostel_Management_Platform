@@ -1,3 +1,4 @@
+import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { stayLength } from "@/lib/format";
 import { Link, useLocation } from "react-router-dom";
 import { ProfileGate, useAdmission } from "./StudentProfile";
@@ -21,18 +22,7 @@ import { InviteTenant, useAction, due } from "./PropertyPanels";
 export function Person({ name, src, status }: { name: string; src?: string; status?: string }) {
   return (
     <span className="inline-flex min-w-0 max-w-full items-center gap-2.5 text-left">
-      <span className="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-blue-50 text-sm font-semibold text-blue-700">
-        {name?.slice(0, 1).toUpperCase() || "?"}
-        {src && (
-          <img
-            src={src}
-            alt=""
-            referrerPolicy="no-referrer"
-            onError={(e) => (e.currentTarget.hidden = true)}
-            className="absolute inset-0 size-full object-cover"
-          />
-        )}
-      </span>
+      <ProfilePhoto src={src} />
       <span className="min-w-0 break-words font-semibold [overflow-wrap:anywhere]">
         {name}
         {status && <small className="font-normal">{status}</small>}

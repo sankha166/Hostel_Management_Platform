@@ -1,5 +1,7 @@
 """Stays: student's my-stay view, owner tenant directory, check-out, agreement PDF."""
 
+import asyncio
+from collections import Counter
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Literal
 from starlette.concurrency import run_in_threadpool
@@ -70,13 +72,13 @@ async def room_view(stay):
     if not stay.get("room_id"):
         return [], []
     scope = {"room_id": stay["room_id"], "property_id": stay["property_id"]}
-    room = await db.rooms.find_one({"id": scope["room_id"], "property_id": scope["property_id"]})
-    residents = await db.stays.find({**scope, "status": {"$in": ["active", "notice_given"]}}).to_list(None)
+    room, residents, holds = await asyncio.gather(
+        db.rooms.find_one({"id": scope["room_id"], "property_id": scope["property_id"]}),
+        db.stays.find({**scope, "status": {"$in": ["active", "notice_given"]}}).to_list(None),
+        db.bookings.find({**scope, "status": {"$in": ["invited", "holding"]}}, {"bed": 1}).to_list(None),
+    )
     by_id = {r["id"]: r for r in residents}
     used = bed_map(room or {"id": scope["room_id"], "beds_occupied": len(residents)}, residents)
-    holds = await db.bookings.find({**scope, "status": {"$in": ["invited", "holding"]}}, {"bed": 1}).to_list(
-        None
-    )
     for hold in holds:
         if hold.get("bed"):
             used.setdefault(hold["bed"], "reserved")
@@ -87,7 +89,7 @@ async def room_view(stay):
             u["user_id"]: u
             for u in await db.users.find(
                 {"user_id": {"$in": ids}},
-                {"user_id": 1, "full_name": 1, "college": 1, "course": 1, "study_year": 1},
+                {"user_id": 1, "full_name": 1, "college": 1, "course": 1, "study_year": 1, "avatar_url": 1},
             ).to_list(None)
         }
         if ids
@@ -107,6 +109,7 @@ async def room_view(stay):
                 {
                     "name": occupant.get("student_name") or person.get("full_name") or "Resident",
                     "bed": number,
+                    **({"avatar_url": person["avatar_url"]} if person.get("avatar_url") else {}),
                     **{k: person.get(k) or saved.get(k, "") for k in ("college", "course", "study_year")},
                 }
             )
@@ -115,18 +118,12 @@ async def room_view(stay):
 
 
 async def _stay_view(stay: dict) -> dict:
-    p = (
-        await db.properties.find_one({"id": stay.get("property_id")}, {"_id": 0})
-        if stay.get("property_id")
-        else None
+    p, owner, (beds, roommates), review = await asyncio.gather(
+        db.properties.find_one({"id": stay.get("property_id")}),
+        db.users.find_one({"user_id": stay.get("owner_id")}, {"full_name": 1, "phone": 1, "email": 1, "avatar_url": 1}),
+        room_view(stay),
+        db.stay_reviews.find_one({"id": stay["id"]}),
     )
-    owner = (
-        await db.users.find_one({"user_id": stay.get("owner_id")}, {"_id": 0})
-        if stay.get("owner_id")
-        else None
-    )
-    beds, roommates = await room_view(stay)
-    review = await db.stay_reviews.find_one({"id": stay["id"]})
     return {
         **stay,
         "roommates": roommates,
@@ -165,40 +162,28 @@ async def owner_tenants(property_id: str | None = None, member: dict = Depends(o
     stays = await db.stays.find(q, {"_id": 0}).sort("created_at", -1).to_list(None if property_id else 500)
     for row in stays:
         row["business_date"] = today_iso()
+    if not stays:
+        return []
+    fields = {"user_id": 1, "full_name": 1, "phone": 1, "email": 1, "avatar_url": 1}
     if property_id:
-        from collections import Counter
-
-        p = await db.properties.find_one({"id": property_id}, {"city": 1})
-        pending = Counter(
-            x["stay_id"]
-            for x in await db.payments.find(
-                {**q, "status": {"$in": ["pending", "overdue"]}}, {"stay_id": 1}
-            ).to_list(None)
-            if x.get("stay_id")
-        )
-        missing = [x["student_id"] for x in stays]
-        users = (
-            {
-                u["user_id"]: u
-                for u in await db.users.find(
-                    {"user_id": {"$in": missing}},
-                    {
-                        "user_id": 1,
-                        "full_name": 1,
-                        "phone": 1,
-                        "email": 1,
-                        "avatar_url": 1,
-                        "college": 1,
-                        "course": 1,
-                        "city": 1,
-                        "guardian_name": 1,
-                        "guardian_phone": 1,
-                    },
-                ).to_list(None)
-            }
-            if missing
-            else {}
-        )
+        fields.update(college=1, course=1, city=1, guardian_name=1, guardian_phone=1)
+    places, dues, residents = await asyncio.gather(
+        db.properties.find({"id": {"$in": list({s["property_id"] for s in stays})}}, {"city": 1}).to_list(None),
+        db.payments.find({"stay_id": {"$in": [s["id"] for s in stays]}, "status": {"$in": ["pending", "overdue"]}},
+                         {"stay_id": 1}).to_list(None),
+        db.users.find({"user_id": {"$in": list({s["student_id"] for s in stays})}}, fields).to_list(None),
+    )
+    cities = {p["id"]: p.get("city", "") for p in places}
+    pending = Counter(x["stay_id"] for x in dues)
+    users = {u["user_id"]: u for u in residents}
+    if property_id:
+        # Reuse the submitted portrait only during the existing review/occupancy window.
+        active = [s["booking_id"] for s in stays if s.get("booking_id") and s["status"] != "checked_out"
+                  and s.get("owner_id") == member["user_id"] and not users.get(s["student_id"], {}).get("avatar_url")]
+        submitted = await db.bookings.find(
+            {"id": {"$in": active}, "submitted": True, "status": "approved", "owner_id": member["user_id"]},
+            {"stay_id": 1}).to_list(None) if active else []
+        portraits = {b["stay_id"]: "/api/owner/bookings/" + b["id"] + "/submission/photo" for b in submitted}
         return [
             {
                 **s,
@@ -206,29 +191,20 @@ async def owner_tenants(property_id: str | None = None, member: dict = Depends(o
                     **users.get(s["student_id"], {}),
                     **{k: v for k, v in (s.get("resident") or {}).items() if v},
                     "avatar_url": users.get(s["student_id"], {}).get("avatar_url")
-                    or (s.get("resident") or {}).get("avatar_url", ""),
+                    or portraits.get(s["id"], ""),
                 },
-                "property_city": (p or {}).get("city", ""),
+                "property_city": cities.get(s["property_id"], ""),
                 "pending_dues": pending[s["id"]],
             }
             for s in stays
         ]
     out = []
     for s in stays:
-        p = await db.properties.find_one({"id": s.get("property_id")}, {"_id": 0, "name": 1, "city": 1})
-        pending = await db.payments.count_documents(
-            {"stay_id": s.get("id"), "status": {"$in": ["pending", "overdue"]}}
-        )
-        resident = (
-            s.get("resident")
-            or await db.users.find_one(
-                {"user_id": s["student_id"]}, {"phone": 1, "email": 1, "full_name": 1, "avatar_url": 1}
-            )
-            or {}
-        )
-        out.append(
-            {**s, "resident": resident, "property_city": (p or {}).get("city", ""), "pending_dues": pending}
-        )
+        person = users.get(s["student_id"], {})
+        resident = dict(s.get("resident") or person)
+        resident["avatar_url"] = person.get("avatar_url", "")
+        out.append({**s, "resident": resident, "property_city": cities.get(s["property_id"], ""),
+                    "pending_dues": pending[s["id"]]})
     return out
 
 
@@ -289,7 +265,8 @@ async def tenant_profile(pid: str, student_id: str, member: dict = Depends(owner
                     )
                 }
             )
-            resident["avatar_url"] = "/api/owner/bookings/" + submitted["id"] + "/submission/photo"
+            if not user.get("avatar_url"):
+                resident["avatar_url"] = "/api/owner/bookings/" + submitted["id"] + "/submission/photo"
     resident["full_name"] = resident["full_name"] or record.get("student_name", "")
     resident["email"] = resident["email"] or record.get("student_email", "")
     resident["phone"] = resident.get("phone") or record.get("phone", "")

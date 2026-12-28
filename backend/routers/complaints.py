@@ -167,6 +167,10 @@ async def update_complaint(complaint_id: str, body: ComplaintUpdate, member: dic
         changes["resolution_notes"] = body.resolution_notes
     await db.complaints.update_one({"id": complaint_id}, {"$set": changes})
     doc = await db.complaints.find_one({"id": complaint_id}, {"_id": 0})
+    if any(changes[k] != c.get(k) for k in changes if k != "updated_at"):
+        await notify(c["student_id"], "Maintenance report updated",
+                     f"{doc['title']} · {doc['status'].replace('_', ' ')}", "/student/stay?tab=report",
+                     "success" if doc["status"] in ("resolved", "closed") else "info")
     return Complaint(**doc)
 
 

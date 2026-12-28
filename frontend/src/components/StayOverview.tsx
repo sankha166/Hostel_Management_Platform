@@ -1,3 +1,5 @@
+import { useMe } from "@/lib/useMe";
+import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
@@ -25,7 +27,7 @@ import {
 import { toast } from "sonner";
 import { apiPut, errMsg } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
-import { fmtDate, initials, inr, roomTypeLabel, stayLength } from "@/lib/format";
+import { fmtDate, inr, roomTypeLabel, stayLength } from "@/lib/format";
 import type { HostelReview, StudentDashboard } from "@/lib/types";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ContactOwner } from "./Inbox";
@@ -40,6 +42,7 @@ const states = {
 
 function BedStatus({ stay: s }: { stay: CurrentStay }) {
   const [selected, select] = useState<number>();
+  const profile = useMe().data?.profile;
   const resident = s.roommates?.find((r) => selected !== undefined && r.bed === selected);
   const beds = s.beds ?? [];
   if (!beds.length) return null;
@@ -73,9 +76,7 @@ function BedStatus({ stay: s }: { stay: CurrentStay }) {
                   onClick={() => select(b.bed)}
                   className="mt-3 flex w-full items-center gap-2 text-left"
                 >
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-teal-50 text-xs font-semibold text-teal-800">
-                    {initials(mate.name)}
-                  </span>
+                  <ProfilePhoto src={mate.avatar_url} className="size-9" />
                   <span className="min-w-0 flex-1 text-sm">
                     <span className="block truncate font-medium">{mate.name}</span>
                     <span className="text-xs text-blue-700">View profile</span>
@@ -84,9 +85,7 @@ function BedStatus({ stay: s }: { stay: CurrentStay }) {
                 </button>
               ) : b.status === "mine" ? (
                 <div className="mt-3 flex items-center gap-2 text-sm">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-blue-100 text-xs font-semibold text-blue-800">
-                    {initials(s.student_name || "You")}
-                  </span>
+                  <ProfilePhoto src={profile?.avatar_url} className="size-9" />
                   <span className="truncate">{s.student_name || "You"}</span>
                 </div>
               ) : (
@@ -108,9 +107,7 @@ function BedStatus({ stay: s }: { stay: CurrentStay }) {
           <DialogContent className="rounded-lg p-6">
             <DialogTitle>Roommate profile</DialogTitle>
             <div className="flex items-center gap-3">
-              <span className="grid size-12 shrink-0 place-items-center rounded-full bg-teal-50 font-semibold text-teal-800">
-                {initials(resident.name)}
-              </span>
+              <ProfilePhoto src={resident.avatar_url} className="size-12" />
               <div className="min-w-0 break-words">
                 <h3 className="text-base font-semibold">{resident.name}</h3>
                 <p className="text-ink-2">
@@ -386,9 +383,7 @@ export function StayOverview({ stay: s, onTab }: { stay: CurrentStay; onTab: (ta
         <div className="min-w-0 space-y-5">
           <section className="card-soft rounded-lg p-5">
             <div className="mb-4 flex items-center gap-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-blue-100 text-sm font-semibold text-blue-800">
-                {initials(s.owner.name || "Owner")}
-              </span>
+              <ProfilePhoto src={s.owner.avatar_url} className="size-11" />
               <div className="min-w-0">
                 <p className="text-xs text-ink-2">Hostel owner</p>
                 <h2 className="break-words font-semibold">{s.owner.name}</h2>

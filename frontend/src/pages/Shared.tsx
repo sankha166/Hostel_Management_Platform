@@ -1,3 +1,5 @@
+import { PhotoSettings } from "@/components/PhotoSettings";
+import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { Loading } from "@/components/Loading";
 import { DashboardActivity } from "@/components/DashboardActivity";
 import {StudentProfile} from "@/components/StudentProfile";
@@ -12,7 +14,7 @@ import type { AdminStats, AdminUser, Booking, Complaint, Payment, Profile } from
 import { PageHeader, Pill, StatCard, statusTone } from "@/components/shell";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RevenueChart, OccupancyDonut } from "@/pages/Owner";
-import { fmtDate, initials, inr } from "@/lib/format";
+import { fmtDate, inr } from "@/lib/format";
 import { queryClient } from "@/lib/queryClient";
 import { useMe } from "@/lib/useMe";
 import { cn } from "@/lib/utils";
@@ -112,14 +114,14 @@ function ThemeSwitcher() {
 }
 
 export function AdminHome() {
-  const s = useQuery({ queryKey: ["admin-stats"], queryFn: () => apiGet<AdminStats>("/admin/stats"), refetchInterval: 15000 });
-  const users = useQuery({ queryKey: ["admin-users"], queryFn: () => apiGet<{ roles: string[]; users: AdminUser[] }>("/admin/users") });
-  const bookings = useQuery({ queryKey: ["admin-bookings"], queryFn: () => apiGet<Booking[]>("/admin/bookings") });
-  const pays = useQuery({ queryKey: ["admin-payments"], queryFn: () => apiGet<Payment[]>("/admin/payments") });
-  const comps = useQuery({ queryKey: ["admin-complaints"], queryFn: () => apiGet<Complaint[]>("/admin/complaints") });
-  const setRole = useMutation({ mutationFn: (a: { id: string; role: string }) => apiPatch(`/admin/users/${a.id}/role`, { role: a.role }), onSuccess: () => { toast.success("Role updated"); queryClient.invalidateQueries({ queryKey: ["admin-users"] }); queryClient.invalidateQueries({ queryKey: ["admin-stats"] }); }, onError: (e) => toast.error(errMsg(e)) });
   const [sp, setSp] = useSearchParams();
   const tab = sp.get("tab") || "overview";
+  const s = useQuery({ queryKey: ["admin-stats"], queryFn: () => apiGet<AdminStats>("/admin/stats"), refetchInterval: 15000 });
+  const users = useQuery({ queryKey: ["admin-users"], enabled: tab === "users", queryFn: () => apiGet<{ roles: string[]; users: AdminUser[] }>("/admin/users") });
+  const bookings = useQuery({ queryKey: ["admin-bookings"], enabled: tab === "bookings", queryFn: () => apiGet<Booking[]>("/admin/bookings") });
+  const pays = useQuery({ queryKey: ["admin-payments"], enabled: tab === "payments", queryFn: () => apiGet<Payment[]>("/admin/payments") });
+  const comps = useQuery({ queryKey: ["admin-complaints"], enabled: tab === "complaints", queryFn: () => apiGet<Complaint[]>("/admin/complaints") });
+  const setRole = useMutation({ mutationFn: (a: { id: string; role: string }) => apiPatch(`/admin/users/${a.id}/role`, { role: a.role }), onSuccess: () => { toast.success("Role updated"); queryClient.invalidateQueries({ queryKey: ["admin-users"] }); queryClient.invalidateQueries({ queryKey: ["admin-stats"] }); }, onError: (e) => toast.error(errMsg(e)) });
   const x = s.data;
   const tabQueries = { overview: s, users, bookings, payments: pays, complaints: comps };
   const activeQuery = tabQueries[tab as keyof typeof tabQueries];
@@ -131,8 +133,8 @@ export function AdminHome() {
           {["overview", "verifications", "properties", "users", "bookings", "payments", "complaints", "theme"].map((v) => (
             <TabsTrigger key={v} value={v} className="h-9 flex-none px-0.5 text-xs capitalize sm:h-10 sm:px-3 sm:text-sm" data-testid={`admin-tab-${v}`}>
               {v === "theme" ? <><Palette className="mr-1.5 h-3.5 w-3.5" />Theme</> : v}
-              {v === "verifications" && !!x?.kyc_pending && <span className="ml-1.5 rounded-full bg-[#EF4444] px-1.5 text-[10px] font-bold text-white">{x.kyc_pending}</span>}
-              {v === "properties" && !!x?.properties_pending && <span className="ml-1.5 rounded-full bg-[#EF4444] px-1.5 text-[10px] font-bold text-white">{x.properties_pending}</span>}
+              {v === "verifications" && !!x?.kyc_pending && <span className="ml-1.5 rn-unread">{x.kyc_pending}</span>}
+              {v === "properties" && !!x?.properties_pending && <span className="ml-1.5 rn-unread">{x.properties_pending}</span>}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -146,7 +148,7 @@ export function AdminHome() {
             <StatCard testid="admin-stat-users" icon={<Users className="h-4 w-4 text-violet-brand" />} label="Total users" value={x?.users_total ?? "—"} sub={x && `${x.users_by_role.student ?? 0} students · ${x.users_by_role.owner ?? 0} owners`} />
             <StatCard testid="admin-stat-properties" icon={<Building2 className="h-4 w-4 text-violet-brand" />} label="Properties" value={x?.properties_total ?? "—"} sub={x && `${x.properties_active} active · ${x.properties_pending} need review`} />
             <StatCard testid="admin-stat-collected" icon={<CreditCard className="h-4 w-4 text-violet-brand" />} label="Total collected" value={x ? inr(x.collected_total) : "—"} sub={x && `${x.pending_payments} pending payments`} />
-            <StatCard testid="admin-stat-complaints" icon={<AlertTriangle className="h-4 w-4 text-violet-brand" />} label="Open complaints" value={x?.complaints.open ?? "—"} sub={x && `${x.bookings.new} new booking requests`} />
+            <StatCard testid="admin-stat-complaints" icon={<AlertTriangle className="h-4 w-4 text-violet-brand" />} label="Open complaints" value={x?.complaints?.open ?? "—"} sub={x && `${x.bookings.new} new booking requests`} />
           </div>
           <div className="mt-5 grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(280px,1fr)]">
             <section className="card-soft min-w-0 overflow-hidden p-4 sm:p-5">
@@ -180,7 +182,7 @@ export function AdminHome() {
             <section className="card-soft min-w-0 p-4 sm:p-5">
               <div className="mb-2 flex items-center justify-between gap-2"><h2 className="font-bold text-ink">New users</h2><Users className="h-4 w-4 text-violet-brand" /></div>
               {(x?.recent_users ?? []).slice(0, 4).map((u, i) => <div key={`${u.email}-${i}`} className="flex min-w-0 items-center justify-between gap-3 border-t border-line py-3 first:border-t-0">
-                <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{u.full_name || u.email}</p><p className="truncate text-xs text-ink-2">{u.email}</p></div><Pill tone="violet">{u.role}</Pill>
+                <ProfilePhoto className="size-8" src={u.avatar_url}/><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink">{u.full_name || u.email}</p><p className="truncate text-xs text-ink-2">{u.email}</p></div><Pill tone="violet">{u.role}</Pill>
               </div>)}
               {!x?.recent_users.length && <p className="py-4 text-sm text-ink-2">No new users to show.</p>}
             </section>
@@ -189,7 +191,7 @@ export function AdminHome() {
         </TabsContent>
         <TabsContent value="users"><div className="card-soft overflow-x-auto p-5"><table className="w-full min-w-[600px] text-sm" data-testid="admin-users-table">
           <thead><tr className="text-left text-xs text-ink-2"><th className="py-2">Name</th><th>Email</th><th>Joined</th><th>Role</th></tr></thead>
-          <tbody>{users.data?.users.map((u) => <tr key={u.user_id} className="border-t border-line"><td className="py-3 font-semibold">{u.full_name || "—"}</td><td>{u.email || "—"}</td><td>{fmtDate(u.joined_at)}</td>
+          <tbody>{users.data?.users.map((u) => <tr key={u.user_id} className="border-t border-line"><td className="py-3 font-semibold"><span className="flex items-center gap-2"><ProfilePhoto className="size-8" src={u.avatar_url}/>{u.full_name || "—"}</span></td><td>{u.email || "—"}</td><td>{fmtDate(u.joined_at)}</td>
             <td><select value={u.role} onChange={(e) => setRole.mutate({ id: u.user_id, role: e.target.value })} className="rounded-lg border border-line px-2 py-1 text-xs" data-testid={`admin-role-select-${u.user_id}`}>{users.data.roles.map((r) => <option key={r} value={r}>{r}</option>)}</select></td></tr>)}</tbody>
         </table>{users.data?.users.length === 0 && <p className="py-4 text-sm text-ink-2">No users yet.</p>}</div></TabsContent>
         <TabsContent value="verifications"><KycQueue /></TabsContent>
@@ -225,7 +227,7 @@ export function ProfilePage() {
   return (
     <div>
       <div className="grad-violet mb-5 flex flex-wrap items-center gap-4 rounded-2xl p-6 text-white" data-testid="profile-banner">
-        {p.avatar_url ? <img src={p.avatar_url} alt="" className="h-20 w-20 rounded-full object-cover ring-4 ring-white/40" /> : <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white/20 text-2xl font-extrabold">{initials(p.full_name)}</span>}
+        <ProfilePhoto src={p.avatar_url} className="size-20 ring-4 ring-white/40"/>
         <div><p className="text-2xl font-extrabold" data-testid="profile-name">{p.full_name}</p><p className="text-sm capitalize text-white/75">{p.role === "owner" ? "Property Owner" : p.role}</p><p className="text-sm text-white/75">{p.email}</p></div>
       </div>
       {p.role==="owner"&&<div className="card-soft mb-5 flex flex-wrap items-center justify-between gap-3 p-5"><div><h2 className="font-semibold text-ink">Host profile & verification</h2><p className="mt-1 text-sm text-ink-2">Manage personal and host identity details in your verified owner profile.</p></div><Link to="/owner/profile" className="btn-pill">Open owner profile <ChevronRight className="h-4 w-4"/></Link></div>}
@@ -264,6 +266,7 @@ export function SettingsPage() {
   return (
     <div>
       <PageHeader title="Settings" />
+      {data && <PhotoSettings profile={data.profile}/>}
       {signatureOpen&&<SignatureSettings close={()=>setSignatureOpen(false)}/>}
       <div className="card-soft overflow-hidden rounded-lg divide-y divide-line">{rows.map((r) => (
         <button key={r.id} onClick={r.a} className="flex w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-lav-3" data-testid={`settings-${r.id}`}>

@@ -27,16 +27,6 @@ export function fmtDateTime(iso: string | null | undefined): string {
   return `${fmtDate(iso)} · ${fmtTime(iso)}`;
 }
 
-export function initials(name: string): string {
-  return (
-    name
-      .split(" ")
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((s) => s[0]?.toUpperCase())
-      .join("") || "RN"
-  );
-}
 
 export const roomTypeLabel = (t: string) =>
   ({ single: "Single", double: "2 Sharing", triple: "3 Sharing" })[t] ?? t;

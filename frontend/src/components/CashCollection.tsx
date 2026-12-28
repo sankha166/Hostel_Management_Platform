@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import type { Payment } from "@/lib/types";
 import { apiPost, errMsg } from "@/lib/api";
 import { fmtDate, inr } from "@/lib/format";
-import { queryClient } from "@/lib/queryClient";
+import { refreshPayments } from "@/lib/queryClient";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
 export function canCollectCash(p: Payment) {
@@ -32,9 +32,9 @@ export function CashDialog({options,close}: {options:Payment[];close:()=>void}) 
     onSuccess:()=>{
       close();
       toast.success("Cash recorded. Waiting for tenant confirmation.");
-      queryClient.invalidateQueries();
+      refreshPayments();
     },
-    onError:e=>{toast.error(errMsg(e));queryClient.invalidateQueries()},
+    onError:e=>{toast.error(errMsg(e));refreshPayments()},
   });
   return <Dialog open onOpenChange={open=>{if(!open&&!send.isPending)close()}}>
     <DialogContent className="max-h-[92dvh] overflow-auto !rounded-lg !p-6 sm:!max-w-md">

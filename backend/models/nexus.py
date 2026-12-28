@@ -638,6 +638,7 @@ class RoommateProfile(RoommateProfileIn):
 
 
 class RoommateMatch(BaseModel):
+    avatar_url: str = ""
     first_name: str
     room_number: str
     same_room: bool

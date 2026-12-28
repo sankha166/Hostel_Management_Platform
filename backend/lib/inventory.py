@@ -94,15 +94,18 @@ async def reserved(property_ids, database=db):
 
 
 async def attach_students(rows, contact=False):
-    ids = list({x["student_id"] for x in rows})
+    ids = list({x["student_id"] for x in rows if x.get("student_id")})
     if not ids:
-        return
+        return {}
     people = await db.users.find(
         {"user_id": {"$in": ids}}, {"user_id": 1, "avatar_url": 1, "phone": 1}
     ).to_list(None)
     by_id = {u["user_id"]: u for u in people}
     for row in rows:
-        person = by_id.get(row["student_id"], {})
+        person = by_id.get(row.get("student_id"), {})
         row["avatar_url"] = person.get("avatar_url", "")
+        if contact and row.get("submitted") and row.get("status") == "holding" and not row["avatar_url"]:
+            row["avatar_url"] = "/api/owner/bookings/" + row["id"] + "/submission/photo"
         if contact:
             row["phone"] = person.get("phone", "")
+    return by_id

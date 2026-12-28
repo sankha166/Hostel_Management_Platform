@@ -47,7 +47,7 @@ import { Empty, PageHeader, Pill, StatCard, statusTone } from "@/components/shel
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FALLBACK_IMG, fmtDate, inr, roomTypeLabel } from "@/lib/format";
-import { queryClient } from "@/lib/queryClient";
+import { queryClient, refreshPayments, refreshRecords } from "@/lib/queryClient";
 import { useMe } from "@/lib/useMe";
 import { PhotoStrip } from "@/components/photos";
 
@@ -137,7 +137,7 @@ export function OccupancyDonut({ occupied, total }: { occupied: number; total: n
 function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
   const act = useMutation({
     mutationFn: (a:"reject"|"release")=>a==="release"?apiPost("/bookings/"+b.id+"/release"):apiPost("/owner/bookings/"+b.id+"/reject"),
-    onSuccess: (_,a)=>{toast.success(a==="release"?"Reservation released":"Request closed");queryClient.invalidateQueries()},
+    onSuccess: (_,a)=>{toast.success(a==="release"?"Reservation released":"Request closed");refreshRecords("owner-prop","owner-props","owner-dash","owner-bookings","owner-payments","tenant-profile","dashboard-activity","notifications","convs","msgs","property","properties")},
     onError: (e) => toast.error(errMsg(e)),
   });
   return (
@@ -326,6 +326,10 @@ export function OwnerPropertyDetail() {
   const { id = "" } = useParams();
   const [sp] = useSearchParams();
   const tab = sections.find(([v]) => v === sp.get("tab") && v !== "edit")?.[0] || "dashboard";
+  const needsTenants = ["dashboard","rooms","tenants","bills","report"].includes(tab);
+  const needsBookings = ["dashboard","rooms","tenants","requests"].includes(tab);
+  const needsPayments = ["dashboard","rooms","tenants","requests","payments","bills"].includes(tab);
+  const needsReports = ["rooms","tenants","report"].includes(tab);
   const p = useQuery({
     refetchInterval: 20000,
     queryKey: ["owner-prop", id],
@@ -333,26 +337,31 @@ export function OwnerPropertyDetail() {
   });
   const tenants = useQuery({
     refetchInterval: 20000,
+    enabled: needsTenants,
     queryKey: ["owner-tenants", id],
     queryFn: () => apiGet<Stay[]>("/owner/tenants?property_id=" + id),
   });
   const bookings = useQuery({
     refetchInterval: 20000,
+    enabled: needsBookings,
     queryKey: ["owner-bookings", id],
     queryFn: () => apiGet<Booking[]>("/owner/bookings?property_id=" + id),
   });
   const pays = useQuery({
     refetchInterval: 20000,
+    enabled: needsPayments,
     queryKey: ["owner-payments", id],
     queryFn: () => apiGet<Payment[]>(`/owner/payments?property_id=${id}`),
   });
   const compat = useQuery({
     refetchInterval: 20000,
+    enabled: tab === "compat",
     queryKey: ["owner-compat", id],
     queryFn: () => apiGet<OwnerCompat>(`/owner/properties/${id}/compatibility`),
   });
   const comps = useQuery({
     refetchInterval: 20000,
+    enabled: needsReports,
     queryKey: ["owner-complaints", id],
     queryFn: () => apiGet<Complaint[]>(`/owner/complaints?property_id=${id}`),
   });
@@ -371,7 +380,7 @@ export function OwnerPropertyDetail() {
     onSuccess: () => {
       toast.success("Bill added to tenant's ledger");
       setBill({ stay_id: "", type: "electricity", amount: "", due_date: "", description: "", period: "" });
-      queryClient.invalidateQueries();
+      refreshPayments();
     },
     onError: (e) => toast.error(errMsg(e)),
   });
@@ -385,7 +394,8 @@ export function OwnerPropertyDetail() {
     onError: (e) => toast.error(errMsg(e)),
   });
   const d = p.data;
-  if ([p, tenants, bookings, pays, comps].some((x) => x.isLoading)) {
+  const records = [needsTenants && tenants, needsBookings && bookings, needsPayments && pays, needsReports && comps];
+  if (p.isLoading || records.some(x => x && x.isLoading)) {
     const layouts = {
       dashboard: "activity", rooms: "matches", tenants: "ledger", requests: "ledger",
       payments: "payments", bills: "fields", report: "rows", compat: "matches",
@@ -410,7 +420,7 @@ export function OwnerPropertyDetail() {
         }
       />
     );
-  if ([tenants, bookings, pays, comps].some((x) => x.isError))
+  if (records.some(x => x && x.isError && !x.data))
     return (
       <button className="btn-outline" onClick={() => queryClient.invalidateQueries()}>
         Could not load records. Retry

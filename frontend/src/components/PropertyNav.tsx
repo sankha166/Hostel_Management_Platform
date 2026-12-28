@@ -1,5 +1,5 @@
 import { Loading } from "@/components/Loading";
-import { useAlerts, NewDot } from "./NotificationBell";
+import { useAlerts, UnreadBadge } from "./NotificationBell";
 import { Link, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -16,7 +16,7 @@ import {
   Settings,
 } from "lucide-react";
 import { apiGet } from "@/lib/api";
-import type { OwnerPropertyDetail, Booking } from "@/lib/types";
+import type { OwnerPropertyDetail } from "@/lib/types";
 import { FALLBACK_IMG } from "@/lib/format";
 
 export const sections = [
@@ -42,12 +42,7 @@ export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
     queryKey: ["owner-prop", id],
     queryFn: () => apiGet<OwnerPropertyDetail>(path),
   });
-  const { data: b } = useQuery({
-    queryKey: ["owner-bookings", id],
-    queryFn: () => apiGet<Booking[]>("/owner/bookings?property_id=" + id),
-    refetchInterval: 20000,
-  });
-  const n = b?.filter((x) => x.property_id === id && (x.status === "new"||x.status==="holding"&&x.deposit_paid)).length;
+  const n = p?.pending_requests;
   return (
     <nav className="flex-1 overflow-y-auto px-2.5 text-[13px]">
       <Link
@@ -108,9 +103,10 @@ export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
             <Icon size={16} />
           </span>
           <span className="rn-side-label">{label}</span>
-          {alerts.some(n=>n.link.startsWith(path+"?")&&(k==="dashboard"||n.link.includes("tab="+k)))&&<NewDot/>}
+          {!(k === "requests" && n) && <UnreadBadge label={label} count={alerts.filter(a=>
+            a.link.startsWith(path+"?") && (k==="dashboard" || a.link.includes("tab="+k))).length}/>}
           {k === "requests" && !!n && (
-            <span className="rn-side-badge ml-auto rounded-lg bg-red-500 px-2 text-xs text-white">{n}</span>
+            <span className="rn-side-badge rn-unread">{n}</span>
           )}
         </Link>
       ))}
