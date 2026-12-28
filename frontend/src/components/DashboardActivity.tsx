@@ -1,3 +1,4 @@
+import { Loading } from "@/components/Loading";
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -157,7 +158,7 @@ export function DashboardActivity({
       <>
         {header}
         {query.isLoading ? (
-          <div className="rn-loading mb-5 h-28" />
+          <Loading label="Loading activity" className="mb-5 h-28" />
         ) : (
           <button className="btn-outline mb-4 text-sm" onClick={() => query.refetch()}>
             <RefreshCw size={15} />

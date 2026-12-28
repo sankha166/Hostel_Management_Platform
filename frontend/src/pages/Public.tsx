@@ -1,3 +1,4 @@
+import { Loading } from "@/components/Loading";
 import { ListingContacts } from "@/components/ListingContacts";
 import { ContactOwner } from "@/components/Inbox";
 import { ProfileGate, useAdmission } from "@/components/StudentProfile";
@@ -59,7 +60,7 @@ function ExplorePropertyCard({ p, wished, onWish }: { p: PropertyCard; wished: b
         <button type="button" onClick={() => onWish(p.id)} aria-label={wished ? "Remove from wishlist" : "Save to wishlist"} aria-pressed={wished} className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-[#1765C0] shadow-sm" data-testid={`wishlist-toggle-${p.id}`}>
           <Heart className={cn("h-4 w-4", wished && "fill-rose-500 text-rose-500")} />
         </button>
-        <span className="absolute left-3 top-3 rounded-lg bg-[#F07818] px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">{typeLabel}</span>
+        <span className="absolute left-3 top-3 rounded-lg bg-[#F07818] dark:bg-[#b84d08] dark:hover:bg-[#9a4006] px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">{typeLabel}</span>
       </div>
       <div className="flex min-w-0 flex-1 flex-col justify-between p-3 sm:p-4">
         <div className="flex items-start justify-between gap-2">
@@ -184,7 +185,7 @@ export function Landing() {
             data-testid="hero-search-form"
             onSubmit={(e) => { e.preventDefault(); navigate(`/explore?city=${encodeURIComponent(q.city)}&q=${encodeURIComponent(q.text)}`); }}
           >
-            <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full px-3 sm:border-r sm:border-[#E4EAF1]">
+            <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full px-3 sm:border-r sm:border-[#E4EAF1] dark:sm:border-border">
               <MapPin className="h-5 w-5 shrink-0 text-[#1765C0]" />
               <input value={q.city} onChange={(e) => setQ({ ...q, city: e.target.value })} placeholder="Kolkata, West Bengal" className="w-full min-w-0 bg-transparent py-2 text-xs text-[#203B5B]  placeholder:text-sm outline-none placeholder:text-[#8798AA]" data-testid="hero-city-input" />
             </label>
@@ -192,7 +193,7 @@ export function Landing() {
               <Search className="h-5 w-5 shrink-0 text-[#6C8098]" />
               <input value={q.text} onChange={(e) => setQ({ ...q, text: e.target.value })} placeholder="Search hostels, e.g. near college..." className="w-full min-w-0 bg-transparent py-2 text-xs text-[#203B5B] placeholder:text-sm outline-none placeholder:text-[#8798AA]" data-testid="hero-search-input" />
             </label>
-            <button className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#F07818] px-5 py-3 text-xs font-bold text-white transition-colors hover:bg-[#D96816]" data-testid="hero-search-button">
+            <button className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#F07818] dark:bg-[#b84d08] dark:hover:bg-[#9a4006] px-5 py-3 text-xs font-bold text-white transition-colors hover:bg-[#D96816]" data-testid="hero-search-button">
               Search Hostels 
             </button>
           </form>
@@ -228,7 +229,7 @@ export function Landing() {
           ))}
         </div>
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5" data-testid="accommodations-grid">
-  {props.isLoading && [0, 1, 2].map((i) => <div key={i} className="card-soft h-[270px] rounded-xl animate-pulse sm:h-[300px]" />)}
+  {props.isLoading && <Loading label="Loading hostels" className="col-span-full h-[270px] sm:h-[300px]" />}
   {props.isError && (
     <div className="sm:col-span-2 lg:col-span-3">
       <Empty
@@ -255,7 +256,7 @@ export function Landing() {
 
       {/* WHY */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid items-center gap-6 rounded-3xl bg-gradient-to-r from-[#EFF6FF] to-[#F8FAFC] p-6 sm:p-8 dark:from-[#070C13] dark:to-[#0B1420] lg:grid-cols-[1fr_2fr]">
+        <div className="grid items-center gap-6 rounded-3xl bg-gradient-to-r from-[#EFF6FF] to-[#F8FAFC] p-6 sm:p-8 dark:from-card dark:to-muted lg:grid-cols-[1fr_2fr]">
           <div>
             <span className="eyebrow">Why Choose Us?</span>
             <h2 className="mt-3 text-2xl font-extrabold leading-tight text-ink sm:text-3xl">Your Smart Choice for Student Living</h2>
@@ -338,7 +339,7 @@ export function Landing() {
 
       {/* FOOD */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid items-center gap-6 overflow-hidden rounded-3xl bg-gradient-to-r from-[#FFF6EC] to-[#FFF1E6] p-6 sm:p-8 dark:from-[#070C13] dark:to-[#0B1420] lg:grid-cols-[1.2fr_1fr]">
+        <div className="grid items-center gap-6 overflow-hidden rounded-3xl bg-gradient-to-r from-[#FFF6EC] to-[#FFF1E6] p-6 sm:p-8 dark:from-card dark:to-muted lg:grid-cols-[1.2fr_1fr]">
           <div>
             <span className="inline-flex rounded-lg bg-[#FFE4CC] px-3 py-1 text-xs font-semibold text-[#9A3412]">Home Food Delivery</span>
             <h2 className="mt-3 text-2xl font-extrabold leading-tight text-ink sm:text-3xl">Delicious Home-Cooked Meals, Right at Your Hostel!</h2>
@@ -485,7 +486,7 @@ export function Explore() {
             <Search className="h-4 w-4 shrink-0 text-[#1765C0]" />
             <input value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} placeholder="Search by property, landmark or neighbourhood" className="w-full min-w-0 py-2.5 text-sm text-[#17375F] outline-none placeholder:text-[#8798AA]" data-testid="explore-text-input" />
           </label>
-          <button className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#F07818] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#D96816]" data-testid="explore-search-button"><Search className="h-4 w-4" />Search stays</button>
+          <button className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#F07818] dark:bg-[#b84d08] dark:hover:bg-[#9a4006] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#D96816]" data-testid="explore-search-button"><Search className="h-4 w-4" />Search stays</button>
         </form>
         <div className="mt-6 grid items-start gap-5 lg:grid-cols-[270px_minmax(0,1fr)]">
           <aside className="rounded-2xl border border-[#DCE5EF] bg-white p-4 shadow-[0_4px_18px_rgba(27,65,112,.06)] sm:p-5 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain" data-testid="explore-filters">
@@ -564,7 +565,7 @@ export function Explore() {
           <section className="w-full min-w-0 max-w-[820px]">
             <div className="flex flex-col gap-3 rounded-2xl border border-[#DCE5EF] bg-white p-4 shadow-[0_4px_18px_rgba(27,65,112,.05)] sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-sm font-bold text-[#17375F]" data-testid="explore-result-count">{props.isLoading ? "Loading listings…" : `Showing ${firstResult}–${lastResult} of ${total} properties`}</p>
+                <p className="text-sm font-bold text-[#17375F]" data-testid="explore-result-count">{props.isLoading ? "Search results" : `Showing ${firstResult}–${lastResult} of ${total} properties`}</p>
                 <p className="mt-0.5 text-xs text-[#667B93]">{activeFilters ? "Results match your applied filters." : "Browse all active listings."}</p>
                 {appliedFilters.city && appliedFilters.pincode && <p className="mt-2 text-xs text-ink-2">
                   PIN {appliedFilters.pincode} · <button className="font-medium text-blue-700" onClick={()=>{
@@ -589,7 +590,7 @@ export function Explore() {
               </div>
             </div>
             {props.isError && <div className="mt-4"><Empty title="Listings are unavailable right now" hint="Please try again in a moment." action={<button onClick={() => props.refetch()} className="rounded-lg bg-[#1765C0] px-4 py-2 text-sm font-semibold text-white">Retry</button>} /></div>}
-            {!props.isError && props.isLoading && <div className="mt-4 grid gap-4 sm:grid-cols-2">{[0, 1, 2, 3].map((i) => <div key={i} className="h-72 animate-pulse rounded-2xl border border-[#DCE5EF] bg-white" />)}</div>}
+            {!props.isError && props.isLoading && <Loading label="Finding stays" className="mt-4 h-72" />}
             {!props.isLoading && !props.isError && listings.length === 0 && <div className="mt-4"><Empty title="No matching stays" hint="Try changing your search or clearing some filters." action={activeFilters > 0 ? <button onClick={clearFilters} className="rounded-lg bg-[#1765C0] px-4 py-2 text-sm font-semibold text-white">Clear all filters</button> : undefined} /></div>}
             {!props.isLoading && !props.isError && listings.length > 0 && (view === "map"
               ? <div className="mt-4">
@@ -636,7 +637,7 @@ export function PropertyPage() {
       <PublicHeader />
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         <button onClick={() => navigate(-1)} className="mb-4 flex items-center gap-1 text-sm font-semibold text-violet-brand" data-testid="back-button"><ChevronLeft className="h-4 w-4" />Back</button>
-        {q.isLoading && <div className="card-soft h-96 animate-pulse" />}
+        {q.isLoading && <Loading label="Loading property" className="card-soft h-96" />}
         {q.isError && <Empty title="Property not found" hint="It may have been removed." action={<Link to="/explore" className="btn-pill">Explore hostels</Link>} />}
         {p && (
           <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
@@ -689,7 +690,7 @@ export function PropertyPage() {
                 {!!p.house_rules?.length&&<section className="my-4 rounded-lg bg-slate-50 p-4 text-sm"><strong>Hostel rules</strong><ul className="mt-2 list-disc space-y-1 pl-4 break-words">{p.house_rules.map((rule,i)=><li key={i}>{rule}</li>)}</ul></section>}
                 <label className="mt-3 block text-sm">Preferred check-in<input className="rn-field mt-2" type="date" min={p.business_date} value={moveIn} onChange={e=>setMoveIn(e.target.value)}/></label>
                 <textarea maxLength={2000} value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} placeholder="Introduce yourself — college, move-in date…" className="mt-3 w-full rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-violet-brand" data-testid="booking-message-input" />
-                {meLoading ? <div className="mt-3 h-11 animate-pulse rounded-full bg-lav-2" />
+                {meLoading ? <Loading label="Checking account" className="mt-3 h-11" compact />
                   : !me ? <AuthModalLink to={`/login?redirect=${encodeURIComponent(`/property/${id}`)}`} className="btn-pill mt-3 w-full" data-testid="booking-login-button">Sign in to book</AuthModalLink>
                   : me.profile.role !== "student" ? <p className="mt-3 rounded-xl bg-lav-3 p-3 text-xs text-ink-2" data-testid="booking-role-note">Booking requests are made from a student account.</p>
                   : <>{!!selected?.deposit_amount&&<>

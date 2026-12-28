@@ -1,5 +1,6 @@
+import { Spinner } from "@/components/Loading";
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { CheckCircle2, ExternalLink, FileText, ImagePlus, Loader2, UploadCloud, X } from "lucide-react";
+import { CheckCircle2, ExternalLink, FileText, ImagePlus, UploadCloud, X } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, apiFileBlob, apiUpload, errMsg } from "@/lib/api";
 import type { FileRef } from "@/lib/types";
@@ -65,7 +66,7 @@ export function DocLink({ id, label, testid }: { id: string; label: string; test
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl rounded-lg p-5" data-testid="document-preview">
         <DialogHeader><DialogTitle className="pr-9">{label}</DialogTitle></DialogHeader>
-        {file.error?<div role="alert" className="border border-line rounded-md p-4"><p>{file.error}</p><button type="button" className="mt-2 text-sm text-violet-brand" onClick={file.retry}>Retry</button></div>:!file.data?<p role="status" className="flex items-center gap-2 py-8 text-ink-2"><Loader2 className="h-4 w-4 animate-spin"/>Loading document…</p>:
+        {file.error?<div role="alert" className="border border-line rounded-md p-4"><p>{file.error}</p><button type="button" className="mt-2 text-sm text-violet-brand" onClick={file.retry}>Retry</button></div>:!file.data?<p role="status" className="flex items-center gap-2 py-8 text-ink-2"><Spinner className="text-base" />Loading document…</p>:
          <><div className="min-h-[160px] overflow-hidden rounded-md border border-line bg-lav">
           {file.type?.startsWith("image/")?<img src={file.data} alt={label} className="mx-auto max-h-[62vh] max-w-full object-contain"/>:file.type==="application/pdf"?<iframe title={label} src={file.data} className="h-[58vh] w-full border-0"/>:<p className="p-4">Preview is unavailable for this file.</p>}
          </div><div className="flex flex-wrap justify-end gap-3"><a href={file.data} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-violet-brand">Open in new tab</a><a href={file.data} download={label.replace(/[^a-z0-9]+/gi,"-")+(file.type==="application/pdf"?".pdf":file.type==="image/jpeg"?".jpg":file.type==="image/png"?".png":".webp")} className="text-sm font-medium text-violet-brand">Download</a></div></>}
@@ -104,7 +105,7 @@ export function DocUpload({ label, hint, value, onChange, purpose, required, dis
     className={cn("min-w-0 rounded-md border border-slate-200 bg-white p-3 dark:border-line",drag&&"border-violet-brand bg-lav-3",error&&"border-red-300")} data-testid={testid}>
     <input ref={ref} type="file" hidden accept={imageOnly?IMG_ACCEPT:DOC_ACCEPT} disabled={disabled||busy} onChange={e=>void take(e.target.files?.[0])} data-testid={`${testid}-input`}/>
     <div className="flex flex-wrap items-center gap-3">
-      {busy?<Loader2 className="h-5 w-5 shrink-0 animate-spin text-violet-brand"/>:value?<CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600"/>:<FileText className="h-5 w-5 shrink-0 text-ink-2"/>}
+      {busy?<Spinner className="text-lg" />:value?<CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600"/>:<FileText className="h-5 w-5 shrink-0 text-ink-2"/>}
       <div className="min-w-[120px] flex-1"><p className="text-sm font-medium text-ink">{label}{required&&<span className="text-red-600"> *</span>}</p><p className="mt-0.5 truncate text-xs text-ink-2">{busy?"Uploading…":value?(name||"Uploaded"):hint||(imageOnly?"JPG, PNG or WEBP · max 8 MB":"Image or PDF · max 8 MB")}</p></div>
       {value&&<DocLink id={value} label="Preview" testid={`${testid}-view`}/>}
       <button type="button" disabled={disabled||busy} onClick={()=>ref.current?.click()} className="rounded-md border border-slate-300 px-3 py-2 text-xs font-medium text-ink hover:border-violet-brand disabled:opacity-50 dark:border-line" data-testid={`${testid}-browse`}>{busy?"Uploading…":value?"Replace":"Choose file"}</button>
@@ -133,7 +134,7 @@ export function ImagesUpload({ value, onChange, max = 12 }: { value: string[]; o
         onClick={() => ref.current?.click()} role="button" tabIndex={0}
         className={cn("flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-8 text-center transition-colors", drag ? "border-violet-brand bg-lav-3" : "border-line bg-white hover:border-violet-brand/60")} data-testid="property-images-dropzone">
         <input ref={ref} type="file" hidden multiple accept={IMG_ACCEPT} onChange={(e) => e.target.files && void take(e.target.files)} data-testid="property-images-input" />
-        {busy > 0 ? <Loader2 className="h-8 w-8 animate-spin text-violet-brand" /> : <ImagePlus className="h-8 w-8 text-violet-brand" />}
+        {busy > 0 ? <Spinner className="text-2xl" /> : <ImagePlus className="h-8 w-8 text-violet-brand" />}
         <p className="mt-2 text-sm font-bold text-ink">{busy > 0 ? `Uploading ${busy}…` : "Drag & drop photos here, or click to browse"}</p>
         <p className="text-xs text-ink-2">Rooms, building, washrooms, mess, common areas · JPG/PNG · up to {max} photos</p>
       </div>

@@ -1,3 +1,4 @@
+import { Loading } from "@/components/Loading";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -31,6 +32,7 @@ export function RoommatesPage() {
     onSuccess: () => { toast.success("Habits saved — compatibility updated"); queryClient.invalidateQueries({ queryKey: ["roommate-profile"] }); queryClient.invalidateQueries({ queryKey: ["roommates"] }); },
     onError: (e) => toast.error(errMsg(e)),
   });
+  if (prof.isLoading) return <Loading label="Loading roommate preferences" className="card-soft h-40" />;
   const complete = QUESTIONS.every((q) => ans[q.key]);
 
   return (
@@ -52,6 +54,7 @@ export function RoommatesPage() {
         <div className="space-y-3" data-testid="roommate-matches-list">
           <p className="flex items-center gap-2 font-bold text-ink"><Users className="h-4 w-4 text-violet-brand" /> Your matches</p>
           {!prof.data && <Empty title="Take the quiz first" hint="Your matches with people in your hostel will appear here." />}
+          {matches.isLoading && <Loading label="Loading roommate matches" className="h-32" />}
           {prof.data && matches.error instanceof ApiError && <Empty title="Couldn't load matches" hint={errMsg(matches.error)} />}
           {prof.data && matches.data?.length === 0 && <Empty title="No matches yet" hint="No one else in your hostel has taken the quiz yet — check back soon." />}
           {matches.data?.map((m, i) => (

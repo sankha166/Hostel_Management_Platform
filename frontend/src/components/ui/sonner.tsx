@@ -1,8 +1,9 @@
 "use client"
 
+import { Spinner } from "@/components/Loading";
 import { useSyncExternalStore } from "react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
-import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
+import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon } from "lucide-react"
 
 // The app's theme is the `dark` class on <html> (index.html or a toggle), never the viewer's OS setting.
 const subscribeToDocumentTheme = (onChange: () => void) => {
@@ -39,7 +40,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           <OctagonXIcon className="size-4" />
         ),
         loading: (
-          <Loader2Icon className="size-4 animate-spin" />
+          <Spinner className="text-base" />
         ),
       }}
       style={

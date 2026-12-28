@@ -1,3 +1,4 @@
+import { Loading } from "@/components/Loading";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -76,7 +77,7 @@ export function Portfolio({ preview = false }: { preview?: boolean }) {
     queryKey: ["owner-props"],
     queryFn: () => apiGet<OwnerProperty[]>("/owner/properties"),
   });
-  if (q.isLoading) return <div className="rn-loading mt-5 h-64" />;
+  if (q.isLoading) return <Loading label="Loading properties" className="mt-5 h-64" />;
   if (q.isError) return <button onClick={() => q.refetch()}>Couldn’t load properties. Retry</button>;
   const rows = q.data ?? [];
   return (

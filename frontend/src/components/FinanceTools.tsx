@@ -1,3 +1,4 @@
+import { Loading } from "@/components/Loading";
 import { SignaturePad, SignaturePreview, PasswordField, usePaymentSignature, type Stroke } from "./PaymentSignature";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -140,10 +141,10 @@ function Evidence({p,kind}:{p:Payment;kind:"proof"|"approval"}) {
     return ()=>URL.revokeObjectURL(href);
   },[q.data]);
   if(q.isError)return <button className="fin-link" onClick={()=>q.refetch()}>Attachment unavailable · Retry</button>;
-  if(!url)return <div className="rn-loading h-24"/>;
+  if(!url)return <Loading label="Loading document" className="h-24" />;
   const pdf=q.data?.type==="application/pdf";
   return <div className="space-y-2">
-    {!pdf&&<img src={url} className="max-h-72 w-full rounded-lg border border-line bg-white object-contain" alt={kind==="proof"?"Tenant payment proof":"Recorded owner signature"}/>}
+    {!pdf&&<img src={url} className="max-h-72 w-full rounded-lg border border-line bg-white dark:bg-white object-contain" alt={kind==="proof"?"Tenant payment proof":"Recorded owner signature"}/>}
     {kind==="proof"&&<a href={url} download={pdf?"transfer-proof.pdf":"transfer-proof.jpg"} className="fin-link"><ArrowDownToLine size={15}/> Download {pdf?"proof PDF":"proof photo"}</a>}
   </div>;
 }

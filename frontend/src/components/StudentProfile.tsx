@@ -1,3 +1,4 @@
+import { Loading } from "@/components/Loading";
 import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -451,7 +452,7 @@ export function StudentProfile({ profile: p }: { profile: Profile }) {
           </div>
           <div className="relative p-3 lg:px-5 lg:pb-5 lg:pt-0">
             <div className="flex items-center gap-3 lg:block">
-              <div className="grid shrink-0 size-14 lg:-mt-10 lg:size-20 place-items-center overflow-hidden rounded-full border-4 border-white bg-blue-100 text-xl font-semibold text-blue-800">
+              <div className="grid shrink-0 size-14 lg:-mt-10 lg:size-20 place-items-center overflow-hidden rounded-full border-4 border-white dark:border-card bg-blue-100 text-xl font-semibold text-blue-800">
                 {info.data?.documents.includes("photo") ? (
                   <img
                     src={"/api/student/admission/photo?v=" + rev}
@@ -581,7 +582,7 @@ export function StudentProfile({ profile: p }: { profile: Profile }) {
               </div>
             </div>
             {info.isLoading ? (
-              <div className="h-44 animate-pulse rounded-lg bg-slate-50" />
+              <Loading label="Loading profile" className="h-44" />
             ) : (
               saved && (
                 <form
@@ -600,7 +601,7 @@ export function StudentProfile({ profile: p }: { profile: Profile }) {
                           Sign-in email
                           <input
                             readOnly
-                            className="rn-field mt-1.5 !bg-slate-50 !py-2.5 font-normal"
+                            className="rn-field mt-1.5 bg-slate-50 !py-2.5 font-normal"
                             value={p.email}
                           />
                         </label>

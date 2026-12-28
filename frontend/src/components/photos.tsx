@@ -1,5 +1,6 @@
+import { Spinner } from "@/components/Loading";
 import { useRef, useState } from "react";
-import { Camera, ImagePlus, Loader2, RefreshCw, X } from "lucide-react";
+import { Camera, ImagePlus, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, apiDelete, apiUpload, errMsg } from "@/lib/api";
 import type { PhotoUpload } from "@/lib/types";
@@ -188,7 +189,7 @@ export function PhotoPicker({
           }
         >
           {busy ? (
-            <Loader2 className="animate-spin text-violet-brand" size={20} />
+            <Spinner className="text-lg" />
           ) : (
             <ImagePlus size={20} className="text-violet-brand" />
           )}

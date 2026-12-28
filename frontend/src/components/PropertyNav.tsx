@@ -1,3 +1,4 @@
+import { Loading } from "@/components/Loading";
 import { useAlerts, NewDot } from "./NotificationBell";
 import { Link, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -80,7 +81,7 @@ export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
           </div>
         </div>
       ) : (
-        <div className="rn-loading my-5 h-12" />
+        <Loading label="Loading property" className="my-5 h-12" compact />
       )}
       {sections.map(([k, label, Icon]) => (
         <Link

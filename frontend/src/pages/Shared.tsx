@@ -1,3 +1,4 @@
+import { Loading } from "@/components/Loading";
 import { DashboardActivity } from "@/components/DashboardActivity";
 import {StudentProfile} from "@/components/StudentProfile";
 import { SignatureSettings } from "@/components/PaymentSignature";
@@ -120,6 +121,8 @@ export function AdminHome() {
   const [sp, setSp] = useSearchParams();
   const tab = sp.get("tab") || "overview";
   const x = s.data;
+  const tabQueries = { overview: s, users, bookings, payments: pays, complaints: comps };
+  const activeQuery = tabQueries[tab as keyof typeof tabQueries];
   return (
     <div className="w-full min-w-0">
       <PageHeader title="Admin Dashboard" subtitle="Manage users, properties and verification requests" />
@@ -128,11 +131,14 @@ export function AdminHome() {
           {["overview", "verifications", "properties", "users", "bookings", "payments", "complaints", "theme"].map((v) => (
             <TabsTrigger key={v} value={v} className="h-9 flex-none px-0.5 text-xs capitalize sm:h-10 sm:px-3 sm:text-sm" data-testid={`admin-tab-${v}`}>
               {v === "theme" ? <><Palette className="mr-1.5 h-3.5 w-3.5" />Theme</> : v}
-              {v === "verifications" && !!x?.kyc_pending && <span className="ml-1.5 rounded-full bg-[#EF4444] px-1.5 text-[10px] font-bold text-white">{x.kyc_pending}</span>}
-              {v === "properties" && !!x?.properties_pending && <span className="ml-1.5 rounded-full bg-[#EF4444] px-1.5 text-[10px] font-bold text-white">{x.properties_pending}</span>}
+              {v === "verifications" && !!x?.kyc_pending && <span className="ml-1.5 rounded-full bg-rose-700 px-1.5 text-[10px] font-bold text-white">{x.kyc_pending}</span>}
+              {v === "properties" && !!x?.properties_pending && <span className="ml-1.5 rounded-full bg-rose-700 px-1.5 text-[10px] font-bold text-white">{x.properties_pending}</span>}
             </TabsTrigger>
           ))}
         </TabsList>
+        {activeQuery?.isLoading ? <Loading label={`Loading ${tab}`} className="card-soft h-40" />
+          : activeQuery?.isError && !activeQuery.data ? <button className="btn-outline" onClick={() => activeQuery.refetch()}>Retry loading {tab}</button>
+          : <>
         <TabsContent value="overview">
           <DashboardActivity>
           <h2 className="mb-3 text-base font-semibold">Platform totals</h2>
@@ -193,6 +199,7 @@ export function AdminHome() {
           <tbody>{pays.data?.slice(0, 100).map((p) => <tr key={p.id} className="border-t border-line"><td className="py-2.5">{p.student_name}</td><td>{p.property_name}</td><td>{p.description}</td><td className="font-semibold">{inr(p.amount)}</td><td><Pill tone={statusTone(p.status)}>{p.status}</Pill></td></tr>)}</tbody></table></div></TabsContent>
         <TabsContent value="complaints"><div className="card-soft p-5">{comps.data?.map((c) => <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-3 text-sm last:border-0"><span><b>{c.title}</b> <span className="text-ink-2">· {c.property_name} · {c.student_name}</span></span><div className="flex gap-1.5"><Pill tone={statusTone(c.priority)}>{c.priority}</Pill><Pill tone={statusTone(c.status)}>{c.status.replace("_", " ")}</Pill></div></div>)}</div></TabsContent>
         <TabsContent value="theme"><ThemeSwitcher /></TabsContent>
+        </>}
       </Tabs>
     </div>
   );

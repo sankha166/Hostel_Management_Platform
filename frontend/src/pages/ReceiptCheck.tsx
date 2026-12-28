@@ -1,3 +1,4 @@
+import { Loading } from "@/components/Loading";
 import { useQuery } from "@tanstack/react-query";
 import { Download, FileSearch, ShieldCheck } from "lucide-react";
 import { useParams } from "react-router-dom";
@@ -32,7 +33,7 @@ export function ReceiptCheck() {
     staleTime: 0,
   });
   const p = query.data;
-  if (query.isPending) return <div className="rn-loading mx-auto h-40 max-w-xl" role="status" aria-label="Checking receipt" />;
+  if (query.isPending) return <Loading label="Checking receipt" className="mx-auto h-40 max-w-xl" />;
   if (!p || query.isError) return (
     <section className="card-soft mx-auto max-w-xl p-6" role="alert">
       <FileSearch className="mb-3 text-violet-brand" />

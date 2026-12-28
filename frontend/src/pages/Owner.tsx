@@ -1,3 +1,4 @@
+import { Loading } from "@/components/Loading";
 import { DashboardActivity } from "@/components/DashboardActivity";
 import { Allocation, ChatLink } from "@/components/Allocation";
 import { CollectCash } from "@/components/CashCollection";
@@ -78,7 +79,7 @@ export function RevenueChart({ data }: { data: { month: string; revenue: number 
           axisLine={false}
           tickLine={false}
         />
-        <Tooltip formatter={(v: number) => [inr(v), "Revenue"]} />
+        <Tooltip contentStyle={{background:"var(--popover)",borderColor:"var(--border)",borderRadius:"var(--radius)"}} formatter={(v: number) => [inr(v), "Revenue"]} />
         <Area
           type="monotone"
           dataKey="revenue"
@@ -317,7 +318,7 @@ export function OwnerProperties() {
 export function OwnerPayments() {
   const pays=useQuery({queryKey:["owner-payments"],queryFn:()=>apiGet<Payment[]>("/owner/payments"),refetchInterval:20000});
   return <div><PageHeader title="Payments & Payouts" subtitle="Track rent, tenant charges and collection accounts."/>
-    {pays.isLoading?<div className="rn-loading h-64"/>:pays.isError?<button className="btn-outline" onClick={()=>pays.refetch()}>Could not load payment records. Retry</button>:<OwnerPaymentsDashboard pays={pays.data??[]}/>}
+    {pays.isLoading?<Loading label="Loading payments" className="h-64" />:pays.isError?<button className="btn-outline" onClick={()=>pays.refetch()}>Could not load payment records. Retry</button>:<OwnerPaymentsDashboard pays={pays.data??[]}/>}
   </div>;
 }
 
@@ -385,7 +386,7 @@ export function OwnerPropertyDetail() {
   });
   const d = p.data;
   if ([p, tenants, bookings, pays, comps].some((x) => x.isLoading))
-    return <div className="card-soft h-60 animate-pulse" />;
+    return <Loading label="Loading property" className="card-soft h-60" />;
   if (!d)
     return (
       <Empty
@@ -651,11 +652,12 @@ export function OwnerPropertyDetail() {
         <TabsContent value="compat">
           <div className="card-soft p-5" data-testid="owner-compat-panel">
             <p className="font-bold text-ink">Roommate compatibility</p>
-            <p className="mb-4 text-xs text-ink-2" data-testid="owner-compat-coverage">
+            <div className="mb-4 text-xs text-ink-2" data-testid="owner-compat-coverage">
               {compat.data
                 ? `${compat.data.tenants_with_quiz} of ${compat.data.tenants_total} tenants took the habits quiz · answers stay private, only match % is shown`
-                : "Loading…"}
-            </p>
+                : compat.isError ? <button className="btn-outline" onClick={() => compat.refetch()}>Retry loading matches</button>
+                : <Loading label="Loading roommate matches" className="h-24" />}
+            </div>
             {compat.data && compat.data.pairs.length === 0 && (
               <Empty
                 title="Not enough quiz answers yet"

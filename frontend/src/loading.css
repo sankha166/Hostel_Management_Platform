@@ -1,0 +1,65 @@
+/* Shared by the first paint, route guard, and smaller in-page indicators. */
+.rn-spinner {
+  --spinner-blue: #1765c0;
+  display: inline-block;
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  flex: none;
+  border: max(2px, .105em) solid var(--spinner-blue);
+  border-right-color: color-mix(in srgb, var(--spinner-blue) 24%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--spinner-blue) 42%, transparent);
+  border-left-color: color-mix(in srgb, var(--spinner-blue) 70%, transparent);
+  border-radius: 28%;
+  vertical-align: middle;
+}
+.dark .rn-spinner, .rn-sidebar .rn-spinner { --spinner-blue: #69b4ff; }
+.rn-spinner.rn-spinner-inverse { --spinner-blue: white; }
+
+@keyframes rn-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: no-preference) {
+  .rn-spinner { animation: rn-spin 1.1s linear infinite; }
+}
+
+.rn-loading-page {
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 2rem 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  background: radial-gradient(ellipse at center, #fff 0%, #f2f7fd 75%);
+  color: #506783;
+  font: 500 .875rem/1.5 'Plus Jakarta Sans Variable', sans-serif;
+  text-align: center;
+}
+.rn-loading-logo {
+  display: grid;
+  place-items: center;
+  font-size: 3.75rem;
+  margin-bottom: 1rem;
+  background: url('/favicon.png') center / 52% auto no-repeat;
+}
+.rn-loading-logo .rn-spinner { border-width: 4px; }
+.rn-loading-page strong {
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -.035em;
+  color: #142d4a;
+}
+.rn-loading-page strong span { color: #1765c0; }
+.dark .rn-loading-page {
+  background: radial-gradient(ellipse at center, #142941 0%, #0b1423 75%);
+  color: #b4c6dc;
+}
+.dark .rn-loading-page strong { color: #eff6ff; }
+.dark .rn-loading-page strong span { color: #78baff; }
+.dark .rn-loading-logo {
+  border-radius: 50%;
+  background-image: url('/favicon.png'), radial-gradient(circle, #f2f8ff 49%, transparent 51%);
+  background-size: 48% auto, 100%;
+}

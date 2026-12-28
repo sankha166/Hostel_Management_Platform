@@ -1,3 +1,4 @@
+import { LoadingPage } from "@/components/Loading";
 import { AccountMenu, useLogout } from "./AccountMenu";
 import {PropertyNav} from "./PropertyNav"
 import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router-dom";
@@ -37,7 +38,7 @@ export function Logo({
         src="/favicon.png"
         onError={e=>{e.currentTarget.hidden=true}}
         alt="Residential Nexus logo"
-        className={`${iconClass} shrink-0 rounded-md object-contain`}
+        className={`${iconClass} shrink-0 rounded-md object-contain dark:bg-[#f2f8ff] dark:p-0.5`}
       />
       <span
         className={cn(
@@ -279,7 +280,7 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
 export function DashboardLayout({ allow }: { allow?: Role[] }) {
   const { data, isLoading, error } = useMe();
   const location = useLocation();
-  if (isLoading) return <div className="app-page-background flex min-h-screen items-center justify-center bg-lav"><div role="status" aria-label="Loading dashboard" className="rn-loading h-2 w-48" /></div>;
+  if (isLoading) return <LoadingPage />;
   if (error && (!(error instanceof ApiError) || error.status !== 401)) {
     return <div className="app-page-background flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't reach your account.</p><button className="btn-pill" onClick={() => window.location.reload()}>Try again</button></div>;
   }
@@ -305,7 +306,7 @@ function DashboardInner({ allow }: { allow?: Role[] }) {
   const resize=(v:number)=>setWidth(Math.min(380,Math.max(216,v)))
   const { data, isLoading, isError } = useMe();
   const [open, setOpen] = useState(false);
-  if (isLoading) return <div className="app-page-background flex min-h-screen items-center justify-center bg-lav"><div role="status" aria-label="Loading dashboard" className="rn-loading h-2 w-48" /></div>;
+  if (isLoading) return <LoadingPage />;
   if (isError || !data) return <div className="app-page-background flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't load your account.</p><Link to="/" className="btn-pill">Back home</Link></div>;
   if (!data.bootstrapped) return <Navigate to="/app" replace />;
   const role = data.profile.role;

@@ -1,3 +1,4 @@
+import { Loading } from "@/components/Loading";
 import { useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
@@ -59,11 +60,12 @@ export function NotificationBell() {
     <Popover open={open} onOpenChange={next=>{setOpen(next);if(next)q.refetch()}}>
       <PopoverTrigger className="relative rounded-xl p-2 text-ink-2 transition-colors hover:bg-lav-3" data-testid="header-notifications-button" aria-label="Notifications">
         <Bell className="h-5 w-5" />
-        {show && unread > 0 && <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#EF4444] px-1 text-[9px] font-bold text-white" data-testid="header-notifications-count">{unread > 9 ? "9+" : unread}</span>}
+        {show && unread > 0 && <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-700 px-1 text-[9px] font-bold text-white" data-testid="header-notifications-count">{unread > 9 ? "9+" : unread}</span>}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl p-0" data-testid="notifications-panel">
         <div className="flex items-center justify-between border-b border-line px-4 py-3"><p className="text-sm font-bold text-ink">Notifications</p>{unread > 0 && <button onClick={() => read.mutate("")} className="text-xs font-semibold text-violet-brand" data-testid="notifications-mark-read">Mark all read</button>}</div>
         <div className="max-h-96 overflow-y-auto">
+          {q.isLoading && <Loading label="Loading notifications" className="py-6" />}
           {q.isError&&<button className="p-4 text-sm" onClick={()=>q.refetch()}>Retry loading notifications</button>}
           {q.data&&q.data.items.length===0 && <p className="px-4 py-6 text-center text-sm text-ink-2">You're all caught up.</p>}
           {q.data?.items.map((n) => (

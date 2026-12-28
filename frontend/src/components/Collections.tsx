@@ -1,3 +1,4 @@
+import { Loading } from "@/components/Loading";
 import { CollectionMark, qrSource } from "./CollectionMark";
 import { FilePicker, fileData, MethodMark } from "./FinanceTools";
 import { useState } from "react";
@@ -129,7 +130,7 @@ export function PayButton({
         <DialogContent className="max-h-[92dvh] overflow-auto sm:!max-w-lg !p-5 !text-ink">
           <DialogTitle>Pay {data && inr(data.amount)}</DialogTitle>
           {q.isLoading ? (
-            <div className="rn-loading h-24" />
+            <Loading label="Loading payment options" className="h-24" />
           ) : q.isError ? (
             <button onClick={() => q.refetch()}>Retry</button>
           ) : (

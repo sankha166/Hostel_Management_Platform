@@ -1,6 +1,5 @@
 <!doctype html>
 <html lang="en">
-  <!-- <html lang="en" class="dark"> — uncomment for dark-by-default (replace the tag above; `dark` is a Tailwind variant, never `@apply` it) -->
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -11,10 +10,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#1765C0" />
     <meta name="description" content="Residential Nexus — find your perfect student hostel smarter with AI matching, and manage hostels, rooms, tenants, rent and complaints in one place." />
+    <script>
+      // Apply the saved appearance before the first paint, including slow connections.
+      try {
+        document.documentElement.classList.toggle("dark", localStorage.getItem("rn_appearance") === "dark");
+      } catch { /* Storage may be unavailable in private browsing. */ }
+    </script>
+    <link rel="stylesheet" href="/src/loading.css" />
     <title>Residential Nexus — Find · Book · Live Better</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="rn-loading-page" role="status">
+        <div class="rn-loading-logo" aria-hidden="true"><span class="rn-spinner"></span></div>
+        <strong>Residential <span>Nexus</span></strong>
+        <span>Loading…</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

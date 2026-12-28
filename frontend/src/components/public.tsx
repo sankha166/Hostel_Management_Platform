@@ -50,7 +50,7 @@ export function PublicHeader({ overlay = false }: { overlay?: boolean }) {
     <header className={cn(
       overlay
         ? "absolute inset-x-0 top-0 z-40 text-white"
-        : "sticky top-0 z-40 border-b border-white/40 bg-white/55 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-[#070C13]/55",
+        : "sticky top-0 z-40 border-b border-white/40 bg-white/55 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-card/90",
     )}>
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-5">
@@ -79,7 +79,7 @@ export function PublicHeader({ overlay = false }: { overlay?: boolean }) {
                 <AuthModalLink to="/register" className={cn(
                   "rounded-lg !py-2",
                   overlay
-                    ? "bg-white/60 px-3 text-[#17375F] hover:bg-white/90"
+                    ? "bg-white/60 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-700 px-3 text-[#17375F] hover:bg-white/90"
                     : "btn-pill",
                 )} data-testid="header-register-button">Register</AuthModalLink>
               </div>}
@@ -92,7 +92,7 @@ export function PublicHeader({ overlay = false }: { overlay?: boolean }) {
           "border-t px-4 pb-4", "lg:hidden",
           overlay
             ? "border-white/15 bg-[#02050A]/80 text-white backdrop-blur-md"
-            : "border-white/40 bg-white/75 backdrop-blur-xl dark:border-white/10 dark:bg-[#070C13]/80",
+            : "border-white/40 bg-white/75 backdrop-blur-xl dark:border-white/10 dark:bg-card/95",
         )} data-testid="public-mobile-menu">
           <nav aria-label="Main navigation" className="flex flex-col gap-1 pt-3">
             {LINKS.map((l) => {
@@ -164,7 +164,7 @@ export function PublicFooter() {
           <h4 className="font-bold">Follow Us</h4>
           <div className="mt-3 flex gap-3">
             {[<SiFacebook key="f" size={16} />, <SiInstagram key="i" size={16} />, <SiYoutube key="y" size={16} />, <Linkedin key="l" className="h-4 w-4" />].map((ic, i) => (
-              <span key={i} className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-navy transition-transform hover:-translate-y-0.5">{ic}</span>
+              <span key={i} className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-navy dark:bg-white/10 dark:text-blue-100 transition-transform hover:-translate-y-0.5">{ic}</span>
             ))}
           </div>
         </div>

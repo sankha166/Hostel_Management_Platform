@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/Loading";
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -106,10 +107,10 @@ function AuthForm({ mode, presentation }: { mode: AuthMode; presentation: Presen
   }
 
   const inputClass =
-    "w-full rounded-lg border border-slate-200 bg-slate-50/50 py-2 pl-9 pr-9 text-xs text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-blue-600 focus:bg-white focus:ring-2 focus:ring-blue-600/15";
+    "w-full rounded-lg border border-slate-200 bg-slate-50/50 py-2 pl-9 pr-9 text-xs text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-blue-600 focus:bg-white dark:focus:bg-card focus:ring-2 focus:ring-blue-600/15";
 
   const leftPanel = (
-    <div className="relative hidden flex-col items-center justify-between overflow-hidden bg-gradient-to-br from-[#EEF4FF] via-[#E6EEFE] to-[#DCE8FD] p-6 text-center md:flex">
+    <div className="relative hidden flex-col items-center justify-between overflow-hidden bg-gradient-to-br from-[#EEF4FF] via-[#E6EEFE] to-[#DCE8FD] dark:from-[#19385b] dark:via-[#172e4c] dark:to-[#112238] p-6 text-center md:flex">
       <div className="pointer-events-none absolute -left-10 -top-10 h-32 w-32 rounded-full bg-blue-400/20 blur-2xl" />
       <div className="pointer-events-none absolute -bottom-10 -right-10 h-32 w-32 rounded-full bg-indigo-400/20 blur-2xl" />
 
@@ -122,7 +123,7 @@ function AuthForm({ mode, presentation }: { mode: AuthMode; presentation: Presen
             Residential Nexus
           </span>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-blue-700 shadow-sm backdrop-blur-sm">
+        <span className="inline-flex items-center gap-1 rounded-full bg-white/80 dark:bg-blue-400/15 px-2 py-0.5 text-[10px] font-semibold text-blue-700 shadow-sm backdrop-blur-sm">
           <Sparkles className="h-2.5 w-2.5" />
         </span>
       </div>
@@ -131,7 +132,7 @@ function AuthForm({ mode, presentation }: { mode: AuthMode; presentation: Presen
         <img
           src={authIllustrationSrc}
           alt={authIllustrationAlt}
-          className="h-80 w-auto object-contain mix-blend-multiply drop-shadow-sm"
+          className="h-80 w-auto object-contain mix-blend-multiply drop-shadow-sm dark:mix-blend-normal"
         />
         <h1 className="mt-3 text-base font-extrabold leading-snug text-slate-900">
           {isRegister
@@ -153,9 +154,9 @@ function AuthForm({ mode, presentation }: { mode: AuthMode; presentation: Presen
         </p>
       </div>
 
-      <div className="relative z-10 flex items-center gap-1.5 rounded-full border border-blue-200/70 bg-white/75 px-3 py-1 text-[10px] font-medium text-slate-600 backdrop-blur-sm">
+      <div className="relative z-10 flex items-center gap-1.5 rounded-full border border-blue-200/70 bg-white/75 dark:bg-card/80 px-3 py-1 text-[10px] font-medium text-slate-600 backdrop-blur-sm">
         <ShieldCheck className="h-3.5 w-3.5 text-blue-600" />
-        100% Secure Student &amp; Owner Portal
+        Student &amp; Owner Portal
       </div>
     </div>
   );
@@ -199,7 +200,7 @@ function AuthForm({ mode, presentation }: { mode: AuthMode; presentation: Presen
           className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] font-semibold transition ${
             role === "student"
               ? "bg-white text-blue-600 shadow-sm ring-1 ring-slate-200/70"
-              : "text-slate-500 hover:text-slate-800"
+              : "text-slate-600 hover:text-slate-800"
           }`}
         >
           <GraduationCap className="h-3.5 w-3.5" />
@@ -212,7 +213,7 @@ function AuthForm({ mode, presentation }: { mode: AuthMode; presentation: Presen
           className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] font-semibold transition ${
             role === "owner"
               ? "bg-white text-blue-600 shadow-sm ring-1 ring-slate-200/70"
-              : "text-slate-500 hover:text-slate-800"
+              : "text-slate-600 hover:text-slate-800"
           }`}
         >
           <Building2 className="h-3.5 w-3.5" />
@@ -386,6 +387,7 @@ function AuthForm({ mode, presentation }: { mode: AuthMode; presentation: Presen
           data-testid="auth-submit-button"
           className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 py-2.5 text-xs font-semibold text-white shadow-md shadow-blue-600/20 transition hover:from-blue-700 hover:to-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
+          {busy && <Spinner inverse className="text-sm" />}
           {busy ? "Please wait…" : isRegister ? "Create Account" : "Sign In"}
           {!busy && <ArrowRight className="h-3.5 w-3.5" />}
         </button>
@@ -393,13 +395,13 @@ function AuthForm({ mode, presentation }: { mode: AuthMode; presentation: Presen
 
       <div className="my-3 flex items-center gap-2.5">
         <div className="h-px flex-1 bg-slate-200" />
-        <span className="text-[10px] font-medium text-slate-400">or continue with</span>
+        <span className="text-[10px] font-medium text-slate-500">or continue with</span>
         <div className="h-px flex-1 bg-slate-200" />
       </div>
 
       <button
         type="button"
-        className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+        className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:hover:bg-accent"
       >
         
         {isRegister ? "Sign up with Google" : "Continue with Google"}
@@ -429,7 +431,7 @@ function AuthForm({ mode, presentation }: { mode: AuthMode; presentation: Presen
   }
 
   return (
-    <div className="flex min-h-dvh flex-col overflow-x-clip bg-[#F4F7FC]">
+    <div className="flex min-h-dvh flex-col overflow-x-clip bg-[#F4F7FC] dark:bg-background">
       <PublicHeader />
       <main className="flex flex-1 items-center justify-center px-4 py-4 sm:px-6">
         <div className="grid w-full max-w-[740px] overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-blue-900/5 md:grid-cols-[0.95fr_1.05fr]">
@@ -459,7 +461,7 @@ export function AuthDialog({ mode, onClose }: { mode: AuthMode; onClose: () => v
       }}
     >
       <DialogContent
-        className="overflow-hidden rounded-2xl border border-slate-200/80 p-0 shadow-2xl shadow-blue-900/15 sm:max-w-[740px]"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-slate-200/80 p-0 shadow-2xl shadow-blue-900/15 sm:max-w-[740px]"
         data-testid="auth-dialog"
       >
         <AuthForm mode={mode} presentation="modal" />

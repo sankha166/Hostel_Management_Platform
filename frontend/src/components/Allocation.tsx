@@ -1,3 +1,4 @@
+import { Loading } from "@/components/Loading";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BedDouble, FileCheck2, ExternalLink, MessageSquare, Users } from "lucide-react";
@@ -53,14 +54,10 @@ export function StudentSubmission({
     staleTime: 0,
   });
   const data = q.data;
-  if (!data)
-    return (
-      <p className="text-xs text-ink-2">
-        {q.isError
-          ? "Student documents unavailable. Ask the student to submit them from My Stay."
-          : "Loading submitted profile…"}
-      </p>
-    );
+  if (q.isLoading) return <Loading label="Loading submitted profile" className="py-4" />;
+  if (!data) return (
+    <p className="text-xs text-ink-2">Student documents unavailable. Ask the student to submit them from My Stay.</p>
+  );
   return (
     <section className="space-y-3 rounded-lg border border-line bg-card p-4 text-sm">
       <h3 className="flex items-center gap-2 font-semibold">
@@ -204,7 +201,7 @@ function AllocationDialog({ b, close }: { b: Booking; close: () => void }) {
           {q.isError ? (
             <button onClick={() => q.refetch()}>Retry loading rooms</button>
           ) : q.isLoading ? (
-            <p>Checking beds…</p>
+            <Loading label="Checking beds" className="py-6" />
           ) : !q.data?.length ? (
             <p>No matching beds available.</p>
           ) : (

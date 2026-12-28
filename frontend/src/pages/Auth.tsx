@@ -1,3 +1,4 @@
+import { LoadingPage, Spinner } from "@/components/Loading";
 import { useEffect, useRef } from "react";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -11,7 +12,7 @@ import { AuthModalLink } from "@/components/AuthModalLink";
 export function AppGate() {
   const { data, isLoading, error } = useMe();
   const location = useLocation();
-  if (isLoading) return <div className="app-page-background flex min-h-screen items-center justify-center bg-lav"><div className="h-10 w-10 animate-spin rounded-full border-4 border-lav-2 border-t-violet-brand" /></div>;
+  if (isLoading) return <LoadingPage label="Opening your account" />;
   if (error && (!(error instanceof ApiError) || error.status !== 401)) {
     return <div className="app-page-background flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't reach your account.</p><button className="btn-pill" onClick={() => window.location.reload()}>Try again</button></div>;
   }
@@ -49,7 +50,7 @@ export function PaymentSuccess() {
       <div className="card-soft w-full max-w-md p-8 text-center" data-testid="payment-result-card">
         {review?<p className="text-amber-700">Pending review</p>:paid
           ? <CheckCircle2 className="mx-auto h-14 w-14 text-[#16A34A]" />
-          : <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-lav-2 border-t-violet-brand" />}
+          : <Spinner className="my-2 text-4xl" />}
         <h1 className="mt-4 text-2xl font-extrabold text-ink" data-testid="payment-result-title">
           {review?"Awaiting owner verification":paid ? "Payment successful" : tries.current > 12 ? "Still confirming…" : "Confirming payment…"}
         </h1>
