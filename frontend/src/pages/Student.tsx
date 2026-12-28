@@ -32,7 +32,7 @@ const useDash = () => useQuery({ queryKey: ["student-dash"], refetchInterval:150
 
 function NoStay() {
   const bookings=useQuery({queryKey:["my-bookings"],queryFn:()=>apiGet<{status:string}[]>("/student/bookings")})
-  if (bookings.isLoading) return <Loading label="Checking bookings" className="card-soft h-40" />;
+  if (bookings.isLoading) return <Loading label="Checking bookings" layout="row" className="card-soft p-5" />;
   if(bookings.data?.some(b=>b.status==="new"||b.status==="holding"||b.status==="invited"))return null
 
   return <Empty icon={<Home className="h-5 w-5" />} title="You don't have an active stay yet" hint="Find a hostel and send a booking request — once the owner approves, your stay, rent and bills appear here." action={<Link to="/explore" className="btn-pill" data-testid="no-stay-explore-button">Explore Hostels</Link>} />;
@@ -46,7 +46,7 @@ export function StudentHome() {
     <div className="student-home">
       <PageHeader title="Dashboard" subtitle="Your current stay and payment history" />
       <StudentActions/>
-      {d.isLoading ? <Loading label="Loading your stay" className="card-soft h-40" /> : d.isError && !d.data ? <button className="btn-outline" onClick={() => d.refetch()}>Retry loading your stay</button> : !s ? <NoStay /> : (
+      {d.isLoading ? <Loading label="Loading your stay" layout="dashboard" /> : d.isError && !d.data ? <button className="btn-outline" onClick={() => d.refetch()}>Retry loading your stay</button> : !s ? <NoStay /> : (
         <DashboardActivity header={
           <section className="card-soft student-stay mb-4 flex flex-wrap items-center gap-3 p-3 sm:gap-4" data-testid="student-hero-banner">
             <img src={s.property?.images?.[0] || FALLBACK_IMG} alt="" className="size-16 rounded-lg object-cover sm:w-24" />
@@ -111,7 +111,7 @@ export function MyStay() {
   });
   const s = d.data?.stay;
   const paymentStatus = pays.isLoading
-    ? <Loading label="Loading payments" className="card-soft h-40" />
+    ? <Loading label="Loading payments" layout="ledger" />
     : pays.isError && !pays.data
       ? <button className="btn-outline" onClick={() => pays.refetch()}>Retry loading payments</button>
       : null;
@@ -124,7 +124,7 @@ export function MyStay() {
       <PageHeader title="My Stay" />
       {!s&&!d.isLoading&&pays.data?.some(p=>p.status==="paid"&&p.stay_id)&&<section className="card-soft mb-5 p-5"><h2 className="mb-3 font-semibold">Previous payments</h2>{pays.data.filter(p=>p.status==="paid"&&p.stay_id).map(p=><div key={p.id} className="flex flex-wrap justify-between gap-3 py-2 text-sm"><span>{p.property_name} · {p.description} · {inr(p.amount)}</span><Receipt p={p}/></div>)}</section>}
       <StudentActions/>
-      {d.isLoading ? <Loading label="Loading your stay" className="card-soft h-40" /> : d.isError && !d.data ? <button className="btn-outline" onClick={() => d.refetch()}>Retry loading your stay</button> : !s ? <NoStay /> : (
+      {d.isLoading ? <Loading label="Loading your stay" layout="stay" /> : d.isError && !d.data ? <button className="btn-outline" onClick={() => d.refetch()}>Retry loading your stay</button> : !s ? <NoStay /> : (
         <Tabs value={tab} onValueChange={(v) => setSp({ tab: String(v) })}>
           <TabsList variant="line" className="mb-3 grid !h-auto w-full grid-cols-5 gap-0 p-0 sm:mb-5">
             {([
@@ -135,7 +135,7 @@ export function MyStay() {
               ["report","Report","Report",AlertTriangle],
             ] as const).map(([v,label,short,Icon])=>(
               <TabsTrigger key={v} value={v} data-testid={"stay-tab-"+v} aria-label={label}
-                className="h-auto min-w-0 flex-col gap-1 px-0 py-2 text-[10px] min-[360px]:text-[11px] data-active:text-blue-700 after:bg-blue-700 dark:data-active:text-blue-300 dark:after:bg-blue-400 sm:flex-row sm:gap-2 sm:text-sm">
+                className="h-auto min-w-0 flex-col gap-1 px-0 py-2 text-[10px] min-[360px]:text-[11px] data-active:text-blue-700 after:bg-blue-700 sm:flex-row sm:gap-2 sm:text-sm">
                 <Icon size={16}/><span className="sm:hidden">{short}</span><span className="hidden sm:block">{label}</span>
               </TabsTrigger>
             ))}
@@ -216,7 +216,7 @@ export function MyStay() {
               </form>
               <div className="space-y-3" data-testid="my-complaints-list">
                 <p className="font-bold text-ink">My Reports</p>
-                {comps.isLoading ? <Loading label="Loading reports" className="h-24" /> : comps.isError ? <button className="btn-outline" onClick={()=>comps.refetch()}>Retry loading reports</button> : !comps.data?.length && <Empty title="No reports yet" />}
+                {comps.isLoading ? <Loading label="Loading reports" layout="rows" className="card-soft px-5" /> : comps.isError ? <button className="btn-outline" onClick={()=>comps.refetch()}>Retry loading reports</button> : !comps.data?.length && <Empty title="No reports yet" />}
                 {comps.data?.map((c) => (
                   <div key={c.id} className="card-soft p-4" data-testid={`complaint-${c.id}`}>
                     <div className="flex items-start justify-between gap-2"><p className="min-w-0 break-words font-semibold text-ink">{c.title}</p><Pill tone={statusTone(c.status)}>{c.status.replace("_", " ")}</Pill></div>
@@ -266,7 +266,7 @@ export function SmartMatch() {
             className={cn("rounded-full border px-3 py-1 text-xs font-semibold transition-colors", f.amenities.includes(a) ? "border-violet-brand bg-violet-brand text-white" : "border-line text-ink-2")}>{a}</button>
         ))}</div>
       </form>
-      {q.isLoading && <Loading label="Finding room matches" className="card-soft h-40" />}
+      {q.isLoading && <Loading label="Finding room matches" layout="matches" />}
       {q.data?.length === 0 && <Empty title="No rooms match those constraints" hint="Raise your budget or relax the room type." />}
       <div className="grid gap-4 lg:grid-cols-2" data-testid="smart-results">
         {q.data?.map((r) => (
@@ -320,26 +320,26 @@ export function FoodPage({ browseOnly = false }: { browseOnly?: boolean }) {
       <div className={browseOnly ? "mx-auto max-w-7xl px-4 pb-10 sm:px-6 lg:px-8" : ""}>
       <div className="mb-5 flex flex-wrap items-center gap-3">
         {canOrder && <div className="flex rounded-full bg-white p-1 shadow-sm">{(["browse", "orders"] as const).map((v) => <button key={v} onClick={() => setView(v)} data-testid={`food-view-${v}`} className={cn("rounded-full px-4 py-1.5 text-sm font-semibold capitalize", view === v ? "bg-violet-brand text-white" : "text-ink-2")}>{v === "browse" ? "Browse" : "My Orders"}</button>)}</div>}
-        <label className="flex flex-1 items-center gap-2 rounded-full border border-line bg-white px-4 py-2"><Search className="h-4 w-4 text-ink-2" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search cuisines, dishes..." className="w-full bg-transparent text-sm outline-none" data-testid="food-search-input" /></label>
+        <label className="order-last flex min-w-0 basis-full items-center gap-2 rounded-full border border-line bg-white px-4 py-2 sm:order-none sm:flex-1"><Search className="h-4 w-4 text-ink-2" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search cuisines, dishes..." className="w-full bg-transparent text-sm outline-none" data-testid="food-search-input" /></label>
         {canOrder && <span className="text-sm font-semibold text-ink-2" data-testid="food-wallet-balance">Wallet: <b className="text-violet-brand">{wallet.data ? inr(wallet.data.balance, 2) : "—"}</b></span>}
       </div>
       {view === "orders" ? (
-        <div className="space-y-3" data-testid="food-orders-list">{orders.isLoading ? <Loading label="Loading orders" className="h-40" /> : orders.data?.length === 0 && <Empty title="No orders yet" />}{orders.data?.map((o) => (
+        <div className="space-y-3" data-testid="food-orders-list">{orders.isLoading ? <Loading label="Loading orders" layout="rows" className="card-soft px-5" /> : orders.data?.length === 0 && <Empty title="No orders yet" />}{orders.data?.map((o) => (
           <div key={o.id} className="card-soft flex flex-wrap items-center gap-3 p-4"><ShoppingBag className="h-5 w-5 text-violet-brand" /><div className="flex-1"><p className="font-bold text-ink">{o.cook_name}</p><p className="text-xs text-ink-2">{o.items.map((i) => `${i.qty}× ${i.name}`).join(", ")} · {fmtDateTime(o.created_at)}</p></div><p className="font-extrabold">{inr(o.total)}</p><Pill tone={statusTone(o.status)}>{o.status.replace(/_/g, " ")}</Pill></div>
         ))}</div>
       ) : (
         <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             <div className="grad-violet rounded-2xl p-6 text-white"><h2 className="text-2xl font-extrabold">Delicious Home-Cooked Meals, Delivered to You</h2><p className="mt-1 text-sm text-white/75">Order from trusted home cooks near your hostel. Pay instantly from your wallet.</p></div>
             <div><p className="font-bold text-ink">Popular Categories</p>
-              <div className="mt-3 flex gap-3 overflow-x-auto pb-1">{[{ id: "all", label: "All", emoji: "🍽️" }, ...(cats.data ?? [])].map((c) => (
+              <div className="mt-3 flex gap-3 overflow-x-auto pb-1">{cats.isLoading ? <Loading label="Loading food categories" layout="categories" /> : [{ id: "all", label: "All", emoji: "🍽️" }, ...(cats.data ?? [])].map((c) => (
                 <button key={c.id} onClick={() => setCat(c.id)} data-testid={`food-category-${c.id}`} className={cn("flex w-20 shrink-0 flex-col items-center rounded-2xl border p-3 text-xs font-semibold transition-colors", cat === c.id ? "border-violet-brand bg-lav-3 text-violet-brand" : "border-line bg-white text-ink-2")}><span className="text-2xl">{c.emoji}</span>{c.label}</button>
               ))}</div></div>
             <div><p className="font-bold text-ink">Top Home Cooks</p>
-              <div className="mt-3 grid gap-3 sm:grid-cols-3">{cooks.data?.map((c) => (
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">{cooks.isLoading ? <Loading label="Loading home cooks" layout="cooks" className="col-span-full" /> : cooks.data?.map((c) => (
                 <div key={c.id} className="card-soft flex items-center gap-3 p-3" data-testid={`cook-card-${c.id}`}><img src={c.avatar_url} alt="" className="h-12 w-12 rounded-full object-cover" /><div className="min-w-0"><p className="truncate text-sm font-bold text-ink">{c.name}</p><p className="text-xs text-ink-2">⭐ {c.rating} ({c.orders_count}) · {c.delivery_time_mins} min</p><p className="text-[11px] font-semibold text-[#16A34A]">Free delivery</p></div></div>
               ))}</div></div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="food-menu-grid">{menu.isLoading && <Loading label="Loading menu" className="col-span-full h-40" />}{dishes.map((d) => (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="food-menu-grid">{menu.isLoading && <Loading label="Loading menu" layout="menu" className="col-span-full" />}{dishes.map((d) => (
               <div key={d.id} className="card-soft overflow-hidden" data-testid={`dish-card-${d.id}`}>
                 <img src={d.image_url} alt={d.name} className="h-32 w-full object-cover" loading="lazy" />
                 <div className="p-3"><div className="flex items-start justify-between gap-2"><p className="text-sm font-bold text-ink">{d.name}</p><span className={cn("mt-1 h-3 w-3 shrink-0 rounded-sm border-2", d.veg ? "border-[#16A34A]" : "border-[#DC2626]")} /></div><p className="text-xs text-ink-2">{d.cook_name}</p>
@@ -381,7 +381,7 @@ export function WalletPage() {
     <div>
       <PageHeader title="My Wallet" />
       {w.isError ? <button className="btn-outline" onClick={() => w.refetch()}>Retry loading wallet</button>
-        : <Loading label="Loading wallet" className="card-soft h-40" />}
+        : <Loading label="Loading wallet" layout="wallet" />}
     </div>
   );
   return (
@@ -424,7 +424,7 @@ export function WishlistPage() {
   return (
     <div>
       <PageHeader title="My Wishlist" subtitle={q.data ? `${q.data.length} saved properties` : undefined} />
-      {q.isLoading && <Loading label="Loading wishlist" className="card-soft h-40" />}
+      {q.isLoading && <Loading label="Loading wishlist" layout="properties" />}
       {q.isError && <button className="btn-outline" onClick={() => q.refetch()}>Retry loading wishlist</button>}
       {q.data?.length === 0 && <Empty icon={<Heart className="h-5 w-5" />} title="No saved properties" hint="Tap the heart on any hostel to save it here." action={<Link to="/explore" className="btn-pill">Explore Hostels</Link>} />}
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{q.data?.map((p) => <PropertyCardView key={p.id} p={p} wished onWish={(id) => toggle.mutate(id)} />)}</div>

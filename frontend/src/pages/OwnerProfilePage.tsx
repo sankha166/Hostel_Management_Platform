@@ -150,7 +150,7 @@ export function OwnerProfilePage(){
  };
  const list=props.data||[];
  const districtList=districtOptions(k.address.state,k.address.district);
- if(!ready||!me||!q.data){return <div className="card-soft p-6"><h1 className="text-xl font-semibold text-ink">Owner Verification (KYC)</h1>{q.isError ? <p className="mt-2 text-sm text-ink-2">Unable to load your verification. Please try again.</p> : <Loading label="Loading verification details" className="h-32" />}{q.isError&&<button onClick={()=>q.refetch()} className="mt-3 rounded-lg bg-violet-brand px-4 py-2 text-sm text-white">Retry</button>}</div>;}
+ if(!ready||!me||!q.data){return <div className="card-soft p-6"><h1 className="text-xl font-semibold text-ink">Owner Verification (KYC)</h1>{q.isError ? <p className="mt-2 text-sm text-ink-2">Unable to load your verification. Please try again.</p> : <Loading label="Loading verification details" layout="fields" className="mt-6" />}{q.isError&&<button onClick={()=>q.refetch()} className="mt-3 rounded-lg bg-violet-brand px-4 py-2 text-sm text-white">Retry</button>}</div>;}
 
  if(dashboard){
   return <OwnerProfileSummary record={q.data} email={registeredEmail} joinedAt={me.profile.joined_at} properties={list}

@@ -131,12 +131,12 @@ export function AdminHome() {
           {["overview", "verifications", "properties", "users", "bookings", "payments", "complaints", "theme"].map((v) => (
             <TabsTrigger key={v} value={v} className="h-9 flex-none px-0.5 text-xs capitalize sm:h-10 sm:px-3 sm:text-sm" data-testid={`admin-tab-${v}`}>
               {v === "theme" ? <><Palette className="mr-1.5 h-3.5 w-3.5" />Theme</> : v}
-              {v === "verifications" && !!x?.kyc_pending && <span className="ml-1.5 rounded-full bg-rose-700 px-1.5 text-[10px] font-bold text-white">{x.kyc_pending}</span>}
-              {v === "properties" && !!x?.properties_pending && <span className="ml-1.5 rounded-full bg-rose-700 px-1.5 text-[10px] font-bold text-white">{x.properties_pending}</span>}
+              {v === "verifications" && !!x?.kyc_pending && <span className="ml-1.5 rounded-full bg-[#EF4444] px-1.5 text-[10px] font-bold text-white">{x.kyc_pending}</span>}
+              {v === "properties" && !!x?.properties_pending && <span className="ml-1.5 rounded-full bg-[#EF4444] px-1.5 text-[10px] font-bold text-white">{x.properties_pending}</span>}
             </TabsTrigger>
           ))}
         </TabsList>
-        {activeQuery?.isLoading ? <Loading label={`Loading ${tab}`} className="card-soft h-40" />
+        {activeQuery?.isLoading ? <Loading label={`Loading ${tab}`} layout={tab === "overview" ? "activity" : "ledger"} />
           : activeQuery?.isError && !activeQuery.data ? <button className="btn-outline" onClick={() => activeQuery.refetch()}>Retry loading {tab}</button>
           : <>
         <TabsContent value="overview">

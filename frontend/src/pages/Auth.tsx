@@ -1,8 +1,8 @@
-import { LoadingPage, Spinner } from "@/components/Loading";
+import { LoadingPage } from "@/components/Loading";
 import { useEffect, useRef } from "react";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, XCircle } from "lucide-react";
+import { CheckCircle2, Clock3, XCircle } from "lucide-react";
 import { apiGet, ApiError } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
 import { homeFor, useMe } from "@/lib/useMe";
@@ -50,7 +50,7 @@ export function PaymentSuccess() {
       <div className="card-soft w-full max-w-md p-8 text-center" data-testid="payment-result-card">
         {review?<p className="text-amber-700">Pending review</p>:paid
           ? <CheckCircle2 className="mx-auto h-14 w-14 text-[#16A34A]" />
-          : <Spinner className="my-2 text-4xl" />}
+          : <Clock3 className="mx-auto size-12 text-violet-brand" aria-hidden="true" />}
         <h1 className="mt-4 text-2xl font-extrabold text-ink" data-testid="payment-result-title">
           {review?"Awaiting owner verification":paid ? "Payment successful" : tries.current > 12 ? "Still confirming…" : "Confirming payment…"}
         </h1>

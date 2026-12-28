@@ -1,4 +1,4 @@
-import { Loading, Spinner } from "@/components/Loading";
+import { Loading } from "@/components/Loading";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
@@ -81,7 +81,7 @@ export function OwnerProfileSummary(p:SummaryProps){
   return <div className="mx-auto max-w-6xl space-y-6" data-testid="owner-profile-summary">
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div><h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">My profile</h1><p className="mt-1 text-sm text-ink-2">Manage your host identity, verification and properties.</p></div>
-      <button type="button" onClick={p.onRefresh} disabled={p.refreshing} className={secondary}>{p.refreshing ? <Spinner className="text-base" /> : <RefreshCw className="h-4 w-4" />}{p.refreshing?"Refreshing…":"Refresh status"}</button>
+      <button type="button" onClick={p.onRefresh} disabled={p.refreshing} className={secondary}><RefreshCw className="h-4 w-4" />{p.refreshing?"Refreshing…":"Refresh status"}</button>
     </header>
     {p.refreshError&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-200">Unable to refresh. Showing the last loaded status.</p>}
     <section className="card-soft overflow-hidden">
@@ -122,7 +122,7 @@ export function OwnerProfileSummary(p:SummaryProps){
     </div>
     <section className="card-soft overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-5 sm:px-6"><div><h3 className="text-base font-semibold text-ink">Associated properties</h3><p className="mt-1 text-xs text-ink-2">Review status of each accommodation.</p></div>{verified&&<Link to="/owner/properties/new" className={primary}>Add property <ArrowRight className="h-4 w-4"/></Link>}</div>
-      {p.propertiesLoading?<Loading label="Loading properties" className="px-6 pb-6" />:p.propertiesError?<p className="px-6 pb-6 text-sm text-ink-2">Unable to load properties. <button onClick={p.onReloadProperties} className="text-violet-brand underline">Retry</button></p>:list.length===0?<div className="mx-5 mb-5 flex items-center gap-3 rounded-lg bg-lav-3 p-4 sm:mx-6"><Building2 className="h-5 w-5 text-violet-brand"/><p className="text-sm text-ink-2">No properties listed yet.</p></div>:<div className="divide-y divide-line border-t border-line">{list.map(prop=><Link key={prop.id} to={"/owner/properties/"+prop.id} className="flex flex-wrap items-center gap-3 px-5 py-3 hover:bg-lav-3/60 sm:px-6"><img src={prop.images[0]||FALLBACK_IMG} alt="" className="h-14 w-20 rounded-lg object-cover"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink">{prop.name}</p><p className="mt-1 text-xs text-ink-2">{prop.city} · {prop.rooms_count} rooms · {prop.beds_total} beds</p></div><Pill tone={statusTone(prop.status)}>{prop.status.replace("_"," ")}</Pill><ChevronRight className="h-4 w-4 text-ink-2"/></Link>)}</div>}
+      {p.propertiesLoading?<Loading label="Loading properties" layout="rows" className="px-6 pb-6" />:p.propertiesError?<p className="px-6 pb-6 text-sm text-ink-2">Unable to load properties. <button onClick={p.onReloadProperties} className="text-violet-brand underline">Retry</button></p>:list.length===0?<div className="mx-5 mb-5 flex items-center gap-3 rounded-lg bg-lav-3 p-4 sm:mx-6"><Building2 className="h-5 w-5 text-violet-brand"/><p className="text-sm text-ink-2">No properties listed yet.</p></div>:<div className="divide-y divide-line border-t border-line">{list.map(prop=><Link key={prop.id} to={"/owner/properties/"+prop.id} className="flex flex-wrap items-center gap-3 px-5 py-3 hover:bg-lav-3/60 sm:px-6"><img src={prop.images[0]||FALLBACK_IMG} alt="" className="h-14 w-20 rounded-lg object-cover"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink">{prop.name}</p><p className="mt-1 text-xs text-ink-2">{prop.city} · {prop.rooms_count} rooms · {prop.beds_total} beds</p></div><Pill tone={statusTone(prop.status)}>{prop.status.replace("_"," ")}</Pill><ChevronRight className="h-4 w-4 text-ink-2"/></Link>)}</div>}
     </section>
     {editing&&<EditContactDialog record={k} open onClose={()=>setEditing(false)} onRecord={p.onRecord} onReverify={p.onReverify}/>}
     <Dialog open={confirmDiscard} onOpenChange={v=>{if(!discard.isPending)setConfirmDiscard(v);}}>

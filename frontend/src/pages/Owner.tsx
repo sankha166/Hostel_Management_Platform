@@ -79,7 +79,7 @@ export function RevenueChart({ data }: { data: { month: string; revenue: number 
           axisLine={false}
           tickLine={false}
         />
-        <Tooltip contentStyle={{background:"var(--popover)",borderColor:"var(--border)",borderRadius:"var(--radius)"}} formatter={(v: number) => [inr(v), "Revenue"]} />
+        <Tooltip formatter={(v: number) => [inr(v), "Revenue"]} />
         <Area
           type="monotone"
           dataKey="revenue"
@@ -318,7 +318,7 @@ export function OwnerProperties() {
 export function OwnerPayments() {
   const pays=useQuery({queryKey:["owner-payments"],queryFn:()=>apiGet<Payment[]>("/owner/payments"),refetchInterval:20000});
   return <div><PageHeader title="Payments & Payouts" subtitle="Track rent, tenant charges and collection accounts."/>
-    {pays.isLoading?<Loading label="Loading payments" className="h-64" />:pays.isError?<button className="btn-outline" onClick={()=>pays.refetch()}>Could not load payment records. Retry</button>:<OwnerPaymentsDashboard pays={pays.data??[]}/>}
+    {pays.isLoading?<Loading label="Loading payments" layout="payments" />:pays.isError?<button className="btn-outline" onClick={()=>pays.refetch()}>Could not load payment records. Retry</button>:<OwnerPaymentsDashboard pays={pays.data??[]}/>}
   </div>;
 }
 
@@ -385,8 +385,20 @@ export function OwnerPropertyDetail() {
     onError: (e) => toast.error(errMsg(e)),
   });
   const d = p.data;
-  if ([p, tenants, bookings, pays, comps].some((x) => x.isLoading))
-    return <Loading label="Loading property" className="card-soft h-60" />;
+  if ([p, tenants, bookings, pays, comps].some((x) => x.isLoading)) {
+    const layouts = {
+      dashboard: "activity", rooms: "matches", tenants: "ledger", requests: "ledger",
+      payments: "payments", bills: "fields", report: "rows", compat: "matches",
+      settings: "fields", edit: "fields",
+    } as const;
+    const section = sections.find(([key]) => key === tab)?.[1] ?? "Dashboard";
+    return (
+      <div>
+        <PageHeader title={section} subtitle={d ? d.name + " · " + d.city : undefined} />
+        <Loading label={`Loading ${section}`} layout={layouts[tab]} />
+      </div>
+    );
+  }
   if (!d)
     return (
       <Empty
@@ -656,7 +668,7 @@ export function OwnerPropertyDetail() {
               {compat.data
                 ? `${compat.data.tenants_with_quiz} of ${compat.data.tenants_total} tenants took the habits quiz · answers stay private, only match % is shown`
                 : compat.isError ? <button className="btn-outline" onClick={() => compat.refetch()}>Retry loading matches</button>
-                : <Loading label="Loading roommate matches" className="h-24" />}
+                : <Loading label="Loading roommate matches" layout="rows" />}
             </div>
             {compat.data && compat.data.pairs.length === 0 && (
               <Empty

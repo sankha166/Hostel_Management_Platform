@@ -94,7 +94,7 @@ export function CollectionMark({account,compact=false,expand=false}: {
     return <span role="img" aria-label={title} className={tile}><Fallback size={21}/></span>;
   }
   const mark=<img src={source} alt={title} onError={()=>setFailed(source)}
-    className={"size-full rounded-lg bg-white dark:bg-white object-contain "+(kind==="bank"?"p-2":"p-1")}/>;
+    className={"size-full object-contain "+(kind==="bank"?"p-2":"p-1")}/>;
   if (kind!=="qr"||!expand) return <span className={tile}>{mark}</span>;
   return <>
     <button type="button" aria-label={"Enlarge QR code for "+label} title="Enlarge QR code"
@@ -102,7 +102,7 @@ export function CollectionMark({account,compact=false,expand=false}: {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-h-[90dvh] overflow-auto rounded-lg p-6">
         <DialogTitle className="break-words pr-6 text-base font-semibold">{label}</DialogTitle>
-        {open&&<img className="mx-auto max-h-[65dvh] w-full rounded-lg bg-white dark:bg-white object-contain p-3"
+        {open&&<img className="mx-auto max-h-[65dvh] w-full rounded-lg bg-white object-contain p-3"
           src={source} alt="Full payment QR code"/>}
       </DialogContent>
     </Dialog>

@@ -38,7 +38,7 @@ export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
   const tab = loc.pathname.endsWith("/edit")
     ? "edit"
     : new URLSearchParams(loc.search).get("tab") || "dashboard";
-  const { data: p } = useQuery({
+  const { data: p, isLoading } = useQuery({
     queryKey: ["owner-prop", id],
     queryFn: () => apiGet<OwnerPropertyDetail>(path),
   });
@@ -80,9 +80,9 @@ export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
             </p>
           </div>
         </div>
-      ) : (
-        <Loading label="Loading property" className="my-5 h-12" compact />
-      )}
+      ) : isLoading ? (
+        <Loading label="Loading property" layout="row" className="rn-side-label mx-2 my-6" />
+      ) : null}
       {sections.map(([k, label, Icon]) => (
         <Link
           key={k} title={label} aria-label={label}

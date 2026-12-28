@@ -1,4 +1,3 @@
-import { Spinner } from "@/components/Loading";
 import { useRef, useState } from "react";
 import { Camera, ImagePlus, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
@@ -188,11 +187,7 @@ export function PhotoPicker({
             (drag ? "border-blue-400 bg-blue-100" : "border-line bg-lav-3/60 hover:bg-lav-3")
           }
         >
-          {busy ? (
-            <Spinner className="text-lg" />
-          ) : (
-            <ImagePlus size={20} className="text-violet-brand" />
-          )}
+          <ImagePlus size={20} className="text-violet-brand" />
           <span className="font-semibold text-violet-brand">
             {busy ? "Updating photos…" : "Choose or drop photos"}
           </span>

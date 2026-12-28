@@ -77,7 +77,7 @@ export function Portfolio({ preview = false }: { preview?: boolean }) {
     queryKey: ["owner-props"],
     queryFn: () => apiGet<OwnerProperty[]>("/owner/properties"),
   });
-  if (q.isLoading) return <Loading label="Loading properties" className="mt-5 h-64" />;
+  if (q.isLoading) return <Loading label="Loading properties" layout="properties" className="mt-5" />;
   if (q.isError) return <button onClick={() => q.refetch()}>Couldn’t load properties. Retry</button>;
   const rows = q.data ?? [];
   return (

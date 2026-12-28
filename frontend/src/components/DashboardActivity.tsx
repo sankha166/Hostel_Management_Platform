@@ -158,7 +158,7 @@ export function DashboardActivity({
       <>
         {header}
         {query.isLoading ? (
-          <Loading label="Loading activity" className="mb-5 h-28" />
+          <Loading label="Loading activity" layout="activity" className="mb-5" />
         ) : (
           <button className="btn-outline mb-4 text-sm" onClick={() => query.refetch()}>
             <RefreshCw size={15} />

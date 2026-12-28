@@ -54,7 +54,7 @@ export function StudentSubmission({
     staleTime: 0,
   });
   const data = q.data;
-  if (q.isLoading) return <Loading label="Loading submitted profile" className="py-4" />;
+  if (q.isLoading) return <Loading label="Loading submitted profile" layout="profile" className="py-4" />;
   if (!data) return (
     <p className="text-xs text-ink-2">Student documents unavailable. Ask the student to submit them from My Stay.</p>
   );
@@ -201,7 +201,7 @@ function AllocationDialog({ b, close }: { b: Booking; close: () => void }) {
           {q.isError ? (
             <button onClick={() => q.refetch()}>Retry loading rooms</button>
           ) : q.isLoading ? (
-            <Loading label="Checking beds" className="py-6" />
+            <Loading label="Checking beds" layout="rows" className="py-2" />
           ) : !q.data?.length ? (
             <p>No matching beds available.</p>
           ) : (

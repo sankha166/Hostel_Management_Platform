@@ -141,7 +141,7 @@ export function Messages() {
     <div>
       <PageHeader title="Messages" />
       {inbox.isLoading ? (
-        <Loading label="Loading conversations" className="card-soft h-64" />
+        <Loading label="Loading conversations" layout={id ? "thread" : "inbox"} />
       ) : inbox.isError && !rows.length ? (
         <button className="btn-outline" onClick={() => inbox.refetch()}>
           Retry loading conversations
@@ -180,7 +180,7 @@ export function Messages() {
                 <input
                   aria-label="Search messages by contact or hostel"
                   data-testid="messages-search-input"
-                  className="rn-field bg-slate-50 !pl-9"
+                  className="rn-field !bg-slate-50 !pl-9"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Name or hostel"
@@ -289,9 +289,9 @@ export function Messages() {
                 role="log"
                 aria-label={"Chat with " + cur.peer_name}
                 data-testid="chat-messages"
-                className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#f6f8fc] dark:bg-background px-4 py-5 sm:px-6"
+                className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#f6f8fc] px-4 py-5 sm:px-6"
               >
-                {msgs.isLoading && <Loading label="Loading messages" className="py-6" />}
+                {msgs.isLoading && <Loading label="Loading messages" layout="messages" className="py-3" />}
                 {msgs.data?.length === 0 && (
                   <p className="mx-auto max-w-xs rounded-lg bg-white p-4 text-center text-sm text-ink-2">
                     Say hello to {cur.peer_name} and ask about the hostel.

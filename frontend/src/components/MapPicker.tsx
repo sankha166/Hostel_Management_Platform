@@ -1,4 +1,3 @@
-import { Spinner } from "@/components/Loading";
 import { useEffect, useState } from "react";
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
@@ -68,7 +67,7 @@ export function MapPicker({ lat, lng, query, onChange }: {
   return (
     <div className="space-y-3" data-testid="map-picker">
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => void locate()} disabled={busy} className="btn-pill !py-2 text-xs" data-testid="map-locate-address-button">{busy ? <Spinner inverse /> : <Search className="h-3.5 w-3.5" />}Find address on map</button>
+        <button type="button" onClick={() => void locate()} disabled={busy} className="btn-pill !py-2 text-xs" data-testid="map-locate-address-button"><Search className="h-3.5 w-3.5" />{busy ? "Finding address…" : "Find address on map"}</button>
         <button type="button" onClick={gps} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-2 text-xs font-semibold text-ink hover:border-violet-brand" data-testid="map-use-my-location-button"><Crosshair className="h-3.5 w-3.5" />Use my location</button>
       </div>
       <div className="relative z-0 h-72 overflow-hidden rounded-2xl ring-1 ring-line">

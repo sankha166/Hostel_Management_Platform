@@ -130,7 +130,7 @@ export function PayButton({
         <DialogContent className="max-h-[92dvh] overflow-auto sm:!max-w-lg !p-5 !text-ink">
           <DialogTitle>Pay {data && inr(data.amount)}</DialogTitle>
           {q.isLoading ? (
-            <Loading label="Loading payment options" className="h-24" />
+            <Loading label="Loading payment options" layout="rows" />
           ) : q.isError ? (
             <button onClick={() => q.refetch()}>Retry</button>
           ) : (

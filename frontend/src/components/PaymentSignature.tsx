@@ -61,7 +61,7 @@ export function usePaymentSignature(enabled: boolean) {
 export function SignaturePreview({saved}: {saved: SavedSignature}) {
   return <div>
     <img src={"data:image/png;base64,"+saved.png} alt="Your saved payment signature"
-      className="h-24 w-full rounded-lg border border-line bg-white dark:bg-white object-contain"/>
+      className="h-24 w-full rounded-lg border border-line bg-white object-contain"/>
     <p className="mt-1 text-xs text-ink-2">Saved {fmtDateTime(saved.updated_at)} · ID {saved.version.slice(0,8)}</p>
   </div>;
 }
@@ -101,7 +101,7 @@ export function SignatureSettings({close}:{close:()=>void}) {
     <DialogContent className="max-h-[92dvh] overflow-auto !rounded-lg !p-6 sm:!max-w-lg">
       <DialogTitle className="text-lg font-semibold">Payment signature</DialogTitle>
       <p className="text-sm text-ink-2">Use your handwritten signature across your properties. Each payment needs your approval. You can always draw a fresh signature.</p>
-      {saved.isLoading?<Loading label="Loading signature" className="h-24" />:saved.isError?
+      {saved.isLoading?<Loading label="Loading signature" layout="document" />:saved.isError?
         <button className="btn-outline" onClick={()=>saved.refetch()}>Retry loading signature</button>:current&&<>
         {current.version&&action!=="save"&&<SignaturePreview saved={current}/>}
         {action===null?<div className="flex flex-wrap gap-3">

@@ -38,7 +38,7 @@ export function Logo({
         src="/favicon.png"
         onError={e=>{e.currentTarget.hidden=true}}
         alt="Residential Nexus logo"
-        className={`${iconClass} shrink-0 rounded-md object-contain dark:bg-[#f2f8ff] dark:p-0.5`}
+        className={`${iconClass} shrink-0 rounded-md object-contain`}
       />
       <span
         className={cn(

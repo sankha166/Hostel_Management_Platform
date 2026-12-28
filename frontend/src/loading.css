@@ -1,4 +1,4 @@
-/* Shared by the first paint, route guard, and smaller in-page indicators. */
+/* The rotating mark is reserved for first paint and the full-page route guard. */
 .rn-spinner {
   --spinner-blue: #1765c0;
   display: inline-block;
@@ -6,15 +6,14 @@
   width: 1em;
   height: 1em;
   flex: none;
-  border: max(2px, .105em) solid var(--spinner-blue);
+  border: 4px solid var(--spinner-blue);
   border-right-color: color-mix(in srgb, var(--spinner-blue) 24%, transparent);
   border-bottom-color: color-mix(in srgb, var(--spinner-blue) 42%, transparent);
   border-left-color: color-mix(in srgb, var(--spinner-blue) 70%, transparent);
   border-radius: 28%;
   vertical-align: middle;
 }
-.dark .rn-spinner, .rn-sidebar .rn-spinner { --spinner-blue: #69b4ff; }
-.rn-spinner.rn-spinner-inverse { --spinner-blue: white; }
+.dark .rn-spinner { --spinner-blue: #69b4ff; }
 
 @keyframes rn-spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: no-preference) {
@@ -43,7 +42,6 @@
   margin-bottom: 1rem;
   background: url('/favicon.png') center / 52% auto no-repeat;
 }
-.rn-loading-logo .rn-spinner { border-width: 4px; }
 .rn-loading-page strong {
   font-size: 1.375rem;
   font-weight: 800;
@@ -53,8 +51,8 @@
 }
 .rn-loading-page strong span { color: #1765c0; }
 .dark .rn-loading-page {
-  background: radial-gradient(ellipse at center, #142941 0%, #0b1423 75%);
-  color: #b4c6dc;
+  background: var(--background, #02050a);
+  color: var(--muted-foreground, #9baec5);
 }
 .dark .rn-loading-page strong { color: #eff6ff; }
 .dark .rn-loading-page strong span { color: #78baff; }
@@ -62,4 +60,17 @@
   border-radius: 50%;
   background-image: url('/favicon.png'), radial-gradient(circle, #f2f8ff 49%, transparent 51%);
   background-size: 48% auto, 100%;
+}
+
+/* Only the placeholders pulse. Their surrounding cards and page chrome stay still. */
+.rn-placeholder {
+  background-color: color-mix(in srgb, var(--muted-foreground) 15%, var(--card));
+}
+.dark .rn-placeholder { background-color: #192638; }
+.rn-sidebar .rn-placeholder { background-color: #435e7c; }
+@keyframes rn-breathe {
+  50% { opacity: .58; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rn-placeholder { animation: rn-breathe 2s ease-in-out infinite; }
 }

@@ -132,8 +132,9 @@ export function OwnerOverview() {
 
       <DashboardActivity>
       <h2 className="mb-3 text-base font-semibold">Current portfolio</h2>
-      {x?<Metrics items={[["Properties",x.total_properties],["Tenants",x.total_tenants],["Occupancy",x.occupancy+"%"],["All-time total",inr(x.total_revenue)],["Rent due",inr(x.outstanding)],["Occupied beds",x.beds_occupied+"/"+x.beds_total]]}/>:d.isError?<button onClick={()=>d.refetch()}>Retry dashboard</button>:<Loading label="Loading portfolio" className="h-36" />}
+      {x?<Metrics items={[["Properties",x.total_properties],["Tenants",x.total_tenants],["Occupancy",x.occupancy+"%"],["All-time total",inr(x.total_revenue)],["Rent due",inr(x.outstanding)],["Occupied beds",x.beds_occupied+"/"+x.beds_total]]}/>:d.isError?<button onClick={()=>d.refetch()}>Retry dashboard</button>:<Loading label="Loading portfolio" layout="metrics" />}
       <ActivityHighlights/>
+      {d.isLoading ? <Loading label="Loading portfolio activity" layout="portfolio" className="mt-5" /> : x && <>
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <div className="card-soft fin-analysis p-5" data-testid="overview-revenue-chart">
           <div className="flex items-center justify-between"><p className="text-lg font-bold text-ink">Revenue Overview</p><span className="rounded-lg border border-line px-3 py-1 text-xs font-semibold text-ink-2">Last 6 Months</span></div>
@@ -174,7 +175,8 @@ export function OwnerOverview() {
         </div>
       </div>
 
-    <Portfolio preview/>
+      </>}
+      <Portfolio preview/>
       </DashboardActivity>
     </div>
   
@@ -264,7 +266,7 @@ export function PropertyWizard() {
     );
   }
 
-  if (editing && !snapshot) return existing.isError ? <p>Could not load rooms. Refresh to retry.</p> : <Loading label="Loading property" className="h-52" />
+  if (editing && !snapshot) return existing.isError ? <p>Could not load rooms. Refresh to retry.</p> : <Loading label="Loading property" layout="fields" className="card-soft p-5" />
   const next = () => {
     if(edits.some(x=>x.price!=null&&(x.price<0.01||x.price>10000000)||x.beds!=null&&(!Number.isInteger(x.beds)||x.beds<1||x.beds>8)))return toast.error("Check the monthly rent and bed count")
     const e = stepErrors(step, f, editing); if (e.length) { toast.error(`Please add: ${e.join(", ")}`); return; } setStep((s) => Math.min(3, s + 1)); window.scrollTo({ top: 0, behavior: "smooth" }); };
