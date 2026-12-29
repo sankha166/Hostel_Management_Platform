@@ -1,7 +1,7 @@
 import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { Loading } from "@/components/Loading";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -20,28 +20,6 @@ import { queryClient } from "@/lib/queryClient";
 import { useMe } from "@/lib/useMe";
 import { cn } from "@/lib/utils";
 import { Empty, PageHeader } from "@/components/shell";
-
-export function ContactOwner({ pid }: { pid: string }) {
-  const navigate = useNavigate();
-  const open = useMutation({
-    mutationFn: () => apiPost<{ id: string }>("/student/properties/" + pid + "/conversation"),
-    onSuccess: ({ id }) => {
-      queryClient.invalidateQueries({ queryKey: ["convs"] });
-      navigate("/messages?c=" + id);
-    },
-    onError: (e) => toast.error(errMsg(e, "Couldn’t reach the hostel owner")),
-  });
-  return (
-    <button
-      className="btn-outline !px-3 !py-2 text-sm"
-      disabled={open.isPending}
-      onClick={() => open.mutate()}
-    >
-      <MessageSquare size={16} />
-      {open.isPending ? "Opening…" : "Message owner"}
-    </button>
-  );
-}
 
 function role(c: ConversationView) {
   return c.peer_role === "owner"

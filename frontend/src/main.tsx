@@ -7,6 +7,9 @@ import App from './App.tsx'
 import { queryClient } from './lib/queryClient.ts'
 import { ThemeProvider } from './lib/theme.tsx'
 
+import { preloadPage } from './lib/pageModules'
+
+preloadPage(window.location.pathname)
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

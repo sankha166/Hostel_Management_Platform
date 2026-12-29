@@ -140,7 +140,9 @@ def apply_inventory(props, rooms, holds):
 @router.get("/properties/facets")
 async def property_search_facets():
     """Return filter options derived from active listings and their live rooms."""
-    props = await db.properties.find({"status": "active", "listed": {"$ne": False}}, {"_id": 0}).to_list(5000)
+    props = await db.properties.find(
+        {"status": "active", "listed": {"$ne": False}}, {"city": 1, "amenities": 1}
+    ).to_list(5000)
     props = await attach_price_from(props)
     cities = {p.get("city", "").strip() for p in props if p.get("city", "").strip()}
     return {
@@ -237,8 +239,7 @@ async def list_properties(
         rx = {"$regex": re.escape(search), "$options": "i"}
         q["$or"] = [{"name": rx}, {"city": rx}, {"address": rx}, {"description": rx}]
     docs = await db.properties.find(q, {"_id": 0}).sort("rating", -1).to_list(limit)
-    docs = await attach_price_from(docs)
-    await attach_contacts(docs)
+    await asyncio.gather(attach_price_from(docs), attach_contacts(docs))
     return [card_view(p) for p in docs]
 
 
@@ -256,17 +257,19 @@ async def property_detail(property_id: str):
     )
     if not p:
         raise not_found()
-    rooms = (
-        await db.rooms.find({"property_id": property_id, "status": "active"}, {"_id": 0})
-        .sort([("floor", 1), ("room_number", 1)])
-        .to_list(None)
+    rooms, holds, reviews, _ = await asyncio.gather(
+        db.rooms.find({"property_id": property_id, "status": "active"}, {"_id": 0})
+        .sort([("floor", 1), ("room_number", 1)]).to_list(None),
+        reserved([property_id], db),
+        db.stay_reviews.find(
+            {"property_id": property_id}, {"rating": 1, "comment": 1, "updated_at": 1, "id": 0}
+        ).sort("updated_at", -1).to_list(10),
+        attach_contacts([p]),
     )
-    holds = await reserved([property_id], db)
     apply_inventory([p], rooms, holds)
     for r in rooms:
         r.update(quote(p, r))
         r["beds_left"] = max(0, r.get("beds_total", 0) - r.get("beds_occupied", 0) - holds[r["id"]])
-    await attach_contacts([p])
     total_beds = sum(r.get("beds_total", 0) for r in rooms)
     occupied = sum(r.get("beds_occupied", 0) for r in rooms)
     groups = {}
@@ -295,9 +298,7 @@ async def property_detail(property_id: str):
     return {
         **full_view(p),
         "rooms": list(groups.values()),
-        "reviews": await db.stay_reviews.find(
-            {"property_id":property_id},{"rating":1,"comment":1,"updated_at":1,"id":0}
-        ).sort("updated_at",-1).to_list(10),
+        "reviews": reviews,
         "room_configs": [],
         "house_rules": p.get("rules", {}).get("house_rules", []),
         "business_date": today_iso(),

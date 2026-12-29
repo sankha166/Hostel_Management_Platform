@@ -1,3 +1,4 @@
+import { pageModules } from "@/lib/pageModules";
 import { lazy, Suspense } from "react";
 import { LoadingPage } from "@/components/Loading";
 import { Routes, Route, Navigate, useLocation, useNavigate, type Location } from "react-router-dom";
@@ -6,26 +7,26 @@ import { DashboardLayout } from "@/components/shell";
 import { About, Explore, Landing, PropertyPage } from "@/pages/Public";
 import { AppGate, PaymentCancel, PaymentSuccess } from "@/pages/Auth";
 
-const AdminHome = lazy(() => import("@/pages/Shared").then((m) => ({ default: m.AdminHome })));
-const Messages = lazy(() => import("@/pages/Shared").then((m) => ({ default: m.Messages })));
-const ProfilePage = lazy(() => import("@/pages/Shared").then((m) => ({ default: m.ProfilePage })));
-const SettingsPage = lazy(() => import("@/pages/Shared").then((m) => ({ default: m.SettingsPage })));
-const OwnerOverview = lazy(() => import("@/pages/OwnerPro").then((m) => ({ default: m.OwnerOverview })));
-const PropertyWizard = lazy(() => import("@/pages/OwnerPro").then((m) => ({ default: m.PropertyWizard })));
-const OwnerPayments = lazy(() => import("@/pages/Owner").then((m) => ({ default: m.OwnerPayments })));
-const OwnerProperties = lazy(() => import("@/pages/Owner").then((m) => ({ default: m.OwnerProperties })));
-const OwnerPropertyDetail = lazy(() => import("@/pages/Owner").then((m) => ({ default: m.OwnerPropertyDetail })));
+const AdminHome = lazy(() => pageModules.admin().then((m) => ({ default: m.AdminHome })));
+const Messages = lazy(() => pageModules.inbox().then((m) => ({ default: m.Messages })));
+const ProfilePage = lazy(() => pageModules.shared().then((m) => ({ default: m.ProfilePage })));
+const SettingsPage = lazy(() => pageModules.shared().then((m) => ({ default: m.SettingsPage })));
+const OwnerOverview = lazy(() => pageModules.owner().then((m) => ({ default: m.OwnerOverview })));
+const PropertyWizard = lazy(() => pageModules.owner().then((m) => ({ default: m.PropertyWizard })));
+const OwnerPayments = lazy(() => pageModules.management().then((m) => ({ default: m.OwnerPayments })));
+const OwnerProperties = lazy(() => pageModules.properties().then((m) => ({ default: m.OwnerProperties })));
+const OwnerPropertyDetail = lazy(() => pageModules.management().then((m) => ({ default: m.OwnerPropertyDetail })));
 const OwnerProfilePage = lazy(() =>
-  import("@/pages/OwnerProfilePage").then((m) => ({ default: m.OwnerProfilePage })),
+  pageModules.verification().then((m) => ({ default: m.OwnerProfilePage })),
 );
-const RoommatesPage = lazy(() => import("@/pages/Roommates").then((m) => ({ default: m.RoommatesPage })));
-const FoodPage = lazy(() => import("@/pages/Student").then((m) => ({ default: m.FoodPage })));
-const MyStay = lazy(() => import("@/pages/Student").then((m) => ({ default: m.MyStay })));
-const SmartMatch = lazy(() => import("@/pages/Student").then((m) => ({ default: m.SmartMatch })));
-const StudentHome = lazy(() => import("@/pages/Student").then((m) => ({ default: m.StudentHome })));
-const WalletPage = lazy(() => import("@/pages/Student").then((m) => ({ default: m.WalletPage })));
-const WishlistPage = lazy(() => import("@/pages/Student").then((m) => ({ default: m.WishlistPage })));
-const Subscription = lazy(() => import("@/pages/Subscription").then((m) => ({ default: m.Subscription })));
+const RoommatesPage = lazy(() => pageModules.matches().then((m) => ({ default: m.RoommatesPage })));
+const FoodPage = lazy(() => pageModules.student().then((m) => ({ default: m.FoodPage })));
+const MyStay = lazy(() => pageModules.student().then((m) => ({ default: m.MyStay })));
+const SmartMatch = lazy(() => pageModules.student().then((m) => ({ default: m.SmartMatch })));
+const StudentHome = lazy(() => pageModules.student().then((m) => ({ default: m.StudentHome })));
+const WalletPage = lazy(() => pageModules.student().then((m) => ({ default: m.WalletPage })));
+const WishlistPage = lazy(() => pageModules.student().then((m) => ({ default: m.WishlistPage })));
+const Subscription = lazy(() => pageModules.plan().then((m) => ({ default: m.Subscription })));
 const ReceiptCheck = lazy(() => import("@/pages/ReceiptCheck").then((m) => ({ default: m.ReceiptCheck })));
 const AuthDialog = lazy(() => import("@/pages/LoginPage").then((m) => ({ default: m.AuthDialog })));
 const LoginPage = lazy(() => import("@/pages/LoginPage").then((m) => ({ default: m.LoginPage })));

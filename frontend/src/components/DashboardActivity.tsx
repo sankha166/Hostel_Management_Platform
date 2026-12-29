@@ -1,7 +1,6 @@
 import { Loading } from "@/components/Loading";
-import { useId, useState, type CSSProperties, type ReactNode } from "react";
+import { lazy, Suspense, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -33,7 +32,7 @@ const measures = {
 } as const;
 const studentKeys: MetricKey[] = ["rent", "bills", "deposits", "reports"];
 const staffKeys: MetricKey[] = ["collected", "bookings", "checkins", "reports"];
-const compact = new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 });
+const ActivityPlot = lazy(() => import("./ActivityPlot"));
 const number = (key: MetricKey, n: number) => (amount(key) ? inr(n / 100) : n.toLocaleString("en-IN"));
 const day = (iso: string) => fmtDate(iso).slice(0, -5);
 const hues = ["#1765c0", "#7554c8", "#0c947e"];
@@ -141,7 +140,6 @@ export function DashboardActivity({
   const [date, selectDate] = useState("");
   const [metric, choose] = useState<MetricKey>("collected");
   const key = keys.includes(metric) ? metric : keys[0];
-  const grad = useId().replace(/:/g, "");
   const query = useQuery({
     queryKey: ["dashboard-activity", account?.profile.user_id, account?.profile.role, propertyId],
     queryFn: () =>
@@ -295,70 +293,10 @@ export function DashboardActivity({
                   No activity for this metric in either period.
                 </div>
               ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={chart} margin={{ top: 8, right: 14, left: 0, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id={grad} x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor={color} stopOpacity={0.24} />
-                        <stop offset="100%" stopColor={color} stopOpacity={0.01} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 4" />
-                    <XAxis
-                      dataKey="date"
-                      ticks={ticks}
-                      tickFormatter={day}
-                      minTickGap={12}
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fill: "var(--color-brand-ink2)", fontSize: 11 }}
-                    />
-                    <YAxis
-                      width={53}
-                      allowDecimals={amount(key)}
-                      tickCount={5}
-                      tickFormatter={(n: number) =>
-                        amount(key) ? "₹" + compact.format(n / 100) : compact.format(n)
-                      }
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fill: "var(--color-brand-ink2)", fontSize: 11 }}
-                    />
-                    <Tooltip
-                      cursor={{ stroke: "#97adc5", strokeDasharray: "4 3" }}
-                      content={({ active, payload }) => {
-                        const p = payload?.[0]?.payload;
-                        return active && p ? (
-                          <div className="rounded-lg border border-line bg-card p-3 text-xs leading-5 shadow-lg">
-                            <strong>{fmtDate(p.date)}</strong>
-                            <p>On this day · {number(key, p.daily)}</p>
-                            <p>To date · {number(key, p.current)}</p>
-                            <p className="text-ink-2">
-                              {day(p.priorDate)} · {number(key, p.previous)}
-                            </p>
-                          </div>
-                        ) : null;
-                      }}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="previous"
-                      stroke="#98a9c2"
-                      strokeDasharray="5 4"
-                      strokeWidth={1.8}
-                      fill="none"
-                      isAnimationActive={false}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="current"
-                      stroke={color}
-                      strokeWidth={2.5}
-                      fill={"url(#" + grad + ")"}
-                      isAnimationActive={false}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
+                <Suspense fallback={<div className="rn-placeholder h-full rounded-lg" aria-label="Loading chart" />}>
+                  <ActivityPlot chart={chart} ticks={ticks} color={color} metric={key}
+                    formatDay={day} formatValue={(n) => number(key, n)} />
+                </Suspense>
               )}
             </div>
           </section>

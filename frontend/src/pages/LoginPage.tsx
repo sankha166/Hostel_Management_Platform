@@ -86,11 +86,6 @@ function AuthForm({ mode, presentation }: { mode: AuthMode; presentation: Presen
       const account = await apiPost<MeResponse>(`/auth/${mode}`, body);
       queryClient.clear();
       queryClient.setQueryData(["me"], account);
-      // Only the signed-in account endpoint resolves the private owner portrait.
-      if (account.profile.role === "owner" && !account.profile.avatar_url && account.profile.kyc_status !== "none") {
-        void queryClient.invalidateQueries({ queryKey: ["me"] });
-      }
-
       const redirect = searchParams.get("redirect");
       const next =
         redirect?.startsWith("/") && !redirect.startsWith("//")

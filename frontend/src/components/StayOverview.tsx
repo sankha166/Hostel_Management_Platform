@@ -30,7 +30,7 @@ import { queryClient } from "@/lib/queryClient";
 import { fmtDate, inr, roomTypeLabel, stayLength } from "@/lib/format";
 import type { HostelReview, StudentDashboard } from "@/lib/types";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { ContactOwner } from "./Inbox";
+import { ContactOwner } from "./ContactOwner";
 
 type CurrentStay = NonNullable<StudentDashboard["stay"]>;
 const states = {

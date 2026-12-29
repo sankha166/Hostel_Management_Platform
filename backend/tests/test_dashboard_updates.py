@@ -119,3 +119,41 @@ def test_property_totals_and_overdue_scope(monkeypatch):
         for i in range(3):
             entry = client.portal.call(db.payments.find_one, {"id": pay_ids[i]})
             assert entry["status"] == ("overdue" if i == 1 else "pending")
+
+
+def test_flat_updates_keep_counts_scope_and_atomic_rollback(monkeypatch):
+    """A fast update has the same contract inside and outside an explicit transaction."""
+    monkeypatch.setenv("DATABASE_URL", os.environ["KYC_TEST_DATABASE_URL"])
+    monkeypatch.setenv("APP_ENV", "test")
+    from server import app
+    from lib.db import db
+
+    async def exercise():
+        items = db.test_dashboard_patches
+        scope = {"owner_id": uuid4().hex}
+        keys = [uuid4().hex for _ in range(3)]
+        try:
+            await items.insert_many([
+                {"id": key, "rate": 3000, "detail": {"beds": 2}, **(scope if i < 2 else {})}
+                for i, key in enumerate(keys)
+            ])
+            first = await items.update_one(scope, {"$set": {"rate": 3500}})
+            assert (first.matched_count, first.modified_count) == (1, 1)
+            bulk = await items.update_many(scope, {"$set": {"rate": 3500}})
+            assert (bulk.matched_count, bulk.modified_count) == (2, 1)
+            repeated = await items.update_many(scope, {"$set": {"rate": 3500}})
+            assert (repeated.matched_count, repeated.modified_count) == (2, 0)
+            assert (await items.find_one({"id": keys[-1]}))["rate"] == 3000
+            with pytest.raises(RuntimeError, match="cancel"):
+                async with db.atomic("test:" + keys[0]):
+                    await items.update_many(scope, {"$set": {"rate": 9000}})
+                    await items.update_one({"id": keys[0]}, {"$set": {"detail.beds": 4}})
+                    assert await items.count_documents({**scope, "rate": 9000}) == 2
+                    raise RuntimeError("cancel")
+            assert await items.count_documents({**scope, "rate": 3500}) == 2
+            assert (await items.find_one({"id": keys[0]}))["detail"] == {"beds": 2}
+        finally:
+            await items.delete_many({"id": {"$in": keys}})
+
+    with TestClient(app) as client:
+        client.portal.call(exercise)

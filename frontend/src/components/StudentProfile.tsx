@@ -1,8 +1,9 @@
+import { useAdmission } from "./ProfileGate";
 import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { Loading } from "@/components/Loading";
 import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import {
   ArrowRight,
   BadgeCheck,
@@ -25,7 +26,7 @@ import {
 import { toast } from "sonner";
 import type { Profile } from "@/lib/types";
 import { STATES, districtOptions, cityFromDistrict, PIN_RE } from "@/lib/india";
-import { ApiError, apiGet, apiPatch, apiUpload, errMsg } from "@/lib/api";
+import { ApiError, apiPatch, apiUpload, errMsg } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
 
 export const docs = [
@@ -36,17 +37,6 @@ export const docs = [
   ["guardian", "Guardian ID", ShieldCheck],
   ["address", "Proof of address", House],
 ] as const;
-type Info = {
-  missing: string[];
-  documents: string[];
-  ready: boolean;
-  completed: number;
-  total: number;
-  types: Record<string, string>;
-  options: Record<string, string[]>;
-  choices: Record<string, string[]>;
-  required: string[];
-};
 type Field = [keyof Profile, string, string?];
 const sections: { name: string; hint: string; icon: typeof UserRound; fields: Field[]; files: string[] }[] = [
   {
@@ -120,34 +110,6 @@ const uploadError = (error: unknown) =>
   error instanceof ApiError && error.status === 404
     ? incompatible
     : errMsg(error, "Couldn’t save the document. Check your connection and retry.");
-export function useAdmission(enabled = true) {
-  return useQuery({
-    queryKey: ["admission"],
-    queryFn: async () => {
-      const data = await apiGet<Info>("/student/admission");
-      if (!data.options || !data.choices) throw new ApiError(404, null);
-      return data;
-    },
-    enabled,
-    retry: false,
-  });
-}
-export function ProfileGate({ ready, to = "/student/stay" }: { ready?: boolean; to?: string }) {
-  return ready ? (
-    <p className="my-2 text-xs leading-5 text-ink-2">
-      Continuing shares your admission details, including blood group, guardian contacts and uploaded
-      documents, with the hostel owner. Only submit a guardian ID with their permission.
-    </p>
-  ) : (
-    <Link
-      to={"/profile?return=" + encodeURIComponent(to)}
-      className="my-3 flex items-center gap-3 rounded-lg bg-amber-50 p-3 text-sm font-medium text-amber-900"
-    >
-      <IdCard className="shrink-0" size={18} />
-      Complete your profile and documents before paying the deposit <ArrowRight size={16} />
-    </Link>
-  );
-}
 
 export function StudentProfile({ profile: p }: { profile: Profile }) {
   const info = useAdmission();

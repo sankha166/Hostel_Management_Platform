@@ -1,7 +1,7 @@
 import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { stayLength } from "@/lib/format";
 import { Link, useLocation } from "react-router-dom";
-import { ProfileGate, useAdmission } from "./StudentProfile";
+import { ProfileGate, useAdmission } from "./ProfileGate";
 import { ChatLink } from "./Allocation";
 import { CollectCash, CashDialog, canCollectCash } from "./CashCollection";
 import { ChargeMark, MethodMark, ReviewDialog, Receipt, PreviousAttachment } from "./FinanceTools";

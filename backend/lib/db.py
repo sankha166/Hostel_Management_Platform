@@ -7,7 +7,9 @@ import os
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
+from time import monotonic
 from typing import Any
+from weakref import WeakKeyDictionary
 
 from dotenv import load_dotenv
 from psycopg.errors import UniqueViolation
@@ -42,13 +44,28 @@ class PostgresDatabase:
         self._opened = False
 
     def _new_pool(self):
+        # A fresh connection was just established. Recheck long-lived connections
+        # periodically, without a network ping before every query in a burst.
+        checked_at = WeakKeyDictionary()
+
+        async def remember_new(conn):
+            checked_at[conn] = monotonic()
+
+        async def check(conn):
+            if monotonic() - checked_at.get(conn, float("-inf")) >= 15:
+                await AsyncConnectionPool.check_connection(conn)
+                checked_at[conn] = monotonic()
+
         return AsyncConnectionPool(
             self._dsn,
             min_size=1,
             max_size=int(os.environ.get("DB_POOL_MAX_SIZE", "8")),
             open=False,
-            check=AsyncConnectionPool.check_connection,
-            kwargs={"row_factory": tuple_row, "prepare_threshold": None},
+            configure=remember_new,
+            check=check,
+            # Standalone statements are atomic in PostgreSQL. Multi-statement
+            # operations use conn.transaction() and retain the same rollback scope.
+            kwargs={"row_factory": tuple_row, "prepare_threshold": None, "autocommit": True},
         )
 
     @asynccontextmanager
@@ -156,8 +173,8 @@ class PostgresDatabase:
         ]
         async with self._pool.connection() as conn:
             async with conn.transaction():
-                for statement in statements:
-                    await conn.execute(statement)
+                # Static statements only. Send the schema in one round trip at startup.
+                await conn.execute(";\n".join(statements), prepare=False)
 
     async def store_owner_file(self, metadata: dict, content: bytes) -> None:
         """Persist file bytes and their authorisation metadata atomically."""
@@ -496,6 +513,29 @@ class PostgresCollection:
 
     async def _update(self, query: dict, update: dict, *, upsert: bool, many: bool) -> WriteResult:
         where, params = _compile_filter(query)
+        # Flat field patches (read receipts, settings, bulk room rates, etc.)
+        # can be merged without transferring every matching row to Python.
+        fields = update.get("$set")
+        if not upsert and fields and len(update) == 1 and all("." not in k for k in fields):
+            limit = "" if many else "LIMIT 1"
+            sql = f"""
+                WITH targets AS (
+                    SELECT record_key, document FROM rn_documents
+                    WHERE collection = %s AND {where} {limit} FOR UPDATE
+                ), changed AS (
+                    UPDATE rn_documents AS d SET document = t.document || %s
+                    FROM targets AS t
+                    WHERE d.collection = %s AND d.record_key = t.record_key
+                      AND t.document IS DISTINCT FROM (t.document || %s)
+                    RETURNING 1
+                )
+                SELECT (SELECT count(*) FROM targets), (SELECT count(*) FROM changed)
+            """
+            patch = _jsonb(fields)
+            async with self._database.connection() as conn:
+                row = await (await conn.execute(sql, (self.name, *params, patch, self.name, patch))).fetchone()
+            return WriteResult(matched_count=row[0], modified_count=row[1])
+
         result = WriteResult()
         async with self._database.connection() as conn:
             async with conn.transaction():

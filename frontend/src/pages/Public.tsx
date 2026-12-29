@@ -1,7 +1,7 @@
 import { Loading } from "@/components/Loading";
 import { ListingContacts } from "@/components/ListingContacts";
-import { ContactOwner } from "@/components/Inbox";
-import { ProfileGate, useAdmission } from "@/components/StudentProfile";
+import { ContactOwner } from "@/components/ContactOwner";
+import { ProfileGate, useAdmission } from "@/components/ProfileGate";
 import { HeroSnow, isChristmasSeason } from "@/components/Christmas";
 import { LandingOffer } from "@/components/LandingOffer";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";

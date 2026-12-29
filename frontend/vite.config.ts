@@ -33,11 +33,8 @@ async function loadVisualEdits() {
   }
 }
 
-// Pod inotify quota workaround: use polling before Vite evaluates the config.
+// Use native file events on laptops. Mounted volumes can opt into polling.
 const hotReloadDisabled = process.env.DISABLE_HOT_RELOAD === "true";
-if (!hotReloadDisabled) {
-  process.env.CHOKIDAR_USEPOLLING = "true";
-}
 
 // ---------------------------------------------------------------------------
 // Config
@@ -107,7 +104,7 @@ export default defineConfig(async ({ mode }) => {
       allowedHosts: true,
       cors: true,
       hmr: hotReloadDisabled ? false : { overlay: !emergentOverlay },
-      watch: hotReloadDisabled ? null : { usePolling: true, interval: 300 },
+      watch: hotReloadDisabled ? null : env.CHOKIDAR_USEPOLLING === "true" ? { usePolling: true, interval: 300 } : {},
       proxy: {
         "/api": {
           target: apiTarget,

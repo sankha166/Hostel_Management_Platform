@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { preloadPage } from "@/lib/pageModules";
+import { startPageData } from "@/lib/dashboardQueries";
 import { Loading, LoadingPage } from "@/components/Loading";
 import { AccountMenu, useLogout } from "./AccountMenu";
 import {PropertyNav} from "./PropertyNav"
@@ -253,7 +255,8 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
       <div className="rn-side-brand flex h-16 shrink-0 items-center border-b border-white/10 px-5"><Logo light /></div>
       {selected&&selected!=="new"?<PropertyNav id={selected} close={onNavigate}/>:<nav className="flex-1 space-y-1 overflow-y-auto px-2.5">
         {NAV[role].map((n) => (
-          <NavLink key={n.to} to={n.to} title={n.label} aria-label={count(n.to) ? `${n.label}, ${count(n.to)} unread` : n.label} end={n.end} onClick={onNavigate}
+          <NavLink key={n.to} to={n.to} title={n.label}
+            onPointerEnter={() => preloadPage(n.to)} onFocus={() => preloadPage(n.to)} aria-label={count(n.to) ? `${n.label}, ${count(n.to)} unread` : n.label} end={n.end} onClick={onNavigate}
             data-testid={`nav-${n.label.toLowerCase().replace(/\s+/g, "-")}`}
             className={({ isActive }) => cn("group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1 text-[13px] font-medium leading-5 transition-colors duration-150",
               isActive
@@ -288,6 +291,10 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
 export function DashboardLayout({ allow }: { allow?: Role[] }) {
   const { data, isLoading, error } = useMe();
   const location = useLocation();
+  const authorized = !!data?.bootstrapped && !error && (!allow || allow.includes(data.profile.role));
+  useEffect(() => {
+    if (authorized) void startPageData(location.pathname);
+  }, [authorized, location.pathname]);
   if (isLoading) return <LoadingPage />;
   if (error && (!(error instanceof ApiError) || error.status !== 401)) {
     return <div className="app-page-background flex min-h-screen flex-col items-center justify-center gap-3 bg-lav p-6 text-center"><p className="font-bold text-ink">We couldn't reach your account.</p><button className="btn-pill" onClick={() => window.location.reload()}>Try again</button></div>;

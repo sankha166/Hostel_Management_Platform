@@ -1,3 +1,4 @@
+import { studentDashboardQuery } from "@/lib/dashboardQueries";
 import { stayCounts, StayUpdate, UnreadBadge, useAlerts, useHighlights } from "@/components/NotificationBell";
 import { Loading } from "@/components/Loading";
 import { DashboardActivity } from "@/components/DashboardActivity";
@@ -29,7 +30,7 @@ import { PublicFooter, PublicHeader } from "@/components/public";
 import { AuthModalLink } from "@/components/AuthModalLink";
 import { useMe } from "@/lib/useMe";
 
-const useDash = () => useQuery({ queryKey: ["student-dash"], refetchInterval:15000,queryFn: () => apiGet<StudentDashboard>("/student/dashboard") });
+const useDash = () => useQuery({ ...studentDashboardQuery, refetchInterval: 15000 });
 
 function NoStay() {
   const bookings=useQuery({queryKey:["my-bookings"],queryFn:()=>apiGet<{status:string}[]>("/student/bookings")})

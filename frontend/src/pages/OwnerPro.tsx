@@ -1,10 +1,12 @@
+import { ownerDashboardQuery } from "@/lib/dashboardQueries";
 import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { Loading } from "@/components/Loading";
 import { DashboardActivity } from "@/components/DashboardActivity";
 import { CategoryRates, groupsOf, type RateDraft } from "@/components/CategoryRates";
 import { ActivityHighlights } from "@/components/NotificationBell";
 import { TenantProfileButton } from "@/components/TenantProfile";
-import {Metrics,Portfolio} from "@/components/PropertyPanels"
+import { Metrics } from "@/components/PropertyPanels";
+import { Portfolio } from "@/pages/OwnerProperties";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -17,15 +19,17 @@ import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis
 import { apiBlobUrl, apiGet, apiPatch, apiPost, apiPut, errMsg } from "@/lib/api";
 import type { ActivityItem, Booking, Kyc, KycIn, OwnerDashboard, OwnerProperty, OwnerPropertyDetail, PropertyIn, RoomConfig } from "@/lib/types";
 import { Empty, Pill, statusTone } from "@/components/shell";
-import { OccupancyDonut } from "@/pages/Owner";
+import { OccupancyDonut } from "@/components/PortfolioCharts";
 import { DocUpload, ImagesUpload } from "@/components/uploads";
-import { MapPicker } from "@/components/MapPicker";
+import { lazy, Suspense } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FALLBACK_IMG, fmtDate, inr } from "@/lib/format";
 import { GSTIN_RE, PAN_RE, PHONE_RE, PIN_RE, STATES, cityFromDistrict, districtOptions } from "@/lib/india";
 import { queryClient, refreshRecords } from "@/lib/queryClient";
 import { useMe } from "@/lib/useMe";
 import { cn } from "@/lib/utils";
+
+const MapPicker = lazy(() => import("@/components/MapPicker").then((m) => ({ default: m.MapPicker })));
 
 const input = "w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none transition-colors focus:border-violet-brand disabled:bg-lav-3/60 disabled:text-ink-2";
 const inv = (...keys: string[]) => keys.forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
@@ -115,7 +119,7 @@ function ActivityRow({ a, i }: { a: ActivityItem; i: number }) {
 
 export function OwnerOverview() {
   const { data: me } = useMe();
-  const d = useQuery({ queryKey: ["owner-dash"], refetchInterval:20000, queryFn: () => apiGet<OwnerDashboard>("/owner/dashboard") });
+  const d = useQuery({ ...ownerDashboardQuery, refetchInterval: 20000 });
   const kyc = useQuery({ queryKey: ["owner-kyc"], enabled: me?.profile.kyc_status === "rejected", queryFn: () => apiGet<Kyc>("/owner/kyc") });
   const x = d.data;
   const verified = me?.profile.kyc_status === "verified" || me?.profile.role === "admin";
@@ -185,7 +189,7 @@ export function OwnerOverview() {
 }
 
 // Keep existing imports of this page compatible with the canonical KYC flow.
-export { OwnerProfilePage } from "@/pages/OwnerProfilePage";
+
 
 /* ============================ Add / edit property wizard ============================ */
 
@@ -317,7 +321,9 @@ export function PropertyWizard() {
             <div>
               <p className="font-bold text-ink">Location on map <span className="text-[#B91C1C]">*</span></p>
               <p className="mb-3 text-xs text-ink-2">Find the address, then drag the pin to the exact entrance — or paste the Google Maps link of your property.</p>
-              <MapPicker lat={f.lat} lng={f.lng} query={query} onChange={(lat, lng, maps_url) => set({ lat, lng, maps_url })} />
+              <Suspense fallback={<Loading label="Loading map" layout="map" />}>
+                <MapPicker lat={f.lat} lng={f.lng} query={query} onChange={(lat, lng, maps_url) => set({ lat, lng, maps_url })} />
+              </Suspense>
             </div>
           </div>
         )}
