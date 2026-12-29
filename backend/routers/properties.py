@@ -1,7 +1,7 @@
 """Properties: public marketplace listing/detail + owner CRUD."""
 
 import asyncio
-from collections import Counter, defaultdict
+from collections import defaultdict
 import re
 from typing import Literal
 
@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from lib.authz import current_member, not_found, owner_member
 from lib.db import db
-from lib.inventory import quote, bed_map, category, reserved
+from lib.inventory import quote, bed_map, category, reserved, count_holds, needs_allocation, OPEN_BOOKINGS
 from lib.kyc_validation import PHONE_RE, PIN_RE
 from lib.notify import notify, notify_admins
 from lib.util import now_iso, today_iso
@@ -461,13 +461,13 @@ async def owner_property_detail(property_id: str, member: dict = Depends(owner_m
     rooms, stays, requests = await asyncio.gather(
         db.rooms.find(scope).sort([("floor", 1), ("room_number", 1)]).to_list(None),
         db.stays.find({**scope, "status": {"$ne": "checked_out"}}).to_list(None),
-        db.bookings.find({**scope, "status": {"$in": ["invited", "holding", "new"]}},
-                         {"room_id": 1, "status": 1, "deposit_paid": 1}).to_list(None),
+        db.bookings.find({**scope, "status": {"$in": OPEN_BOOKINGS}},
+                         {"room_id": 1, "status": 1, "deposit_paid": 1, "survey_pending": 1, "room_group": 1, "property_id": 1}).to_list(None),
     )
     total = sum(r.get("beds_total", 0) for r in rooms)
     occ = sum(r.get("beds_occupied", 0) for r in rooms)
-    holds = Counter(b.get("room_id") for b in requests if b["status"] in ("invited", "holding"))
-    pending = sum(1 for b in requests if b["status"] == "new" or (b["status"] == "holding" and b.get("deposit_paid")))
+    holds = count_holds(requests, rooms)
+    pending = sum(1 for b in requests if b["status"] == "new" or needs_allocation(b))
     for r in rooms:
         r["beds_left"] = max(0, r["beds_total"] - r["beds_occupied"] - holds[r["id"]])
         r["beds"] = bed_map(r, stays)
@@ -614,7 +614,7 @@ async def delete_property(property_id: str, member: dict = Depends(owner_member)
         ):
             raise HTTPException(409, "Resolve maintenance tickets and issue missing receipts first.")
         if await db.bookings.find_one(
-            {"property_id": property_id, "status": {"$in": ["new", "invited", "holding"]}}
+            {"property_id": property_id, "status": {"$in": OPEN_BOOKINGS}}
         ) or await db.payments.find_one(
             {"property_id": property_id, "status": {"$in": ["pending", "overdue"]}}
         ):

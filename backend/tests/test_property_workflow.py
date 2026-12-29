@@ -8,7 +8,8 @@ from fastapi.testclient import TestClient
 
 
 @pytest.mark.skipif(not os.getenv("KYC_TEST_DATABASE_URL"), reason="Requires disposable PostgreSQL")
-def test_property_workflow(monkeypatch):
+@pytest.mark.parametrize("deferred", [False, True])
+def test_property_workflow(monkeypatch, deferred):
     monkeypatch.setenv("DATABASE_URL", os.environ["KYC_TEST_DATABASE_URL"])
     from server import app
     from lib.db import db
@@ -92,12 +93,12 @@ def test_property_workflow(monkeypatch):
                 ).is_success
             assert c.get("/api/student/admission").json()["ready"]
 
-        def allocate(bid):
+        def allocate(bid, **placement):
             url = "/api/owner/bookings/" + bid
             snapshot = c.get(url + "/submission").json()
             assert c.get(url + "/submission/government").content.startswith(b"\xff\xd8")
-            post(url + "/approve", {}, 409)
-            return post(url + "/approve", dict(reviewed=True, submitted_at=snapshot["submitted_at"]))[
+            post(url + "/approve", placement, 409)
+            return post(url + "/approve", dict(reviewed=True, submitted_at=snapshot["submitted_at"], **placement))[
                 "stay_id"
             ]
 
@@ -137,7 +138,10 @@ def test_property_workflow(monkeypatch):
         who = student
         post(link, dict(accept=False))
         who = owner
-        bid = post(base + "/invite", invite)["id"]
+        if deferred:
+            group = dict(room_type="double", beds_total=2, label="double", rent_amount=5000)
+            invite = dict(room_group=group, email=student["email"], move_in=today_iso(), expected_rent=4500)
+        bid = post(base + "/invite", {**invite, "survey_required": True})["id"]
         link = "/api/student/invitations/" + bid
         who = student
         post(link, dict(accept=True, signature="wrong"), 422)
@@ -145,6 +149,7 @@ def test_property_workflow(monkeypatch):
         complete()
         held = post(link, dict(accept=True, signature=student["full_name"]))
         assert held["status"] == "holding" and c.get("/api/student/stay").json() is None
+        assert held["survey_pending"] and bool(held.get("bed")) != deferred
         session = post(
             "/api/payments/checkout", dict(payment_id=held["payment_id"], origin_url="http://localhost:3000")
         )
@@ -160,7 +165,18 @@ def test_property_workflow(monkeypatch):
                 receipt=base64.b64encode(pdf.content).decode(),
             ),
         )
-        sid = allocate(bid)
+        # Manual verification must still wait for a required survey.
+        placement = dict(room_id=room["id"], bed=2) if deferred else {}
+        url = "/api/owner/bookings/" + bid
+        snapshot = c.get(url + "/submission").json()
+        post(url + "/approve", dict(reviewed=True, submitted_at=snapshot["submitted_at"], **placement), 409)
+        assert c.get(base).json()["pending_requests"] == 0
+        who = student
+        survey = dict(sleep="flexible", study="group", food="veg", cleanliness="tidy", noise="quiet")
+        assert c.put("/api/student/roommate-profile", json=survey).is_success
+        who = owner
+        assert c.get(base).json()["pending_requests"] == 1
+        sid = allocate(bid, **placement)
         who = student
         post(link, dict(accept=True, signature=student["full_name"]), 404)
         assert c.get("/api/student/dashboard").json()["stay"]["bed"] == 2

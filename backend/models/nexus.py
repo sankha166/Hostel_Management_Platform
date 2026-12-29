@@ -354,7 +354,7 @@ class Booking(BaseModel):
     room_type_pref: str = ""
     message: str = ""
     move_in_date: str | None = None
-    status: Literal["new", "approved", "rejected","holding"] = "new"
+    status: Literal["new", "approved", "rejected", "invited", "accepted", "holding"] = "new"
     created_at: str | None = None
     decided_at: str | None = None
 

@@ -724,11 +724,14 @@ async def settle(pay, method, ref, verified=False, account=None, receipt=None):
                 raise HTTPException(409, "Reservation unavailable")
             await db.bookings.update_one({"id": b["id"]}, {"$set": {"deposit_paid": True}})
             await booking_event(
-                b, "Security deposit confirmed. The owner will review documents and assign a room."
+                b, "Security deposit confirmed. " + (
+                    "Complete the required compatibility survey before room assignment."
+                    if b.get("survey_pending") else "The owner will review documents and assign a room."
+                )
             )
             await notify(
                 pay["owner_id"],
-                "Ready for allocation",
+                "Deposit paid · Survey pending" if b.get("survey_pending") else "Ready for allocation",
                 pay["student_name"],
                 f"/owner/properties/{pay['property_id']}?tab=requests",
             )
@@ -955,15 +958,19 @@ async def release(bid: str, member: dict = Depends(current_member)):
         pay = await db.payments.find_one({"id": b["payment_id"]})
         await check_open(pay, release=True)
         await db.payments.update_one({"id": pay["id"]}, {"$set": {"status": "waived"}})
+        await db.bookings.update_one(
+            {"id": bid},
+            {"$set": {"status": "rejected", "survey_pending": False, "decision": "Reservation released", "decided_at": now_iso()}},
+        )
+        if b.get("survey_pending"):
+            await db.notifications.update_many(
+                {"user_id": b["student_id"], "link": "/student/roommates?invitation=" + bid}, {"$set": {"read": True}}
+            )
         await booking_event(b, "Unpaid deposit reservation released.", student=member["role"] == "student")
         await notify(
             b["student_id"] if member["user_id"] == b["owner_id"] else b["owner_id"],
             "Reservation released",
             b["property_name"],
             "/messages",
-        )
-        await db.bookings.update_one(
-            {"id": bid},
-            {"$set": {"status": "rejected", "decision": "Reservation released", "decided_at": now_iso()}},
         )
     return {"ok": True}

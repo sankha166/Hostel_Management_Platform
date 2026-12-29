@@ -400,7 +400,7 @@ export function StudentProfile({ profile: p }: { profile: Profile }) {
           </p>
         </div>
         <Link className="btn-outline !px-3 !py-2 text-xs sm:text-sm" to="/student/roommates">
-          <UsersRound size={16} /> Roommate quiz
+          <UsersRound size={16} /> Compatibility Survey
         </Link>
       </header>
       <div className="grid items-start gap-5 lg:grid-cols-[286px_minmax(0,1fr)]">

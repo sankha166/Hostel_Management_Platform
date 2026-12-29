@@ -1,13 +1,14 @@
+import { Link } from "react-router-dom";
 import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { Loading } from "@/components/Loading";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { BedDouble, Users } from "lucide-react";
 import { ApiError, apiGet, apiPut, errMsg } from "@/lib/api";
-import type { RoommateMatch, RoommateProfile, RoommateProfileIn } from "@/lib/types";
+import type { Booking, RoommateMatch, RoommateProfile, RoommateProfileIn } from "@/lib/types";
 import { Empty, PageHeader, Pill } from "@/components/shell";
-import { queryClient } from "@/lib/queryClient";
+import { queryClient, refreshRecords } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 
 const QUESTIONS: { key: keyof RoommateProfileIn; q: string; opts: [string, string][] }[] = [
@@ -22,42 +23,68 @@ const tone = (m: number) => (m >= 75 ? "green" : m >= 50 ? "amber" : "red") as "
 
 export function RoommatesPage() {
   const prof = useQuery({ queryKey: ["roommate-profile"], queryFn: () => apiGet<RoommateProfile | null>("/student/roommate-profile") });
-  const [ans, setAns] = useState<Partial<RoommateProfileIn>>({});
-  useEffect(() => { if (prof.data) setAns(prof.data); }, [prof.data]);
+  const [draft, setAns] = useState<Partial<RoommateProfileIn> | null>(null);
+  const ans = draft ?? prof.data ?? {};
+  const bookings = useQuery({
+    queryKey: ["my-bookings"], queryFn: () => apiGet<Booking[]>("/student/bookings"), refetchInterval: 15000,
+  });
+  const offer = bookings.data?.find(b => b.source === "owner" && ["accepted", "holding"].includes(b.status));
   const matches = useQuery({
     queryKey: ["roommates"], enabled: !!prof.data, retry: false,
     queryFn: () => apiGet<RoommateMatch[]>("/student/roommates"),
   });
   const save = useMutation({
     mutationFn: () => apiPut<RoommateProfile>("/student/roommate-profile", ans),
-    onSuccess: () => { toast.success("Habits saved — compatibility updated"); queryClient.invalidateQueries({ queryKey: ["roommate-profile"] }); queryClient.invalidateQueries({ queryKey: ["roommates"] }); },
+    onSuccess: (data) => {
+      queryClient.setQueryData(["roommate-profile"], data);
+      setAns(null);
+      toast.success("Compatibility survey saved");
+      refreshRecords("roommates", "my-bookings", "notifications", "dashboard-activity", "convs", "msgs");
+    },
     onError: (e) => toast.error(errMsg(e)),
   });
   if (prof.isLoading) return <Loading label="Loading roommate preferences" layout="quiz" />;
-  const complete = QUESTIONS.every((q) => ans[q.key]);
+  if (prof.isError) return <button className="btn-outline" onClick={() => prof.refetch()}>Retry loading survey</button>;
+  const answered = QUESTIONS.filter(q => ans[q.key]).length;
+  const complete = answered === QUESTIONS.length;
 
   return (
     <div>
-      <PageHeader title="Roommate Compatibility" subtitle="Answer 5 quick questions to see how well you match others in your hostel. Your answers stay private." />
+      <PageHeader title="Compatibility Survey" subtitle="Answer five questions about daily life. Only match scores are shared with the owner and other residents." />
+      {offer && (
+        <section className="card-soft mb-4 flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+          <div>
+            <p className="font-semibold">{offer.property_name} · {prof.data ? "Survey complete" : offer.survey_required ? "Required before allocation" : "Optional survey"}</p>
+            <p className="mt-1 text-xs text-ink-2">
+              {prof.data ? "Your scores are available for room allocation." : "Help your owner compare available rooms and find compatible roommates."}
+            </p>
+          </div>
+          <Link className="fin-link" to="/student/stay">Back to My Stay →</Link>
+        </section>
+      )}
       <div className="grid gap-5 lg:grid-cols-[1.1fr_1fr]">
         <form className="card-soft space-y-5 p-5" data-testid="roommate-quiz-form" onSubmit={(e) => { e.preventDefault(); if (!complete) { toast.error("Answer all 5 questions"); return; } save.mutate(); }}>
+          <div className="flex items-center justify-between gap-4 text-sm font-medium">
+            <span>{prof.data && !draft ? "Survey saved" : answered + " of 5 answered"}</span>
+            <progress className="h-2 w-1/2 accent-blue-600" aria-label="Questions answered" value={answered} max={5} />
+          </div>
           {QUESTIONS.map((q) => (
             <div key={q.key}>
               <p className="mb-2 text-sm font-bold text-ink">{q.q}</p>
               <div className="flex flex-wrap gap-2">{q.opts.map(([v, l]) => (
-                <button type="button" key={v} onClick={() => setAns({ ...ans, [q.key]: v })}
-                  className={cn("rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors", ans[q.key] === v ? "border-violet-brand bg-violet-brand text-white" : "border-line bg-white text-ink-2 hover:border-violet-brand")}
+                <button type="button" disabled={save.isPending} aria-pressed={ans[q.key] === v} key={v} onClick={() => setAns({ ...ans, [q.key]: v })}
+                  className={cn("rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors", ans[q.key] === v ? "border-violet-brand bg-violet-brand text-white" : "border-line bg-card text-ink-2 hover:border-violet-brand")}
                   data-testid={`quiz-${q.key}-${v}`}>{l}</button>))}</div>
             </div>
           ))}
-          <button disabled={save.isPending} className="btn-pill w-full" data-testid="roommate-quiz-save-button">{save.isPending ? "Saving…" : prof.data ? "Update my habits" : "Save & see matches"}</button>
+          <button disabled={save.isPending || !complete || !draft} className="btn-pill w-full" data-testid="roommate-quiz-save-button">{save.isPending ? "Saving…" : prof.data ? "Update survey" : "Submit survey"}</button>
         </form>
         <div className="space-y-3" data-testid="roommate-matches-list">
           <p className="flex items-center gap-2 font-bold text-ink"><Users className="h-4 w-4 text-violet-brand" /> Your matches</p>
-          {!prof.data && <Empty title="Take the quiz first" hint="Your matches with people in your hostel will appear here." />}
+          {!prof.data && <Empty title="Complete your survey" hint="Your matches with people in your hostel will appear here." />}
           {matches.isLoading && <Loading label="Loading roommate matches" layout="rows" className="card-soft px-4" />}
           {prof.data && matches.error instanceof ApiError && <Empty title="Couldn't load matches" hint={errMsg(matches.error)} />}
-          {prof.data && matches.data?.length === 0 && <Empty title="No matches yet" hint="No one else in your hostel has taken the quiz yet — check back soon." />}
+          {prof.data && matches.data?.length === 0 && <Empty title="No matches yet" hint="Matches appear after allocation when other residents have completed their surveys." />}
           {matches.data?.map((m, i) => (
             <div key={i} className="card-soft flex items-center gap-4 p-4" data-testid={`roommate-match-${i}`}>
               <ProfilePhoto src={m.avatar_url} className="size-11" />

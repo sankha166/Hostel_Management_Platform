@@ -1,3 +1,4 @@
+import { bookingLabel, placement, surveyLabel } from "@/lib/invitations";
 import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { Loading } from "@/components/Loading";
 import { IncreaseButton, RentHistory } from "./StayDetails";
@@ -86,10 +87,10 @@ export function TenantProfileDialog({ target, onClose, initialTab=0 }: {target:T
   const pays=x?.payments ?? [], stayPays=s?pays.filter(p=>p.stay_id===s.id):pays;
   const rent=stayPays.find(p=>p.type==="rent"&&p.rent_month===month&&p.status!=="waived");
   const paid=stayPays.filter(p=>p.status==="paid").reduce((n,p)=>n+p.amount,0), outstanding=stayPays.filter(due).reduce((n,p)=>n+p.amount,0);
-  const activity=[...(x?.bookings??[]).map(b=>({id:"b"+b.id,date:b.decided_at||b.created_at,text:(b.source==="owner"?"Invitation":"Booking")+" · "+b.status.replaceAll("_"," "),detail:b.room_number?"Room "+b.room_number:b.message})), ...(x?.stays??[]).map(t=>({id:"s"+t.id,date:t.check_in||t.created_at,text:"Stay allocated",detail:"Room "+t.room_number+(t.bed?" · Bed "+t.bed:"")})),...pays.filter(p=>p.status==="paid").map(p=>({id:"p"+p.id,date:p.paid_date,text:p.description+" · Paid",detail:inr(p.amount)})),...(x?.reports??[]).map(c=>({id:"c"+c.id,date:c.updated_at||c.created_at,text:c.title,detail:c.status.replaceAll("_"," ")}))].sort((a,b)=>(b.date??"").localeCompare(a.date??""));
+  const activity=[...(x?.bookings??[]).map(b=>({id:"b"+b.id,date:b.decided_at||b.created_at,text:(b.source==="owner"?"Invitation":"Booking")+" · "+bookingLabel(b),detail:placement(b)+(b.source==="owner"&&["invited","accepted","holding"].includes(b.status)?" · "+surveyLabel(b):"")})), ...(x?.stays??[]).map(t=>({id:"s"+t.id,date:t.check_in||t.created_at,text:"Stay allocated",detail:"Room "+t.room_number+(t.bed?" · Bed "+t.bed:"")})),...pays.filter(p=>p.status==="paid").map(p=>({id:"p"+p.id,date:p.paid_date,text:p.description+" · Paid",detail:inr(p.amount)})),...(x?.reports??[]).map(c=>({id:"c"+c.id,date:c.updated_at||c.created_at,text:c.title,detail:c.status.replaceAll("_"," ")}))].sort((a,b)=>(b.date??"").localeCompare(a.date??""));
   function agreement() { if(s) apiDownload("/pdf/agreement/"+s.id,`agreement-${s.id.slice(0,8)}.pdf`).catch(e=>toast.error(errMsg(e,"Download failed"))); }
   const name=r?.full_name||target.name;
-  const status=s?s.status==="active"?"Active tenant":s.status==="notice_given"?"Notice given":"Checked out":x?.bookings[0]?.status?x.bookings[0].status.replaceAll("_"," "):"No active stay";
+  const status=s?s.status==="active"?"Active tenant":s.status==="notice_given"?"Notice given":"Checked out":x?.bookings[0]?.status?bookingLabel(x.bookings[0]):"No active stay";
   return <Dialog open onOpenChange={open=>!open&&onClose()}>
     <DialogContent showCloseButton={false} className="!flex !max-h-[92dvh] !max-w-[min(96vw,1160px)] flex-col !gap-0 overflow-hidden !p-0">
       <header className="fin-head shrink-0 border-b border-line bg-white px-4 py-5 sm:px-7">

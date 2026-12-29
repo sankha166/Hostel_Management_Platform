@@ -1,3 +1,4 @@
+import { bookingLabel, bookingStage, groupFor, groupKey, invitationInventory } from "@/lib/invitations";
 import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -97,6 +98,7 @@ export function Overview({
   );
   const paid = rents.filter((x) => x.status === "paid").length;
   const maint = p.rooms.filter((r) => r.status === "maintenance").length;
+  const used = p.rooms.filter(r => r.status === "active" && r.beds_occupied > 0).length;
   const free = p.rooms.filter(
     (r) => r.status === "active" && r.beds_occupied === 0 && r.beds_left === r.beds_total,
   ).length;
@@ -134,13 +136,13 @@ export function Overview({
         </Link>
         <Link to="?tab=rooms" className="card-soft fin-analysis p-6">
           <h2 className="font-semibold">Room status</h2>
-          <div className="mt-5 grid grid-cols-3 gap-2 text-center text-xs">
-            {["Occupied", "Vacant", "Maintenance"].map((v, i) => (
+          <div className="mt-5 grid grid-cols-2 gap-2 text-center text-xs sm:grid-cols-4">
+            {["Occupied", "Reserved", "Vacant", "Maintenance"].map((v, i) => (
               <div
                 key={v}
-                className={"rounded-lg py-4 " + ["bg-emerald-500/10", "bg-blue-500/10", "bg-amber-500/10"][i]}
+                className={"rounded-lg py-4 " + ["bg-emerald-500/10", "bg-violet-500/10", "bg-blue-500/10", "bg-amber-500/10"][i]}
               >
-                <b className="mb-1 block text-xl">{[p.rooms.length - free - maint, free, maint][i]}</b>
+                <b className="mb-1 block text-xl">{[used, p.rooms.length - free - maint - used, free, maint][i]}</b>
                 {v}
               </div>
             ))}
@@ -178,6 +180,7 @@ export function Inventory({
     select(null);
     filterBy("");
   });
+  const { groups, held } = invitationInventory(p.rooms, bookings);
   const types = [...new Set(p.rooms.map(category))];
   const blank: Room = {
     id: "",
@@ -205,7 +208,7 @@ export function Inventory({
           ["Outstanding", inr(pays.filter(due).reduce((sum, x) => sum + x.amount, 0))],
           [
             "Open requests",
-            bookings.filter((b) => b.status === "new" || (b.status === "holding" && b.deposit_paid)).length,
+            bookings.filter((b) => b.status === "new" || bookingStage(b) === "allocate").length,
           ],
         ].map(([label, value]) => (
           <div key={label}>
@@ -249,6 +252,16 @@ export function Inventory({
           Add room
         </button>
       </div>
+      {!!held.size && (
+        <Link to="?tab=requests" className="mb-4 block rounded-lg bg-blue-500/10 p-3 text-sm text-ink">
+          <strong>Awaiting bed assignment</strong>
+          {Array.from(held, ([key, count]) => {
+            const r = groups.get(key)?.room;
+            return r && <span key={key} className="ml-3 capitalize">{category(r)} · {inr(r.rent_amount)} × {count}</span>;
+          })}
+          <span className="mt-1 block text-xs text-ink-2">These places are reserved across rooms of the same type and rate. Review requests →</span>
+        </Link>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {p.rooms
           .filter((r) => !filter || filter === category(r))
@@ -280,7 +293,7 @@ export function Inventory({
                   id = r.beds?.[bed],
                   t = tenants.find((x) => x.id === id),
                   inv = bookings.find(
-                    (x) => ["invited", "holding"].includes(x.status) && x.room_id === r.id && x.bed === bed,
+                    (x) => ["invited", "accepted", "holding"].includes(x.status) && x.room_id === r.id && x.bed === bed,
                   );
                 const charges = t ? pays.filter((x) => x.stay_id === t.id && due(x)) : [];
                 const flags = [
@@ -293,7 +306,7 @@ export function Inventory({
                     ? "Open report"
                     : "",
                 ].filter(Boolean);
-                const available = !id && !inv && r.status === "active";
+                const available = !id && !inv && r.status === "active" && (groups.get(groupKey(groupFor(r)))?.left ?? 0) > 0;
                 const content = (
                   <>
                     {t ? (
@@ -307,14 +320,10 @@ export function Inventory({
                         (id
                           ? "Occupied"
                           : inv
-                            ? inv.status === "holding"
-                              ? inv.deposit_paid
-                                ? "Ready to allocate"
-                                : "Deposit pending"
-                              : "Invited"
+                            ? bookingLabel(inv)
                             : available
                               ? "Vacant"
-                              : "Maintenance")}
+                              : r.status === "active" ? "Reserved by type" : "Maintenance")}
                       {flags.length > 0 && <small className="block font-semibold">{flags.join(" · ")}</small>}
                     </span>
                     {available && <Plus size={16} />}
@@ -513,89 +522,93 @@ function InvitationForm({
   initial,
   close,
 }: InvitationProps & { initial?: { r: Room; bed: number }; close: () => void }) {
+  const [fixed, setFixed] = useState(!!initial);
+  const [required, setRequired] = useState(false);
   const [selected, choose] = useState(initial ? initial.r.id + ":" + initial.bed : "");
   const action = useAction(close);
-  const holds = new Set(
-    bookings
-      .filter((b) => b.status === "invited" || b.status === "holding")
-      .map((b) => b.room_id + ":" + b.bed),
+  const { groups, beds } = invitationInventory(rooms, bookings);
+  const offers = Array.from(groups.entries()).filter(([, item]) => item.left > 0);
+  const value = selected || (!fixed && offers.length === 1 ? offers[0][0] : "");
+  const specific = fixed ? beds.find(item => item.key === value) : undefined;
+  const room = fixed ? specific?.room : offers.find(([key]) => key === value)?.[1].room;
+  const rent = room?.quote?.rent_amount ?? room?.rent_amount;
+  const deposit = room?.quote?.deposit_amount ?? 0;
+  const toggle = (label: string, options: string[], active: boolean, change: (v: boolean) => void) => (
+    <fieldset>
+      <legend className="mb-1.5 font-medium">{label}</legend>
+      <div className="grid grid-cols-2 gap-1 rounded-lg bg-lav-3 p-1">
+        {options.map((text, i) => (
+          <button type="button" key={text} aria-pressed={active === !!i} onClick={() => change(!!i)}
+            className={"rounded-lg px-2 py-2 font-medium transition-colors " +
+              (active === !!i ? "bg-blue-700 text-white shadow-sm" : "text-ink-2 hover:text-ink")}>
+            {text}
+          </button>
+        ))}
+      </div>
+    </fieldset>
   );
-  const available = rooms
-    .filter((r) => r.status === "active")
-    .flatMap((r) =>
-      Array.from({ length: r.beds_total }, (_, i) => ({
-        r,
-        bed: i + 1,
-        key: r.id + ":" + (i + 1),
-      })).filter((item) => !r.beds?.[item.bed] && !holds.has(item.key)),
-    );
-  const choice = available.find((item) => item.key === selected);
-  const rent = choice?.r.quote?.rent_amount ?? choice?.r.rent_amount;
-  const deposit = choice?.r.quote?.deposit_amount ?? 0;
   return (
     <Dialog open onOpenChange={(v) => !v && close()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-lg">
+      <DialogContent className="!max-w-[min(94vw,520px)] max-h-[92dvh] overflow-y-auto rounded-lg">
         <DialogTitle>Invite a student</DialogTitle>
-        {!available.length ? (
-          <p>No beds are currently available.</p>
+        {!beds.length ? (
+          <p>All places are occupied or reserved. Check Requests for students awaiting assignment.</p>
         ) : (
-          <form
-            className="grid gap-4 text-sm"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!choice || action.isPending) return;
-              const form = Object.fromEntries(new FormData(e.currentTarget));
-              action.mutate({
-                run: () =>
-                  apiPost("/owner/properties/" + choice.r.property_id + "/invite", {
-                    ...form,
-                    room_id: choice.r.id,
-                    bed: choice.bed,
-                    expected_rent: rent,
-                    expected_deposit: deposit,
-                  }),
-                message: "Invitation sent to My Stay and Messages",
-              });
-            }}
-          >
+          <form className="grid gap-4 text-sm" onSubmit={(e) => {
+            e.preventDefault();
+            if (!room || action.isPending) return;
+            const form = Object.fromEntries(new FormData(e.currentTarget));
+            action.mutate({
+              run: () => apiPost("/owner/properties/" + room.property_id + "/invite", {
+                ...form, survey_required: required, expected_rent: rent, expected_deposit: deposit,
+                ...(specific ? {room_id: room.id, bed: specific.bed} : {room_group: groupFor(room)}),
+              }),
+              message: "Invitation sent to My Stay and Messages",
+            });
+          }}>
+            <div className="grid gap-3 sm:grid-cols-[1.5fr_1fr]">
+              <label>Registered student email
+                <input className="rn-field mt-1" required type="email" name="email" />
+              </label>
+              <label>Move-in date
+                <input className="rn-field mt-1" type="date" name="move_in" required />
+              </label>
+            </div>
+            {toggle("Bed assignment", ["Assign later", "Reserve a bed"], fixed, next => {
+              if (next !== fixed) { setFixed(next); choose(""); }
+            })}
             <label>
-              Available room and bed
-              <select
-                className="rn-field mt-1"
-                value={choice?.key ?? ""}
-                required
-                onChange={(e) => choose(e.target.value)}
-              >
-                <option value="">Select a vacant bed</option>
-                {available.map((item) => (
+              {fixed ? "Available room and bed" : "Room type and rate"}
+              <select className="rn-field mt-1 max-w-full" value={room ? value : ""} required
+                onChange={e => choose(e.target.value)}>
+                <option value="">{fixed ? "Select a vacant bed" : "Select a room type"}</option>
+                {fixed ? beds.map(item => (
                   <option key={item.key} value={item.key}>
-                    Room {item.r.room_number} · Bed {item.bed} · {category(item.r)}
+                    Room {item.room.room_number} · Bed {item.bed} · {category(item.room)}
+                  </option>
+                )) : offers.map(([key, item]) => (
+                  <option key={key} value={key}>
+                    {category(item.room)} · {item.room.beds_total} per room · {inr(item.room.quote?.rent_amount ?? item.room.rent_amount)}/mo · {item.left} left
                   </option>
                 ))}
               </select>
             </label>
-            {choice && (
-              <div className="rounded-lg bg-blue-50 p-3 text-blue-900">
-                <p className="font-medium">
-                  {inr(rent)}/month · {inr(deposit)} deposit
-                </p>
-                <p className="mt-1 text-xs">
-                  {deposit
-                    ? "The student must accept, submit documents and pay before you assign their room."
-                    : "Accepting and signing the offer assigns this bed."}
-                </p>
-              </div>
-            )}
-            <label>
-              Registered student email
-              <input className="rn-field mt-1" required type="email" name="email" />
-            </label>
-            <label>
-              Move-in date
-              <input className="rn-field mt-1" type="date" name="move_in" required />
-            </label>
-            <button className="btn-pill" disabled={!choice || action.isPending}>
-              Send invitation
+            <div className="rounded-lg bg-blue-500/10 p-3">
+              {room && <p className="mb-1 font-semibold">{inr(rent)}/month · {deposit ? inr(deposit) + " deposit" : "No deposit"}</p>}
+              <p className="text-xs leading-relaxed text-ink-2">
+                {fixed ? "This bed is reserved when you send the invitation." : "A place is reserved when the student accepts, subject to availability."}
+                {" "}Confirm the final bed in Requests after acceptance{deposit ? ", payment and document review" : ""}.
+              </p>
+            </div>
+            <div>
+              {toggle("Compatibility survey", ["Optional", "Required"], required, setRequired)}
+              <p className="mt-2 text-xs leading-relaxed text-ink-2">
+                {required ? "The student must complete the survey before allocation. An existing survey counts." : "You can assign a bed even if the student skips the survey."}
+                {" "}You’ll see match percentages for current residents. Answers stay private.
+              </p>
+            </div>
+            <button className="btn-pill" disabled={!room || action.isPending}>
+              {action.isPending ? "Sending…" : "Send invitation"}
             </button>
           </form>
         )}

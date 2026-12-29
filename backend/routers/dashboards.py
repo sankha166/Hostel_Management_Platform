@@ -17,7 +17,9 @@ router = APIRouter()
 @router.get("/owner/dashboard")
 async def owner_dashboard(member: dict = Depends(owner_member)):
     q = {} if member["role"] == "admin" else {"owner_id": member["user_id"]}
-    requests = {**q, "$or": [{"status": "new"}, {"status": "holding", "deposit_paid": True}]}
+    requests = {**q, "survey_pending": {"$ne": True}, "$or": [
+        {"status": "new"}, {"status": "accepted"}, {"status": "holding", "deposit_paid": True},
+    ]}
     overdue = {**q, "status": {"$in": ["pending", "overdue"]}}
     # Small batches avoid a long sequence of database round trips per refresh.
     props, stays, pays, due_docs = await asyncio.gather(
@@ -111,8 +113,16 @@ async def owner_dashboard(member: dict = Depends(owner_member)):
     )
     activity: list[dict] = []
     for b in bookings:
+        detail = "Tenant invitation" if b.get("source") == "owner" else "Booking request"
+        if b["status"] in ("accepted", "holding"):
+            steps = []
+            if b["status"] == "holding" and not b.get("deposit_paid"):
+                steps.append("Deposit pending")
+            if b.get("survey_pending"):
+                steps.append("Survey required")
+            detail = " · ".join(steps) or "Ready to allocate"
         activity.append({"kind": "booking", "student_id": b.get("student_id"), "property_id": b.get("property_id"), "stay_id": b.get("stay_id"), "title": b.get("student_name", ""), "subtitle": b.get("property_name", ""),
-                         "detail": "Booking request", "status": b.get("status", ""), "at": b.get("created_at") or ""})
+                         "detail": detail, "status": b.get("status", ""), "at": b.get("decided_at") or b.get("accepted_at") or b.get("created_at") or ""})
     for c in complaints:
         activity.append({"kind": "complaint", "student_id": c.get("student_id"), "property_id": c.get("property_id"), "stay_id": c.get("stay_id"), "title": c.get("student_name", ""), "subtitle": c.get("property_name", ""),
                          "detail": c.get("title", "Maintenance"), "status": c.get("status", ""), "at": c.get("created_at") or ""})

@@ -243,7 +243,14 @@ export interface RoomIn {
   amenities: string[];
 }
 
+export type RoomGroup = Pick<Room, "room_type" | "beds_total" | "rent_amount"> & { label: string };
+
 export interface Booking {
+  room_group?: RoomGroup | null;
+  survey_required?: boolean;
+  survey_pending?: boolean;
+  survey_completed?: boolean;
+  accepted_at?: string;
   business_date?:string;
   conversation_id?:string; priority?:boolean; deposit_paid?:boolean; submitted?:boolean; stay_id?:string;
 
@@ -261,7 +268,7 @@ export interface Booking {
   room_type_pref: string;
   message: string;
   move_in_date: string | null;
-  status: "new" | "approved" | "rejected" | "invited" | "holding";
+  status: "new" | "approved" | "rejected" | "invited" | "accepted" | "holding";
   created_at: string | null;
   decided_at: string | null;
 }

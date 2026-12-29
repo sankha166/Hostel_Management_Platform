@@ -1,3 +1,4 @@
+import { bookingLabel, placement, surveyLabel } from "@/lib/invitations";
 import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { stayLength } from "@/lib/format";
 import { Link, useLocation } from "react-router-dom";
@@ -302,7 +303,8 @@ export function Directory({
   const query = q.trim().toLowerCase();
   const matches = (...values: unknown[]) => values.join(" ").toLowerCase().includes(query);
   const invites = bookings.filter(
-    (b) => b.status === "invited" && matches(b.student_name, b.student_email, b.room_number),
+    (b) => (b.status === "invited" || (b.source === "owner" && ["accepted", "holding"].includes(b.status)))
+      && matches(b.student_name, b.student_email, placement(b)),
   );
   const byStay = new Map<string, Payment[]>();
   for (const p of pays) {
@@ -516,10 +518,13 @@ export function Directory({
                     </td>
                     <td>{b.student_email}</td>
                     <td>
-                      {b.room_number} · Bed {b.bed}
+                      {placement(b)}
+                      {b.source === "owner" && <span className="block text-xs text-ink-2">{surveyLabel(b)}</span>}
                     </td>
                     <td>
-                      <span className="fin-tag blue">Awaiting tenant</span>{" "}
+                      <Link className="fin-tag blue" to={"/owner/properties/" + b.property_id + "?tab=requests"}>
+                        {bookingLabel(b)} →
+                      </Link>{" "}
                       <ChatLink id={b.conversation_id} />
                     </td>
                   </tr>
@@ -548,6 +553,28 @@ export function Directory({
     </>
   );
 }
+function SurveyStep({ b }: { b: Booking }) {
+  if (b.source !== "owner") return <Link className="fin-link" to="/student/roommates">Compatibility Survey</Link>;
+  return (
+    <div className={"flex flex-wrap items-center gap-3 rounded-lg p-3 text-sm " + (
+      b.survey_completed ? "bg-emerald-500/10" : b.survey_pending ? "bg-amber-500/10" : "bg-blue-500/10"
+    )}>
+      {b.survey_completed ? <BadgeCheck size={20} /> : <UsersRound size={20} />}
+      <div className="min-w-40 flex-1">
+        <p className="font-semibold">{surveyLabel(b)}</p>
+        <p className="mt-1 text-xs text-ink-2">
+          {b.survey_pending ? "Complete all five questions before your room can be assigned."
+            : b.survey_completed ? "Your owner can compare match scores. Your answers stay private."
+            : "Help your owner match you with roommates. You can skip this step."}
+        </p>
+      </div>
+      <Link className="fin-link" to={"/student/roommates?invitation=" + b.id}>
+        {b.survey_completed ? "Edit survey" : "Take compatibility survey"} →
+      </Link>
+    </div>
+  );
+}
+
 export function StudentActions() {
   const { state } = useLocation();
   const bookings = useQuery({
@@ -562,7 +589,7 @@ export function StudentActions() {
   });
   const a = useAction();
   const admission = useAdmission(
-    !!bookings.data?.some((b) => b.status === "invited" || b.status === "holding"),
+    !!bookings.data?.some((b) => (b.status === "invited" && b.quote?.deposit_amount) || b.status === "holding"),
   );
   const actions = [
     ...(bookings.data ?? []).filter((b) => b.status === "invited"),
@@ -598,6 +625,25 @@ export function StudentActions() {
           </section>
         ))}
       {bookings.data
+        ?.filter((b) => b.status === "accepted")
+        .map((b) => (
+          <section key={b.id} className="card-soft mb-5 grid gap-3 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold">{b.property_name} · Invitation accepted</h2>
+              <ChatLink id={b.conversation_id} />
+            </div>
+            <p className="text-sm">{placement(b)} · {inr(b.quote?.rent_amount)}/month · From {fmtDate(b.move_in_date)}</p>
+            <SurveyStep b={b} />
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-2">
+              <p>{b.survey_pending ? "Your place is reserved until the owner confirms your bed." : "Your place is reserved. The owner will confirm your bed and check-in."}</p>
+              <button className="text-rose-600 dark:text-rose-300" disabled={a.isPending}
+                onClick={() => confirm("Withdraw from this offer and release your place?") && a.mutate({
+                  run: () => apiPost("/student/invitations/" + b.id + "/withdraw"), message: "Offer withdrawn",
+                })}>Withdraw</button>
+            </div>
+          </section>
+        ))}
+      {bookings.data
         ?.filter((b) => b.status === "holding")
         .map((b) => {
           const p = payments.data?.find((x) => x.id === b.payment_id);
@@ -621,6 +667,8 @@ export function StudentActions() {
                   </div>
                 ))}
               </div>
+              <p className="text-sm font-medium">{placement(b)}</p>
+              <SurveyStep b={b} />
               <ol className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                 {["Reservation", "Deposit", "Document review", "Room assignment"].map((step, index) => {
                   const current = b.deposit_paid ? 2 : 1;
@@ -644,8 +692,9 @@ export function StudentActions() {
               </ol>
               <p className="text-sm text-ink-2">
                 {b.deposit_paid
-                  ? "The owner will confirm your room and check-in after reviewing your documents."
-                  : "Your bed stays reserved during payment and document review."}
+                  ? b.survey_pending ? "Deposit paid. Complete the survey to continue with allocation."
+                    : "The owner will confirm your room and check-in after reviewing your documents."
+                  : "Your place stays reserved during payment and document review."}
               </p>
               {p && (
                 <div className="flex flex-wrap items-center gap-4">
@@ -654,9 +703,6 @@ export function StudentActions() {
                   ) : b.submitted ? (
                     <PayButton initiallyOpen={state?.pay === p.id} p={p} />
                   ) : null}
-                  <Link className="fin-link" to="/student/roommates">
-                    Roommate quiz
-                  </Link>
                   {!b.submitted && <ProfileGate ready={admission.data?.ready} />}
                   {admission.data?.ready && (
                     <button
@@ -677,7 +723,7 @@ export function StudentActions() {
                     <button
                       className="text-sm text-red-600"
                       onClick={() =>
-                        confirm("Release this bed? Only cancel if you have not paid.") &&
+                        confirm("Release this reservation? Only cancel if you have not paid.") &&
                         a.mutate({
                           run: () => apiPost("/bookings/" + b.id + "/release"),
                           message: "Reservation released",
@@ -702,7 +748,7 @@ export function StudentActions() {
                 signature,
                 request_id: "cash_request" in item ? item.cash_request : undefined,
               }),
-            message: accept ? "Confirmed" : "Declined",
+            message: accept ? (invite ? "Invitation accepted" : "Cash payment confirmed") : (invite ? "Invitation declined" : "Payment disputed"),
           });
         return (
           <form
@@ -719,9 +765,19 @@ export function StudentActions() {
             {"student_email" in item ? (
               <>
                 <ChatLink id={item.conversation_id} />
+                {item.source === "owner" && (
+                  <div className="rounded-lg bg-blue-500/10 p-3">
+                    <strong>Compatibility survey · {item.survey_required ? "Required" : "Optional"}</strong>
+                    <p className="mt-1 text-xs text-ink-2">
+                      {item.survey_required ? "Complete the survey after acceptance. A previously completed survey also counts."
+                        : "After acceptance, you can take the survey to help the owner choose roommates."}
+                      {item.room_group && " A place is held only once you accept, subject to availability."}
+                    </p>
+                  </div>
+                )}
                 {!!item.quote?.deposit_amount && <ProfileGate ready={admission.data?.ready} />}
                 <p>
-                  Room {item.room_number} · Bed {item.bed} · From {fmtDate(item.move_in_date)} · Rent{" "}
+                  {placement(item)} · From {fmtDate(item.move_in_date)} · Rent{" "}
                   {inr(item.quote?.rent_amount ?? 0)}/mo · Refundable deposit{" "}
                   {inr(item.quote?.deposit_amount ?? 0)}
                 </p>
@@ -737,7 +793,7 @@ export function StudentActions() {
                 <p>
                   {item.quote?.deposit_amount
                     ? "Sign this offer to continue to the deposit. Allocation and agreement follow payment and document review."
-                    : "Accepting allocates this bed, signs the agreement and closes other requests."}
+                    : "Sign to accept the offer. The owner confirms your bed and check-in before you sign the stay agreement."}
                 </p>
               </>
             ) : (
@@ -759,7 +815,7 @@ export function StudentActions() {
                 {invite
                   ? item.quote?.deposit_amount
                     ? "Accept & continue"
-                    : "Accept & sign"
+                    : "Accept offer"
                   : "I paid in cash"}
               </button>
               <button

@@ -1,4 +1,4 @@
-"""Roommate compatibility: a 5-question habits quiz, scored rule-based.
+"""Roommate compatibility: a five-question survey, scored rule-based.
 
 Answers are private. Students see first name + room + match % of others in their
 hostel; the hostel owner sees the same scores for their tenants (no answers)."""
@@ -7,6 +7,9 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from lib.authz import current_member, not_found, owner_member
 from lib.db import db
+from lib.notify import notify
+from pydantic import ValidationError
+from routers.messages import booking_event
 from lib.util import now_iso
 from models.nexus import CompatPair, OwnerCompat, RoommateMatch, RoommateProfile, RoommateProfileIn
 
@@ -22,6 +25,16 @@ SCALES: dict[str, list[str]] = {
 }
 WILDCARDS = {"flexible", "any"}
 DIMS = list(SCALES)
+
+
+def completed_profile(doc) -> bool:
+    if not doc:
+        return False
+    try:
+        RoommateProfileIn.model_validate(doc)
+        return True
+    except ValidationError:
+        return False
 
 
 def score(a: dict, b: dict) -> int:
@@ -49,7 +62,7 @@ async def _active_stay(student_id: str) -> dict | None:
 @router.get("/student/roommate-profile", response_model=RoommateProfile | None)
 async def get_profile(member: dict = Depends(current_member)):
     doc = await db.roommate_profiles.find_one({"student_id": member["user_id"]}, {"_id": 0})
-    return RoommateProfile(**doc) if doc else None
+    return RoommateProfile(**doc) if completed_profile(doc) else None
 
 
 @router.put("/student/roommate-profile", response_model=RoommateProfile)
@@ -57,22 +70,42 @@ async def save_profile(body: RoommateProfileIn, member: dict = Depends(current_m
     if member["role"] != "student":
         raise HTTPException(status_code=403, detail="Students only")
     prof = RoommateProfile(student_id=member["user_id"], updated_at=now_iso(), **body.model_dump())
-    await db.roommate_profiles.update_one({"student_id": member["user_id"]}, {"$set": prof.model_dump()}, upsert=True)
+    uid = member["user_id"]
+    async with db.atomic("resident:" + uid):
+        await db.roommate_profiles.update_one({"student_id": uid}, {"$set": prof.model_dump()}, upsert=True)
+        # Only notify on the first completed submission for an accepted invitation.
+        pending = await db.bookings.find({
+            "student_id": uid, "source": "owner", "status": {"$in": ["accepted", "holding"]},
+            "survey_completed": {"$ne": True},
+        }).to_list(None)
+        for b in pending:
+            saved = await db.bookings.update_one(
+                {"id": b["id"], "status": b["status"]},
+                {"$set": {"survey_completed": True, "survey_pending": False}},
+            )
+            if not saved.matched_count:
+                continue
+            await booking_event(b, "Compatibility survey completed. Room match scores are available.", student=True)
+            await notify(b["owner_id"], "Compatibility survey completed", b["student_name"] + " · " + b["property_name"],
+                         f"/owner/properties/{b['property_id']}?tab=requests", "success")
+            await db.notifications.update_many(
+                {"user_id": uid, "link": "/student/roommates?invitation=" + b["id"]}, {"$set": {"read": True}}
+            )
     return prof
 
 
 @router.get("/student/roommates", response_model=list[RoommateMatch])
 async def my_matches(member: dict = Depends(current_member)):
     mine = await db.roommate_profiles.find_one({"student_id": member["user_id"]}, {"_id": 0})
-    if not mine:
-        raise HTTPException(status_code=409, detail="Fill in the habits quiz first")
+    if not completed_profile(mine):
+        raise HTTPException(status_code=409, detail="Complete the compatibility survey first")
     stay = await _active_stay(member["user_id"])
     if not stay:
         return []
     others = await db.stays.find({"property_id": stay["property_id"], "status": {"$in": ["active", "notice_given"]},
                                   "student_id": {"$ne": member["user_id"]}}, {"_id": 0}).to_list(500)
     profs = {p["student_id"]: p for p in await db.roommate_profiles.find(
-        {"student_id": {"$in": [s["student_id"] for s in others]}}, {"_id": 0}).to_list(500)}
+        {"student_id": {"$in": [s["student_id"] for s in others]}}, {"_id": 0}).to_list(500) if completed_profile(p)}
     photos = {person["user_id"]: person.get("avatar_url", "") for person in await db.users.find(
         {"user_id": {"$in": list(profs)}}, {"user_id": 1, "avatar_url": 1}).to_list(500)} if profs else {}
     out = [RoommateMatch(avatar_url=photos.get(s["student_id"], ""),
@@ -90,7 +123,7 @@ async def owner_compat(property_id: str, member: dict = Depends(owner_member)):
     stays = await db.stays.find({"property_id": property_id, "status": {"$in": ["active", "notice_given"]}},
                                 {"_id": 0}).to_list(1000)
     profs = {p["student_id"]: p for p in await db.roommate_profiles.find(
-        {"student_id": {"$in": [s["student_id"] for s in stays]}}, {"_id": 0}).to_list(1000)}
+        {"student_id": {"$in": [s["student_id"] for s in stays]}}, {"_id": 0}).to_list(1000) if completed_profile(p)}
     with_p = [s for s in stays if s["student_id"] in profs]
     pairs = [CompatPair(a_name=a.get("student_name", ""), a_room=a.get("room_number", ""),
                         b_name=b.get("student_name", ""), b_room=b.get("room_number", ""),

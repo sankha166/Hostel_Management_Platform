@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 
 from lib.authz import current_member, not_found, owner_member, require_role
-from lib.inventory import bed_map
+from lib.inventory import bed_map, RESERVATIONS
 from routers.properties import card_view
 from lib.db import db
 from lib.pdfgen import agreement_pdf
@@ -75,7 +75,7 @@ async def room_view(stay):
     room, residents, holds = await asyncio.gather(
         db.rooms.find_one({"id": scope["room_id"], "property_id": scope["property_id"]}),
         db.stays.find({**scope, "status": {"$in": ["active", "notice_given"]}}).to_list(None),
-        db.bookings.find({**scope, "status": {"$in": ["invited", "holding"]}}, {"bed": 1}).to_list(None),
+        db.bookings.find({**scope, "status": {"$in": RESERVATIONS}}, {"bed": 1}).to_list(None),
     )
     by_id = {r["id"]: r for r in residents}
     used = bed_map(room or {"id": scope["room_id"], "beds_occupied": len(residents)}, residents)
@@ -223,7 +223,7 @@ async def tenant_profile(pid: str, student_id: str, member: dict = Depends(owner
     if not (stays or bookings or payments or reports):
         raise not_found()
     fields = ("full_name", "email", "phone", "avatar_url", "college", "course", "city")
-    if not stays and not any(b.get("source") != "owner" or b.get("submitted") for b in bookings):
+    if not stays and not any(b.get("source") != "owner" or b.get("submitted") or b.get("status") == "accepted" for b in bookings):
         fields = ("full_name", "email")
     for stay in stays:
         stay["business_date"] = today_iso()

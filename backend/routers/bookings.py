@@ -2,12 +2,16 @@
 
 from routers.admission import submit_profile
 from routers.messages import booking_event
-from routers.roommates import score
+from routers.roommates import score, completed_profile
 from fastapi import APIRouter, Depends, HTTPException
 
 from lib.authz import current_member, not_found, owner_member
 from lib.db import db
-from lib.inventory import bed_map, quote, category, reserved
+from lib.inventory import (
+    bed_map, quote, category, reserved, group_for, group_key, floating_holds, RESERVATIONS, OPEN_BOOKINGS,
+)
+from collections import Counter
+from typing import Literal
 from lib.notify import notify
 from routers.properties import _own_property
 from pydantic import BaseModel, Field, EmailStr
@@ -62,7 +66,7 @@ async def _request(body, member):
         {
             "student_id": member["user_id"],
             "property_id": body.property_id,
-            "status": {"$in": ["new", "holding", "invited"]},
+            "status": {"$in": OPEN_BOOKINGS},
         }
     )
     if existing:
@@ -170,76 +174,79 @@ async def owned_booking(bid, member):
     return b
 
 
-async def available_options(b, p):
-    """A held bed belongs to this request. Every other invitation and hold blocks a bed."""
-    pid = p["id"]
+async def vacancies(pid, exclude=None):
+    """Return every physically free bed and the uncommitted slots in each price group."""
     rooms = await db.rooms.find({"property_id": pid, "status": "active"}).sort("room_number", 1).to_list(None)
+    stays = await db.stays.find({"property_id": pid, "status": {"$ne": "checked_out"}},
+                                {"student_id": 1, "student_name": 1, "room_id": 1, "status": 1, "bed": 1}).to_list(None)
+    query = {"property_id": pid, "status": {"$in": RESERVATIONS}}
+    if exclude:
+        query["id"] = {"$ne": exclude}
+    pending = await db.bookings.find(query, {
+        "property_id": 1, "status": 1, "room_group": 1, "room_id": 1, "bed": 1,
+    }).to_list(None)
+    slots = Counter()
+    free = {}
+    for room in rooms:
+        rid = room["id"]
+        used = bed_map(room, stays)
+        used.update({b["bed"]: "held" for b in pending if b.get("room_id") == rid and b.get("bed")})
+        free[rid] = [n for n in range(1, room["beds_total"] + 1) if n not in used]
+        slots[group_key(pid, group_for(room))] += len(free[rid])
+    slots.subtract(floating_holds(pending))
+    return rooms, stays, free, slots
+
+
+async def available_options(b, p, *, compare=True):
+    pid = p["id"]
+    rooms, stays, free, slots = await vacancies(pid, b["id"])
     requested = next((r for r in rooms if r["id"] == b.get("room_id")), None)
-    if not requested:
+    group = b.get("room_group") or (group_for(requested) if requested else None)
+    if not group or slots[group_key(pid, group)] < 1:
         return []
-    stays = await db.stays.find({"property_id": pid, "status": {"$ne": "checked_out"}}).to_list(None)
-    pending = await db.bookings.find(
-        {"property_id": pid, "status": {"$in": ["invited", "holding"]}, "id": {"$ne": b["id"]}}
-    ).to_list(None)
-    ids = [s["student_id"] for s in stays] + [b["student_id"]]
-    profiles = {
-        r["student_id"]: r
-        for r in await db.roommate_profiles.find({"student_id": {"$in": ids}}).to_list(None)
-    }
+    candidates = [r for r in rooms if group_for(r) == group and free[r["id"]]]
+    if not compare:
+        return candidates
+    room_ids = {r["id"] for r in candidates}
+    residents = [s for s in stays if s.get("room_id") in room_ids]
+    ids = [s["student_id"] for s in residents] + [b["student_id"]]
+    profiles = {r["student_id"]: r for r in await db.roommate_profiles.find(
+        {"student_id": {"$in": ids}}).to_list(None) if completed_profile(r)}
     mine = profiles.get(b["student_id"])
     result = []
-    for room in rooms:
-        if category(room) != category(requested) or room["beds_total"] != requested["beds_total"]:
-            continue
-        if room["id"] != requested["id"] and room["rent_amount"] != requested["rent_amount"]:
-            continue
-        occupied = bed_map(room, stays)
-        occupied.update({r["bed"]: "reserved" for r in pending if r.get("room_id") == room["id"]})
-        beds = [i for i in range(1, room["beds_total"] + 1) if i not in occupied]
-        if not beds:
-            continue
+    for room in candidates:
         matches = []
-        for s in stays:
+        for s in residents:
             if s.get("room_id") == room["id"]:
                 other = profiles.get(s["student_id"])
-                matches.append(
-                    {
-                        "name": s.get("student_name", "Resident"),
-                        "bed": s.get("bed"),
-                        "match": score(mine, other) if mine and other else None,
-                    }
-                )
+                matches.append({
+                    "name": s.get("student_name", "Resident"), "bed": s.get("bed"),
+                    "match": score(mine, other) if mine and other else None,
+                })
         ratings = [m["match"] for m in matches if m["match"] is not None]
-        result.append(
-            dict(
-                room_id=room["id"],
-                room_number=room["room_number"],
-                floor=room.get("floor", 1),
-                beds=beds,
-                roommates=matches,
-                quiz=bool(mine),
-                match=round(sum(ratings) / len(ratings)) if ratings else None,
-            )
-        )
-    return sorted(
-        result,
-        key=lambda r: (-(r["match"] if r["match"] is not None else -1), r["room_id"] != b.get("room_id")),
-    )
+        result.append(dict(
+            room_id=room["id"], room_number=room["room_number"], floor=room.get("floor", 1),
+            beds=free[room["id"]], roommates=matches, quiz=bool(mine),
+            match=round(sum(ratings) / len(ratings)) if ratings else None,
+        ))
+    return sorted(result, key=lambda r: (-(r["match"] if r["match"] is not None else -1),
+                                         r["room_id"] != b.get("room_id")))
 
 
 @router.get("/owner/bookings/{bid}/options")
 async def options(bid: str, member: dict = Depends(owner_member)):
     b = await owned_booking(bid, member)
+    if b["status"] == "invited" and b.get("source") == "owner":
+        raise HTTPException(409, "Wait for the student to accept before matching.")
+    if b["status"] not in OPEN_BOOKINGS:
+        raise HTTPException(409, "This request is already closed.")
     return await available_options(b, await _own_property(member, b["property_id"]))
 
 
 async def select_bed(b, p, choice):
     opts = await available_options(b, p)
-    opt = (
-        next((o for o in opts if o["room_id"] == choice.room_id), None)
-        if choice.room_id
-        else next(iter(opts), None)
-    )
+    preferred = choice.room_id or (b.get("room_id") if b.get("bed") else None)
+    opt = next((o for o in opts if not preferred or o["room_id"] == preferred), None)
     if not opt:
         raise HTTPException(409, "No available room for this quote. Refresh the request.")
     bed = choice.bed or (b.get("bed") if b.get("room_id") == opt["room_id"] else None) or opt["beds"][0]
@@ -258,12 +265,23 @@ async def approve_booking(
     initial = await owned_booking(booking_id, member)
     async with db.atomic(initial["property_id"]):
         b = await owned_booking(booking_id, member)
-        if b["status"] not in ("new", "holding"):
+        if b["status"] not in ("new", "accepted", "holding"):
             raise HTTPException(409, "Request already decided")
         p = await _own_property(member, b["property_id"])
         choice = body or Allocation()
         if p["status"] != "active":
             raise HTTPException(409, "Property must be active")
+        if b.get("source") == "owner":
+            if b["status"] not in ("accepted", "holding") or not b.get("accepted_at"):
+                raise HTTPException(409, "Wait for the student to accept the invitation.")
+            if b.get("survey_required") and not completed_profile(
+                await db.roommate_profiles.find_one({"student_id": b["student_id"]})
+            ):
+                raise HTTPException(409, "The student must complete the compatibility survey before allocation.")
+            if b.get("room_group") and (not choice.room_id or not choice.bed):
+                raise HTTPException(422, "Choose a vacant room and bed.")
+        if b["status"] == "accepted":
+            return await _allocate(b, p, choice)
         if b["status"] == "holding":
             pay = await db.payments.find_one({"id": b["payment_id"], "booking_id": b["id"], "status": "paid"})
             if not pay:
@@ -296,9 +314,9 @@ async def approve_booking(
         return await _allocate(b, p, choice)
 
 
-async def _allocate(b, p, choice, signature="", prepaid=None):
+async def _allocate(b, p, choice, prepaid=None):
     booking_id = b["id"]
-    if b["status"] != ("holding" if prepaid else "invited" if signature else "new"):
+    if b["status"] not in (("holding",) if prepaid else ("new", "accepted")):
         raise HTTPException(409, "Request already decided")
     if p.get("status") != "active":
         raise HTTPException(409, "Property must be active")
@@ -315,8 +333,9 @@ async def _allocate(b, p, choice, signature="", prepaid=None):
     if terms["deposit_amount"] and not prepaid:
         raise HTTPException(409, "Security deposit must be confirmed before check-in.")
     async with db.atomic("resident:" + b["student_id"]):
-        if not prepaid and await db.bookings.find_one({"student_id": b["student_id"], "status": "holding"}):
-            raise HTTPException(409, "Resolve your deposit reservation first.")
+        if await db.bookings.find_one({"student_id": b["student_id"], "id": {"$ne": b["id"]},
+                                       "status": {"$in": ["holding", "accepted"]}}):
+            raise HTTPException(409, "Resolve the existing reservation first.")
         if await db.stays.find_one({"student_id": b["student_id"], "status": {"$ne": "checked_out"}}):
             raise HTTPException(409, "This student already has a stay. Complete checkout first.")
     stay = Stay(
@@ -331,7 +350,6 @@ async def _allocate(b, p, choice, signature="", prepaid=None):
         floor=room.get("floor", 1),
         rent_amount=terms["rent_amount"],
         bed=bed,
-        signature=signature,
         resident={
             k: student.get(k, "")
             for k in (
@@ -349,7 +367,6 @@ async def _allocate(b, p, choice, signature="", prepaid=None):
         location={k: p.get(k, "") for k in ("city", "address", "name")},
         deposit_amount=terms["deposit_amount"],
         check_in=b.get("move_in_date") or today_iso(),
-        agreement_signed=today_iso() if signature else None,
         created_at=now_iso(),
     )
     await db.stays.insert_one(
@@ -359,7 +376,7 @@ async def _allocate(b, p, choice, signature="", prepaid=None):
             "original_rent": stay.rent_amount,
             "conversation_id": b.get("conversation_id"),
             "house_rules": b.get("house_rules", p.get("rules", {}).get("house_rules", [])),
-            "signed_at": now_iso() if signature else None,
+            "signed_at": None,
         }
     )
     # Close other open applications once the resident has chosen a stay.
@@ -438,97 +455,99 @@ async def reject_booking(booking_id: str, member: dict = Depends(owner_member)):
     if not b or (member["role"] != "admin" and b["owner_id"] != member["user_id"]):
         raise not_found()
     async with db.atomic(b["property_id"]):
-        await decide(b, ["new", "invited"], "Cancelled by owner" if b["status"] == "invited" else "Rejected")
+        await decide(b, [b["status"]] if b["status"] in ("new", "invited", "accepted") else [],
+                     "Cancelled by owner" if b["status"] in ("invited", "accepted") else "Rejected")
     return {"ok": True}
+
+
+async def clear_invitation_alert(b):
+    links = [path + "?invitation=" + b["id"] for path in ("/student/stay", "/student/roommates")]
+    await db.notifications.update_many(
+        {"user_id": b["student_id"], "link": {"$in": links}, "read": False}, {"$set": {"read": True}}
+    )
 
 
 async def decide(b, statuses, reason="Declined by tenant"):
     result = await db.bookings.update_one(
         {"id": b["id"], "status": {"$in": statuses}},
-        {"$set": {"status": "rejected", "decision": reason, "decided_at": now_iso()}},
+        {"$set": {"status": "rejected", "survey_pending": False, "decision": reason, "decided_at": now_iso()}},
     )
     if not result.modified_count:
         raise HTTPException(409, "Already decided")
-    await booking_event(b, reason, student=reason == "Declined by tenant")
+    if b.get("source") == "owner":
+        await clear_invitation_alert(b)
+    await booking_event(b, reason, student=reason in ("Declined by tenant", "Withdrawn by tenant"))
     await notify(b["student_id"], "Request closed", b["property_name"], "/student/stay")
+
+
+class RoomGroup(BaseModel):
+    room_type: Literal["single", "double", "triple", "custom"]
+    label: str = Field(min_length=1, max_length=100)
+    beds_total: int = Field(ge=1, le=8)
+    rent_amount: float = Field(gt=0, allow_inf_nan=False)
 
 
 class Invite(BaseModel):
     expected_rent: float | None = None
     expected_deposit: float | None = None
     email: EmailStr
-    room_id: str
-    bed: int = Field(ge=1, le=8)
+    room_id: str | None = None
+    bed: int | None = Field(default=None, ge=1, le=8)
+    room_group: RoomGroup | None = None
+    survey_required: bool = False
     move_in: date
 
 
 @router.post("/owner/properties/{pid}/invite")
 async def invite(pid: str, body: Invite, member: dict = Depends(owner_member)):
+    if bool(body.room_id) != bool(body.bed) or (body.room_group and body.room_id):
+        raise HTTPException(422, "Choose either a room type or a specific vacant bed.")
+    if body.move_in.isoformat() < today_iso():
+        raise HTTPException(422, "Choose today or a future move-in date.")
     async with db.atomic(pid):
         p = await _own_property(member, pid)
         if p["status"] != "active":
             raise HTTPException(409, "Property approval required")
-        r = await db.rooms.find_one({"property_id": pid, "id": body.room_id, "status": "active"})
         student = await db.users.find_one({"role": "student", "email": body.email.lower()})
         if not student:
             raise HTTPException(404, "Ask the student to register with this email first.")
-        if await db.stays.find_one({"student_id": student["user_id"], "status": {"$ne": "checked_out"}}):
+        uid = student["user_id"]
+        if await db.stays.find_one({"student_id": uid, "status": {"$ne": "checked_out"}}):
             raise HTTPException(409, "Student already has an active stay.")
-        if not r or body.bed > r["beds_total"] or body.move_in.isoformat() < today_iso():
-            raise HTTPException(422, "Check the selected bed and move-in date.")
+        if await db.bookings.find_one({"student_id": uid, "property_id": pid, "status": {"$in": OPEN_BOOKINGS}}):
+            raise HTTPException(409, "This student already has an open request or invitation.")
+        rooms, _, free, slots = await vacancies(pid)
+        eligible = [r for r in rooms if free[r["id"]] and slots[group_key(pid, group_for(r))] > 0]
+        if body.room_id:
+            r = next((r for r in eligible if r["id"] == body.room_id and body.bed in free[r["id"]]), None)
+        else:
+            groups = {group_key(pid, group_for(r)): r for r in eligible}
+            if not body.room_group and len(groups) > 1:
+                raise HTTPException(422, "Choose the room type and rate to offer.")
+            r = (groups.get(group_key(pid, body.room_group.model_dump())) if body.room_group
+                 else next(iter(groups.values()), None))
+        if not r:
+            raise HTTPException(409, "This vacancy is no longer available. Refresh the listing.")
         terms = quote(p, r)
         if (body.expected_rent is not None and body.expected_rent != terms["rent_amount"]) or (
             body.expected_deposit is not None and body.expected_deposit != terms["deposit_amount"]
         ):
             raise HTTPException(409, "Pricing changed. Refresh before inviting the student.")
-        stays = await db.stays.find({"room_id": r["id"], "status": {"$ne": "checked_out"}}).to_list(None)
-        if await db.bookings.find_one(
-            {"student_id": student["user_id"], "property_id": pid, "status": "new"}
-        ):
-            raise HTTPException(409, "Respond to this student's open request first.")
-        if body.bed in bed_map(r, stays) or await db.bookings.find_one(
-            {
-                "status": {"$in": ["invited", "holding"]},
-                "$or": [
-                    {"room_id": r["id"], "bed": body.bed},
-                    {"student_id": student["user_id"], "property_id": pid},
-                ],
-            }
-        ):
-            raise HTTPException(409, "Bed occupied or invitation already pending")
         b = Booking(
-            property_id=pid,
-            property_name=p["name"],
-            owner_id=p["owner_id"],
-            student_id=student["user_id"],
-            student_name=student["full_name"],
-            student_email=student["email"],
-            room_number=r["room_number"],
-            room_id=r["id"],
-            room_type_pref=r["room_type"],
-            move_in_date=body.move_in.isoformat(),
-            created_at=now_iso(),
+            property_id=pid, property_name=p["name"], owner_id=p["owner_id"], student_id=uid,
+            student_name=student["full_name"], student_email=student["email"], room_id=body.room_id,
+            room_number=r["room_number"] if body.room_id else "", room_type_pref=r["room_type"],
+            move_in_date=body.move_in.isoformat(), created_at=now_iso(), status="invited",
         )
-        await db.bookings.insert_one(
-            {
-                **b.model_dump(),
-                "source": "owner",
-                "house_rules": p.get("rules", {}).get("house_rules", []),
-                "status": "invited",
-                "bed": body.bed,
-                "quote": terms,
-            }
-        )
-        await booking_event(
-            b.model_dump(),
-            f"You're invited to room {b.room_number}, bed {body.bed} from {body.move_in}. Review the offer in My Stay.",
-        )
-        await notify(
-            b.student_id,
-            "Room invitation",
-            f"{p['name']} · Room {b.room_number} · Bed {body.bed}",
-            "/student/stay",
-        )
+        record = {**b.model_dump(), "source": "owner", "house_rules": p.get("rules", {}).get("house_rules", []),
+                  "bed": body.bed, "quote": terms, "survey_required": body.survey_required,
+                  "room_group": None if body.room_id else group_for(r)}
+        await db.bookings.insert_one(record)
+        place = (f"Room {b.room_number} · Bed {body.bed} reserved" if body.room_id
+                 else f"{category(r)} · {r['beds_total']} per room · Bed assigned later")
+        survey = "Compatibility survey " + ("required" if body.survey_required else "optional")
+        await booking_event(record, f"Invitation from {body.move_in} · {place}. {survey}. Review in My Stay.")
+        await notify(uid, "Hostel invitation", f"{p['name']} · {place} · {survey}", "/student/stay?invitation=" + b.id)
         return {"id": b.id}
 
 
@@ -542,7 +561,7 @@ async def respond(bid: str, body: Decision, member: dict = Depends(current_membe
     b = await db.bookings.find_one({"id": bid, "student_id": member["user_id"], "status": "invited"})
     if not b:
         raise not_found()
-    async with db.atomic(b["property_id"]):
+    async with db.atomic(b["property_id"]), db.atomic("resident:" + member["user_id"]):
         if not body.accept:
             await decide(b, ["invited"])
             await notify(
@@ -563,15 +582,51 @@ async def respond(bid: str, body: Decision, member: dict = Depends(current_membe
         p = await db.properties.find_one({"id": b["property_id"], "status": "active"})
         if not p:
             raise HTTPException(409, "Property must be active")
-        await booking_event(b, "Offer accepted.", student=True)
-        if b["quote"]["deposit_amount"]:
-            await db.bookings.update_one(
-                {"id": bid}, {"$set": {"offer_signature": body.signature.strip(), "accepted_at": now_iso()}}
-            )
-            return await hold_deposit(p, b)
-        return await _allocate(
-            b, p, Allocation(room_id=b["room_id"], bed=b["bed"]), signature=body.signature.strip()
-        )
+        if await db.stays.find_one({"student_id": b["student_id"], "status": {"$ne": "checked_out"}}) or (
+            await db.bookings.find_one({"student_id": b["student_id"], "status": {"$in": ["accepted", "holding"]}})
+        ):
+            raise HTTPException(409, "Resolve the current stay or accepted reservation first.")
+        if b.get("room_group") and not await available_options(b, p, compare=False):
+            raise HTTPException(409, "No vacancy remains for this offer. Contact the owner for another option.")
+        accepted = {"offer_signature": body.signature.strip(), "accepted_at": now_iso()}
+        if b.get("source") == "owner":
+            await clear_invitation_alert(b)
+            done = completed_profile(await db.roommate_profiles.find_one({"student_id": b["student_id"]}))
+            accepted.update(survey_completed=done, survey_pending=bool(b.get("survey_required") and not done))
+        deposit = bool(b["quote"]["deposit_amount"])
+        if not deposit:
+            accepted["status"] = "accepted"
+        await db.bookings.update_one({"id": bid, "status": "invited"}, {"$set": accepted})
+        b.update(accepted)
+        waiting = b.get("survey_pending")
+        progress = " ".join(filter(None, [
+            "Compatibility survey required before allocation." if waiting else "",
+            "Complete the deposit for owner review." if deposit else "",
+            "Awaiting owner allocation." if not deposit and not waiting else "",
+        ]))
+        await booking_event(b, "Offer accepted. " + progress, student=True)
+        if deposit:
+            result = await hold_deposit(p, b)
+        else:
+            result = {**b, **accepted}
+            await notify(b["owner_id"], "Invitation accepted", b["student_name"] + " · " + progress,
+                         f"/owner/properties/{b['property_id']}?tab=requests")
+        if waiting:
+            await notify(b["student_id"], "Complete the compatibility survey", b["property_name"],
+                         "/student/roommates?invitation=" + bid)
+        return result
+
+
+@router.post("/student/invitations/{bid}/withdraw")
+async def withdraw(bid: str, member: dict = Depends(current_member)):
+    b = await db.bookings.find_one({"id": bid, "student_id": member["user_id"], "status": "accepted"})
+    if not b:
+        raise not_found()
+    async with db.atomic(b["property_id"]):
+        await decide(b, ["accepted"], "Withdrawn by tenant")
+        await notify(b["owner_id"], "Invitation withdrawn", b["student_name"],
+                     f"/owner/properties/{b['property_id']}?tab=requests")
+    return {"ok": True}
 
 
 async def hold_deposit(p, b):
@@ -581,11 +636,13 @@ async def hold_deposit(p, b):
     async with db.atomic("resident:" + b["student_id"]):
         if await db.stays.find_one(
             {"student_id": b["student_id"], "status": {"$ne": "checked_out"}}
-        ) or await db.bookings.find_one({"student_id": b["student_id"], "status": "holding"}):
+        ) or await db.bookings.find_one({"student_id": b["student_id"], "status": {"$in": ["holding", "accepted"]}}):
             raise HTTPException(409, "You already have a stay or a deposit reservation.")
         await submit_profile(b)
-        choice = Allocation(room_id=b["room_id"], bed=b["bed"]) if b.get("bed") else Allocation()
-        placement = await select_bed(b, p, choice)
+        placement = {}
+        if not b.get("room_group"):
+            choice = Allocation(room_id=b["room_id"], bed=b["bed"]) if b.get("bed") else Allocation()
+            placement = await select_bed(b, p, choice)
         pay = Payment(
             student_id=b["student_id"],
             student_name=b["student_name"],
@@ -604,7 +661,7 @@ async def hold_deposit(p, b):
         if not result.modified_count:
             raise HTTPException(409, "Request changed. Refresh your bookings.")
         await booking_event(
-            b, f"Bed reserved. Profile submitted for a ₹{pay.amount:,.2f} deposit.", student=True
+            b, f"Capacity reserved. Profile submitted for a ₹{pay.amount:,.2f} deposit.", student=True
         )
         await notify(
             b["owner_id"],

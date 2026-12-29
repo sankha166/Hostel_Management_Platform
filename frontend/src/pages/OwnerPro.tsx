@@ -1,3 +1,4 @@
+import { bookingLabel, placement } from "@/lib/invitations";
 import { ownerDashboardQuery } from "@/lib/dashboardQueries";
 import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { Loading } from "@/components/Loading";
@@ -95,9 +96,9 @@ function RequestRow({ b }: { b: Booking }) {
   return (
     <div className="flex items-start gap-3 border-b border-line py-3 last:border-0" data-testid={`overview-request-${b.id}`}>
       <ProfilePhoto src={b.avatar_url} />
-      <div className="min-w-0 flex-1"><TenantProfileButton target={{propertyId:b.property_id,studentId:b.student_id,name:b.student_name,avatar:b.avatar_url}} className="text-left text-sm font-semibold text-ink hover:text-violet-brand">{b.student_name}</TenantProfileButton><p className="truncate text-xs text-ink-2">{b.property_name}</p><p className="text-xs text-ink-2">Booking Request{b.room_number && ` · Room ${b.room_number}`}</p></div>
+      <div className="min-w-0 flex-1"><TenantProfileButton target={{propertyId:b.property_id,studentId:b.student_id,name:b.student_name,avatar:b.avatar_url}} className="text-left text-sm font-semibold text-ink hover:text-violet-brand">{b.student_name}</TenantProfileButton><p className="truncate text-xs text-ink-2">{b.property_name}</p><p className="text-xs text-ink-2">{b.source === "owner" ? "Invitation" : "Booking request"} · {placement(b)}</p></div>
       <div className="flex flex-col items-end gap-2">
-        <Pill tone="amber">{b.deposit_paid?"Paid":"Pending"}</Pill>
+        <Pill tone="amber">{bookingLabel(b)}</Pill>
         <Link className="btn-soft !px-3 !py-2 text-xs" to={"/owner/properties/"+b.property_id+"?tab=requests"}>Review →</Link>
       </div>
     </div>

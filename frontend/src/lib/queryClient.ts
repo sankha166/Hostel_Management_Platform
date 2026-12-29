@@ -18,6 +18,7 @@ const ledgerKeys = new Set([
   "owner-dash",
   "owner-tenants",
   "owner-props",
+  "owner-prop",
   "student-dash",
   "student-payments",
   "dashboard-activity",

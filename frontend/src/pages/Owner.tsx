@@ -1,3 +1,4 @@
+import { bookingLabel, bookingStage, placement, surveyLabel } from "@/lib/invitations";
 import { ownerPaymentsQuery } from "@/lib/dashboardQueries";
 import { Loading } from "@/components/Loading";
 import { DashboardActivity } from "@/components/DashboardActivity";
@@ -65,8 +66,16 @@ function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
                 ? "Deposit reservation"
                 : "Booking request"}
           </span>
-          {b.status === "new" && (
-            <span className="rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-800">Pending</span>
+          {["new","invited","accepted","holding"].includes(b.status) && (
+            <span className={"fin-tag " + (bookingStage(b) === "allocate" ? "green" : "blue")}>
+              {bookingLabel(b)}
+            </span>
+          )}
+          {b.source === "owner" && ["invited","accepted","holding"].includes(b.status) && (
+            <span className={"rounded-lg px-2 py-1 text-xs " + (b.survey_pending
+              ? "bg-amber-500/15 text-amber-800 dark:text-amber-300" : "bg-lav-3 text-ink-2")}>
+              {surveyLabel(b)}{b.deposit_paid && " · Deposit paid"}
+            </span>
           )}
         </div>
         {b.message && <p className="rounded-lg bg-lav-3 px-3 py-2 break-words">{b.message}</p>}
@@ -86,7 +95,7 @@ function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
             {fmtDate(b.move_in_date)}
           </span>
           <span>
-            {b.property_name} {b.room_number && " · Room " + b.room_number} {b.bed && " · Bed " + b.bed}
+            {b.property_name} · {placement(b)}
           </span>
           {b.quote && (
             <span>
@@ -96,7 +105,19 @@ function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
         </div>
       </div>
       <ChatLink id={b.conversation_id}/>
-      {b.status==="holding"&&b.deposit_paid?<Allocation b={b}/>:b.status === "holding" && (payment?.review_pending || payment?.cash_request) ? (
+      {b.status === "accepted" || (b.status === "holding" && b.deposit_paid) ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {b.survey_pending
+            ? <span className="text-sm text-ink-2">Waiting for the student’s survey</span>
+            : <Allocation b={b} />}
+          {b.status === "accepted" && (
+            <button className="btn-outline" disabled={act.isPending}
+              onClick={() => confirm("Cancel this accepted offer and release the place?") && act.mutate("reject")}>
+              Cancel offer
+            </button>
+          )}
+        </div>
+      ) : b.status === "holding" && (payment?.review_pending || payment?.cash_request) ? (
         <Link to={"?tab=payments&payment="+payment.id} className="btn-soft">
           {payment.review_pending ? "Review payment" : "Awaiting cash confirmation"}
         </Link>
@@ -108,7 +129,7 @@ function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
           disabled={act.isPending}
           onClick={() => confirm("Release this unpaid reservation?") && act.mutate("release")}
         >
-          Release unpaid bed
+          Release reservation
         </button>
         </div>
       ) : b.status === "invited" ? (
@@ -321,10 +342,10 @@ export function OwnerPropertyDetail() {
     );
   const myTenants = (tenants.data ?? []).filter((t) => t.property_id === id && t.status !== "checked_out");
   const myBookings = (bookings.data ?? []).filter((b) => b.property_id === id);
-  const stateOf=(b:Booking)=>b.status==="holding"&&b.deposit_paid?"allocate":b.status;
-  const scopedRequests=myBookings.filter(b=>(requestScope==="all"||requestScope===stateOf(b))&&
-    [b.student_name,b.student_email,b.room_number,b.phone].join(" ").toLowerCase().includes(requestQuery.toLowerCase().trim()));
-  const requestStates=[["all","All"],["new","New"],["holding","Deposit due"],["allocate","Ready to allocate"],["invited","Invited"],["approved","Approved"],["rejected","Closed"]];
+  const stateOf=bookingStage;
+  const scopedRequests=myBookings.filter(b=>(requestScope==="all"||(requestScope==="survey"?b.survey_pending:requestScope===stateOf(b)))&&
+    [b.student_name,b.student_email,placement(b),b.phone].join(" ").toLowerCase().includes(requestQuery.toLowerCase().trim()));
+  const requestStates=[["all","All"],["new","New"],["holding","Deposit due"],["survey","Survey pending"],["allocate","Ready to allocate"],["invited","Invited"],["approved","Approved"],["rejected","Closed"]];
   return (
     <div>
       {d.status !== "active" && (
@@ -393,7 +414,7 @@ export function OwnerPropertyDetail() {
               <div className="flex items-center gap-3"><span className="fin-mark violet"><Inbox size={19}/></span>
                 <div><h2 className="font-semibold">Booking requests</h2><p className="text-xs text-ink-2">{myBookings.filter(b=>["new","allocate"].includes(stateOf(b))).length} awaiting a decision</p></div></div>
               <input className="rn-field max-w-xs" aria-label="Search booking requests" value={requestQuery} onChange={e=>searchRequests(e.target.value)} placeholder="Find tenant or room"/>
-              <div className="flex w-full flex-wrap gap-2">{requestStates.map(([key,label])=><button className={"fin-control "+(requestScope===key?"selected":"")} aria-pressed={requestScope===key} key={key} onClick={()=>chooseScope(key)}>{label} · {key==="all"?myBookings.length:myBookings.filter(b=>stateOf(b)===key).length}</button>)}</div>
+              <div className="flex w-full flex-wrap gap-2">{requestStates.map(([key,label])=><button className={"fin-control "+(requestScope===key?"selected":"")} aria-pressed={requestScope===key} key={key} onClick={()=>chooseScope(key)}>{label} · {key==="all"?myBookings.length:myBookings.filter(b=>key==="survey"?b.survey_pending:stateOf(b)===key).length}</button>)}</div>
             </section>
             {!scopedRequests.length && <Empty title={myBookings.length?"No matching requests":"No requests yet"} />}
             {scopedRequests.map((b) => (
@@ -569,14 +590,14 @@ export function OwnerPropertyDetail() {
             <p className="font-bold text-ink">Roommate compatibility</p>
             <div className="mb-4 text-xs text-ink-2" data-testid="owner-compat-coverage">
               {compat.data
-                ? `${compat.data.tenants_with_quiz} of ${compat.data.tenants_total} tenants took the habits quiz · answers stay private, only match % is shown`
+                ? `${compat.data.tenants_with_quiz} of ${compat.data.tenants_total} tenants completed the compatibility survey · answers stay private, only match % is shown`
                 : compat.isError ? <button className="btn-outline" onClick={() => compat.refetch()}>Retry loading matches</button>
                 : <Loading label="Loading roommate matches" layout="rows" />}
             </div>
             {compat.data && compat.data.pairs.length === 0 && (
               <Empty
-                title="Not enough quiz answers yet"
-                hint="Pairs appear once at least two tenants complete the quiz."
+                title="Waiting for surveys"
+                hint="Pairs appear once at least two tenants complete the survey."
               />
             )}
             <div className="overflow-x-auto">

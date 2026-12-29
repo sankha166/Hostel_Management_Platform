@@ -153,18 +153,15 @@ export function Allocation({ b }: { b: Booking }) {
 }
 function AllocationDialog({ b, close }: { b: Booking; close: () => void }) {
   const url = "/owner/bookings/" + b.id;
-  const q = useQuery({ queryKey: ["choices", b.id], queryFn: () => apiGet<Option[]>(url + "/options") });
-  const [room, setRoom] = useState("");
-  const [bed, setBed] = useState(0);
+  const q = useQuery({ queryKey: ["choices", b.id], staleTime: 0, refetchInterval: 15000, queryFn: () => apiGet<Option[]>(url + "/options") });
+  // Keep an explicit selection stable when the order changes or a vacancy disappears.
+  const [room, setRoom] = useState(b.room_id ?? "");
+  const [bed, setBed] = useState(b.bed ?? 0);
   const [review, setReview] = useState("");
   const today = b.business_date ?? new Date().toISOString().slice(0, 10);
   const [start, setStart] = useState(b.move_in_date && b.move_in_date > today ? b.move_in_date : today);
-  const selected = room
-    ? q.data?.find((r) => r.room_id === room)
-    : (q.data?.find((r) => r.room_id === b.room_id) ?? q.data?.[0]);
-  const chosen =
-    bed ||
-    (selected?.room_id === b.room_id && b.bed && selected.beds.includes(b.bed) ? b.bed : selected?.beds[0]);
+  const selected = q.data?.find(r => r.room_id === room);
+  const chosen = bed && selected?.beds.includes(bed) ? bed : undefined;
   const invite = !!b.quote?.deposit_amount && !b.deposit_paid;
   const action = useAction(close);
   return (
@@ -189,13 +186,16 @@ function AllocationDialog({ b, close }: { b: Booking; close: () => void }) {
           <div>
             <h3 className="flex items-center gap-2 text-sm font-semibold">
               <Users size={17} />
-              Compatible rooms
+              Compare vacant rooms
+              <button type="button" className="fin-link ml-auto" disabled={q.isFetching} onClick={() => q.refetch()}>
+                {q.isFetching ? "Refreshing…" : "Refresh beds"}
+              </button>
             </h3>
             <p className="mt-1 text-xs text-ink-2">
               Available rooms with the same type, capacity and rate.{" "}
-              {selected?.quiz
-                ? "Highest average match first. Only completed quizzes count."
-                : "No student quiz on file."}
+              {!!q.data?.length && (q.data[0].quiz
+                ? "Ranked by average match. Only residents with a completed survey count."
+                : b.survey_required ? "A completed survey is required." : "Student survey unavailable. Choose a bed manually.")}
             </p>
           </div>
           {q.isError ? (
@@ -217,7 +217,7 @@ function AllocationDialog({ b, close }: { b: Booking; close: () => void }) {
                   }
                   onClick={() => {
                     setRoom(r.room_id);
-                    setBed(0);
+                    setBed(r.room_id === b.room_id && b.bed && r.beds.includes(b.bed) ? b.bed : 0);
                   }}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -226,16 +226,17 @@ function AllocationDialog({ b, close }: { b: Booking; close: () => void }) {
                     </span>
                     {r.match != null && (
                       <span className="rounded-lg bg-emerald-100 px-2 py-1 text-xs text-emerald-900">
-                        {r.match}% match
+                        {r.match}% average
                       </span>
                     )}
                   </div>
                   <p className="mt-1 text-xs">
-                    Floor {r.floor} · {r.beds.length} available {b.room_id === r.room_id && " · Requested"}
+                    Floor {r.floor} · {r.beds.length === 1 ? "Vacant bed" : "Vacant beds"} {r.beds.join(", ")}{b.room_id === r.room_id && (b.bed ? " · Reserved" : " · Requested")}
                   </p>
+                  {!r.roommates.length && <p className="mt-2 text-xs">No current roommates</p>}
                   {r.roommates.map((m, i) => (
                     <p key={i} className="mt-2 text-xs">
-                      {m.name} · {m.match != null ? m.match + "%" : "No match data"}
+                      {m.bed && "Bed " + m.bed + " · "}{m.name} · {m.match != null ? m.match + "%" : "No match data"}
                     </p>
                   ))}
                 </button>
@@ -247,9 +248,10 @@ function AllocationDialog({ b, close }: { b: Booking; close: () => void }) {
               Bed
               <select
                 className="rn-field mt-1"
-                value={chosen ?? ""}
+                disabled={!selected} value={chosen ?? ""}
                 onChange={(e) => setBed(+e.target.value)}
               >
+                <option value="">{selected ? "Select bed" : "Select room first"}</option>
                 {selected?.beds.map((n) => (
                   <option key={n} value={n}>
                     Bed {n}
@@ -275,6 +277,7 @@ function AllocationDialog({ b, close }: { b: Booking; close: () => void }) {
             className="btn-pill"
             disabled={
               action.isPending ||
+              q.isError || !q.isFetchedAfterMount || (b.survey_required && !selected?.quiz) ||
               !chosen ||
               !selected?.beds.includes(chosen) ||
               !start ||
@@ -292,7 +295,7 @@ function AllocationDialog({ b, close }: { b: Booking; close: () => void }) {
                     submitted_at: review,
                   }),
                 message: invite ? "Deposit offer sent" : "Room allocated and student notified",
-              })
+              }, { onError: () => void q.refetch() })
             }
           >
             {invite ? "Send deposit offer" : "Confirm room & check-in"}

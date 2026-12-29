@@ -35,7 +35,7 @@ const useDash = () => useQuery({ ...studentDashboardQuery, refetchInterval: 1500
 function NoStay() {
   const bookings=useQuery({queryKey:["my-bookings"],queryFn:()=>apiGet<{status:string}[]>("/student/bookings")})
   if (bookings.isLoading) return <Loading label="Checking bookings" layout="row" className="card-soft p-5" />;
-  if(bookings.data?.some(b=>b.status==="new"||b.status==="holding"||b.status==="invited"))return null
+  if(bookings.data?.some(b=>b.status==="new"||b.status==="holding"||b.status==="accepted"||b.status==="invited"))return null
 
   return <Empty icon={<Home className="h-5 w-5" />} title="You don't have an active stay yet" hint="Find a hostel and send a booking request — once the owner approves, your stay, rent and bills appear here." action={<Link to="/explore" className="btn-pill" data-testid="no-stay-explore-button">Explore Hostels</Link>} />;
 }
