@@ -149,7 +149,7 @@ async def owner_dashboard(member: dict = Depends(owner_member)):
     )
     for b in new_bookings:
         b["phone"] = people.get(b.get("student_id"), {}).get("phone", "")
-        if b.get("submitted") and b.get("status") == "holding" and not b.get("avatar_url"):
+        if b.get("submitted") and b.get("status") in ("holding", "accepted") and not b.get("avatar_url"):
             b["avatar_url"] = "/api/owner/bookings/" + b["id"] + "/submission/photo"
 
     return {

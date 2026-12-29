@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { Loading } from "@/components/Loading";
 import { useState } from "react";
@@ -28,7 +28,10 @@ export function RoommatesPage() {
   const bookings = useQuery({
     queryKey: ["my-bookings"], queryFn: () => apiGet<Booking[]>("/student/bookings"), refetchInterval: 15000,
   });
-  const offer = bookings.data?.find(b => b.source === "owner" && ["accepted", "holding"].includes(b.status));
+  const [params] = useSearchParams();
+  const id = params.get("invitation");
+  const offers = bookings.data?.filter(b => b.source === "owner" && ["invited", "accepted", "holding"].includes(b.status));
+  const offer = id ? offers?.find(b => b.id === id) : offers?.find(b => b.status !== "invited") ?? offers?.[0];
   const matches = useQuery({
     queryKey: ["roommates"], enabled: !!prof.data, retry: false,
     queryFn: () => apiGet<RoommateMatch[]>("/student/roommates"),
@@ -54,9 +57,9 @@ export function RoommatesPage() {
       {offer && (
         <section className="card-soft mb-4 flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
           <div>
-            <p className="font-semibold">{offer.property_name} · {prof.data ? "Survey complete" : offer.survey_required ? "Required before allocation" : "Optional survey"}</p>
+            <p className="font-semibold">{offer.property_name} · {prof.data ? "Survey complete" : offer.survey_required ? offer.status === "invited" ? "Required before acceptance" : "Required before allocation" : "Optional survey"}</p>
             <p className="mt-1 text-xs text-ink-2">
-              {prof.data ? "Your scores are available for room allocation." : "Help your owner compare available rooms and find compatible roommates."}
+              {prof.data ? offer.status === "invited" ? "Return to My Stay to accept the invitation." : "Your scores are available for room allocation." : "Help your owner compare available rooms and find compatible roommates."}
             </p>
           </div>
           <Link className="fin-link" to="/student/stay">Back to My Stay →</Link>

@@ -14,7 +14,7 @@ import type { Complaint } from "@/lib/types";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import type { Booking, Payment, Stay } from "@/lib/types";
+import type { Booking, Payment, Stay, RoommateProfile } from "@/lib/types";
 import { apiGet, apiPost } from "@/lib/api";
 import { fmtDate, inr } from "@/lib/format";
 import type { Room } from "@/lib/types";
@@ -86,7 +86,7 @@ export function Ledger({
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" });
   return (
     <>
-      {current && canCollectCash(current) && current.cash_collection_requested && (
+      {current && canCollectCash(current) && (current.cash_collection_requested || current.cash_request) && (
         <CashDialog options={[current]} close={close} />
       )}
       {target && (
@@ -448,7 +448,7 @@ export function Directory({
                               {reviews.length === count
                                 ? "In review"
                                 : charges.every((p) => p.cash_request)
-                                  ? "Awaiting tenant"
+                                  ? "Verify cash"
                                   : count + " due"}
                             </small>
                           )}
@@ -588,13 +588,13 @@ export function StudentActions() {
     refetchInterval: 15000,
   });
   const a = useAction();
-  const admission = useAdmission(
-    !!bookings.data?.some((b) => (b.status === "invited" && b.quote?.deposit_amount) || b.status === "holding"),
-  );
-  const actions = [
-    ...(bookings.data ?? []).filter((b) => b.status === "invited"),
-    ...(payments.data ?? []).filter((p) => p.cash_request && due(p)),
-  ];
+  const invitations = (bookings.data ?? []).filter(b => b.status === "invited");
+  const admission = useAdmission(!!bookings.data?.some(b => ["invited", "accepted", "holding"].includes(b.status)));
+  const survey = useQuery({
+    queryKey: ["roommate-profile"],
+    queryFn: () => apiGet<RoommateProfile | null>("/student/roommate-profile"),
+    enabled: invitations.some(b => b.source === "owner"),
+  });
   return (
     <>
       {(bookings.isError || payments.isError) && (
@@ -633,9 +633,21 @@ export function StudentActions() {
               <ChatLink id={b.conversation_id} />
             </div>
             <p className="text-sm">{placement(b)} · {inr(b.quote?.rent_amount)}/month · From {fmtDate(b.move_in_date)}</p>
-            <SurveyStep b={b} />
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-blue-500/10 p-3 text-sm">
+              <div className="min-w-48 flex-1">
+                <p className="font-semibold">{b.submitted ? "Awaiting owner review" : "Share your admission documents"}</p>
+                <p className="mt-1 text-xs text-ink-2">Your place is reserved. Rent{b.quote?.deposit_amount ? " and deposit" : ""} will appear after room assignment.</p>
+              </div>
+              {admission.data?.ready ? (
+                <button className="fin-link" disabled={a.isPending} onClick={() =>
+                  confirm("Share your current profile, emergency contacts and supporting documents with this owner?") &&
+                  a.mutate({run: () => apiPost("/student/bookings/" + b.id + "/submit"), message: "Documents shared"})
+                }>{b.submitted ? "Resubmit documents" : "Share documents"}</button>
+              ) : !b.submitted && <Link className="fin-link" to="/profile?return=/student/stay">Complete profile →</Link>}
+            </div>
+            {!b.survey_completed && <SurveyStep b={b} />}
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-2">
-              <p>{b.survey_pending ? "Your place is reserved until the owner confirms your bed." : "Your place is reserved. The owner will confirm your bed and check-in."}</p>
+              <span>{b.survey_completed && "✓ Compatibility survey complete"}</span>
               <button className="text-rose-600 dark:text-rose-300" disabled={a.isPending}
                 onClick={() => confirm("Withdraw from this offer and release your place?") && a.mutate({
                   run: () => apiPost("/student/invitations/" + b.id + "/withdraw"), message: "Offer withdrawn",
@@ -738,94 +750,81 @@ export function StudentActions() {
             </section>
           );
         })}
-      {actions.map((item) => {
-        const invite = "student_email" in item;
+      {invitations.map((item) => {
+        const ownerOffer = item.source === "owner";
+        const profileReady = !!admission.data?.ready;
+        const ready = profileReady && (!ownerOffer || !item.survey_required || !!survey.data);
         const answer = (accept: boolean, signature = "") =>
           a.mutate({
-            run: () =>
-              apiPost(invite ? "/student/invitations/" + item.id : "/student/payments/" + item.id + "/cash", {
-                accept,
-                signature,
-                request_id: "cash_request" in item ? item.cash_request : undefined,
-              }),
-            message: accept ? (invite ? "Invitation accepted" : "Cash payment confirmed") : (invite ? "Invitation declined" : "Payment disputed"),
+            run: () => apiPost("/student/invitations/" + item.id, {
+              accept, ...(ownerOffer ? {share_profile: accept} : {signature}),
+            }),
+            message: accept ? "Invitation accepted" : "Invitation declined",
           });
         return (
-          <form
-            key={item.id}
-            className="card-soft mb-5 grid gap-3 p-5 text-sm"
-            onSubmit={(e) => {
+          <form key={item.id} className="card-soft mb-5 grid gap-3 p-4 text-sm sm:gap-4 sm:p-5"
+            onSubmit={e => {
               e.preventDefault();
-              answer(true, String(new FormData(e.currentTarget).get("signature")));
-            }}
-          >
-            <h2 className="text-lg font-semibold">
-              {item.property_name} · {invite ? "Room invitation" : "Confirm cash payment"}
-            </h2>
-            {"student_email" in item ? (
+              if (ready && !a.isPending) answer(true, String(new FormData(e.currentTarget).get("signature") ?? ""));
+            }}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="min-w-0 flex-1 text-base font-semibold">{item.property_name} · Room invitation</h2>
+              <ChatLink id={item.conversation_id} />
+            </div>
+            <div>
+              <p className="font-medium">{placement(item)} · From {fmtDate(item.move_in_date)}</p>
+              <p className="mt-1 text-ink-2">{inr(item.quote?.rent_amount)}/month · {item.quote?.deposit_amount
+                ? inr(item.quote.deposit_amount) + " refundable deposit" : "No security deposit"}</p>
+            </div>
+            {ownerOffer ? (
               <>
-                <ChatLink id={item.conversation_id} />
-                {item.source === "owner" && (
-                  <div className="rounded-lg bg-blue-500/10 p-3">
-                    <strong>Compatibility survey · {item.survey_required ? "Required" : "Optional"}</strong>
-                    <p className="mt-1 text-xs text-ink-2">
-                      {item.survey_required ? "Complete the survey after acceptance. A previously completed survey also counts."
-                        : "After acceptance, you can take the survey to help the owner choose roommates."}
-                      {item.room_group && " A place is held only once you accept, subject to availability."}
-                    </p>
+                <div className="divide-y divide-line rounded-lg border border-line">
+                  <div className="flex flex-wrap items-center gap-3 p-3">
+                    <FileCheck2 className="text-blue-600" size={20} />
+                    <div className="min-w-40 flex-1">
+                      <p className="font-medium">Profile and documents</p>
+                      <p className="text-xs text-ink-2">{profileReady ? "All required details and documents are ready"
+                        : admission.data ? admission.data.completed + " of " + admission.data.total + " completed"
+                        : admission.isError ? "Couldn’t check your profile" : "Checking your profile…"}</p>
+                    </div>
+                    {admission.isError ? <button type="button" className="fin-link" onClick={() => admission.refetch()}>Retry</button>
+                      : <Link className="fin-link" to="/profile?return=/student/stay">{profileReady ? "Review" : "Complete profile"} →</Link>}
                   </div>
-                )}
-                {!!item.quote?.deposit_amount && <ProfileGate ready={admission.data?.ready} />}
-                <p>
-                  {placement(item)} · From {fmtDate(item.move_in_date)} · Rent{" "}
-                  {inr(item.quote?.rent_amount ?? 0)}/mo · Refundable deposit{" "}
-                  {inr(item.quote?.deposit_amount ?? 0)}
-                </p>
-                <p>
-                  {item.house_rules?.map((x, i) => (
-                    <span key={i} className="block">
-                      • {x}
-                    </span>
-                  ))}
-                  Rent is due by the 25th. Give 30 days’ notice before leaving. House rules apply. Dues and
-                  damages may be deducted from the deposit.
-                </p>
-                <p>
-                  {item.quote?.deposit_amount
-                    ? "Sign this offer to continue to the deposit. Allocation and agreement follow payment and document review."
-                    : "Sign to accept the offer. The owner confirms your bed and check-in before you sign the stay agreement."}
-                </p>
+                  <div className="flex flex-wrap items-center gap-3 p-3">
+                    <UsersRound className="text-blue-600" size={20} />
+                    <div className="min-w-40 flex-1">
+                      <p className="font-medium">Compatibility survey</p>
+                      <p className="text-xs text-ink-2">{survey.data ? "Completed" : item.survey_required ? "Required before acceptance" : "Optional"}</p>
+                    </div>
+                    {survey.isError ? <button type="button" className="fin-link" onClick={() => survey.refetch()}>Retry</button>
+                      : <Link className="fin-link" to={"/student/roommates?invitation=" + item.id}>{survey.data ? "Edit survey" : "Take survey"} →</Link>}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-blue-500/10 p-3 leading-relaxed">
+                  The owner reviews your documents and assigns a bed before you pay {item.quote?.deposit_amount ? "the deposit and rent" : "rent"}.
+                  {item.room_group && " Acceptance reserves a place if available."}
+                </div>
               </>
             ) : (
-              <p>
-                {item.description} · {inr(item.amount)}. Sign only if you handed this amount to the collector.
-              </p>
+              <>
+                <ProfileGate ready={admission.data?.ready} />
+                <p>Sign the offer to continue to the deposit and document review.</p>
+                <input className="rn-field max-w-sm" name="signature" required placeholder="Type your registered name to sign" />
+              </>
             )}
-            <input
-              className="rn-field max-w-sm"
-              name="signature"
-              required
-              placeholder="Type your registered name to sign"
-            />
-            <div className="flex gap-3">
-              <button
-                disabled={a.isPending || (invite && !!item.quote?.deposit_amount && !admission.data?.ready)}
-                className="btn-pill"
-              >
-                {invite
-                  ? item.quote?.deposit_amount
-                    ? "Accept & continue"
-                    : "Accept offer"
-                  : "I paid in cash"}
+            {!!item.house_rules?.length && <div>
+              <p className="font-medium">House rules</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-ink-2">{item.house_rules.map((rule, i) => <li key={i}>{rule}</li>)}</ul>
+            </div>}
+            {ownerOffer && <p className="text-xs leading-relaxed text-ink-2">
+              Accepting shares your admission profile, documents, blood group and guardian details with this owner.
+              Share guardian documents only with permission. Survey answers stay private.
+            </p>}
+            <div className="flex flex-wrap gap-3">
+              <button className="btn-pill" disabled={a.isPending || !ready}>
+                {ownerOffer ? "Accept & share profile" : "Accept & continue"}
               </button>
-              <button
-                type="button"
-                className="btn-outline"
-                disabled={a.isPending}
-                onClick={() => answer(false)}
-              >
-                {invite ? "Decline" : "Dispute"}
-              </button>
+              <button type="button" className="btn-outline" disabled={a.isPending} onClick={() => answer(false)}>Decline</button>
             </div>
           </form>
         );

@@ -28,7 +28,7 @@ import { toast } from "sonner";
 import { apiPut, errMsg } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
 import { fmtDate, inr, roomTypeLabel, stayLength } from "@/lib/format";
-import type { HostelReview, StudentDashboard } from "@/lib/types";
+import type { HostelReview, Payment, StudentDashboard } from "@/lib/types";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ContactOwner } from "./ContactOwner";
 
@@ -242,7 +242,17 @@ function Review({ stay: s }: { stay: CurrentStay }) {
   );
 }
 
-export function StayOverview({ stay: s, onTab }: { stay: CurrentStay; onTab: (tab: string) => void }) {
+export function StayOverview({ stay: s, payments, onTab }: {
+  stay: CurrentStay; payments?: Payment[]; onTab: (tab: string) => void;
+}) {
+  const charges = payments?.filter(pay => pay.stay_id === s.id && pay.status !== "waived") ?? [];
+  const deposit = charges.find(pay => pay.type === "deposit");
+  const rent = charges.find(pay => pay.type === "rent" && pay.status !== "paid");
+  const chargeLabel = (pay: Payment) => {
+    if (pay.status === "paid") return pay.manual && !pay.receipt_file ? "Paid · Receipt pending" : "Paid · View receipt";
+    if (pay.review_pending || pay.cash_request) return "Awaiting owner verification";
+    return pay.cash_collection_requested ? "Cash requested" : "Due " + fmtDate(pay.due_date);
+  };
   const p = s.property,
     photo = p?.images?.[0];
   const [broken, fail] = useState(false);
@@ -331,6 +341,12 @@ export function StayOverview({ stay: s, onTab }: { stay: CurrentStay; onTab: (ta
               <div>
                 <dt className="text-xs text-ink-2">{title}</dt>
                 <dd className="mt-1 text-sm font-semibold">{value}</dd>
+                {title === "Security deposit" && deposit && (
+                  <dd><button className="fin-link text-xs" onClick={() => onTab("bills")}>{chargeLabel(deposit)} →</button></dd>
+                )}
+                {title === "Monthly rent" && rent && (
+                  <dd><button className="fin-link text-xs" onClick={() => onTab("rent")}>{chargeLabel(rent)} →</button></dd>
+                )}
               </div>
             </div>
           ))}

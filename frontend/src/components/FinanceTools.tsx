@@ -148,12 +148,15 @@ function Evidence({p,kind}:{p:Payment;kind:"proof"|"approval"}) {
     {kind==="proof"&&<a href={url} download={pdf?"transfer-proof.pdf":"transfer-proof.jpg"} className="fin-link"><ArrowDownToLine size={15}/> Download {pdf?"proof PDF":"proof photo"}</a>}
   </div>;
 }
-export function ReviewDialog({p,close}:{p:Payment;close:()=>void}) {
+export type CashOptions = { amount: number; manual: boolean; signature_required: boolean };
+
+export function ReviewDialog({p,close,cash}:{p:Payment;close:()=>void;cash?:CashOptions}) {
   const [strokes,sign]=useState<Stroke[]>([]),[file,setFile]=useState<File|null>(null);
   const [later,setLater]=useState(true),[reason,setReason]=useState(""),[returning,setReturning]=useState(false);
   const [version,setVersion]=useState(""), [password,setPassword]=useState("");
-  const active=!!p.review_pending;
-  const saved=usePaymentSignature(active);
+  const active=!!cash || !!p.review_pending;
+  const needsSignature = !cash || cash.signature_required;
+  const saved=usePaymentSignature(active && needsSignature);
   const usingSaved=!!version && saved.data?.version===version;
   function chooseSignature(id:string){
     setVersion(id);
@@ -161,47 +164,51 @@ export function ReviewDialog({p,close}:{p:Payment;close:()=>void}) {
     sign([]);
   }
   const review=useMutation({
-    mutationFn:async (accept:boolean)=>apiPost("/owner/payments/"+p.id+"/review",{
-      accept,reference:p.review_reference,review_id:p.review_id??"",note:accept?"":reason.trim(),
+    mutationFn:async (accept:boolean)=>apiPost("/owner/payments/"+p.id+(cash?"/record-cash":"/review"),{
+      ...(cash ? {...cash,received:true} : {accept,reference:p.review_reference,review_id:p.review_id??"",note:accept?"":reason.trim()}),
       strokes:accept&&!usingSaved?strokes:[],
       saved_signature_id:accept&&usingSaved?version:"",
       password:accept&&usingSaved?password:"",
       receipt:accept&&file&&!later?await fileData(file):"",
     }),
     onSuccess:(_,accept)=>{
-      toast.success(!accept?"Reference returned to tenant":p.manual&&later?"Approved · receipt due later":"Payment approved");
+      toast.success(!accept?"Reference returned to tenant":p.manual&&later?"Paid · receipt due later":cash?"Cash verified · tenant notified":"Payment approved");
       close();refreshPayments();
     },
     onError:e=>toast.error(errMsg(e,"Review could not be saved. Reopen the payment to check its status.")),
   });
   const rows=[
     ["Tenant",p.student_name],["Property",p.property_name],["Charge",p.description],
-    ["Due",fmtDate(p.due_date)],["Submitted",fmtDateTime(p.review_at||p.paid_date)],
+    ["Due",fmtDate(p.due_date)],["Room", p.room_number],
+    ...(!cash ? [
+    ["Submitted",fmtDateTime(p.review_at||p.paid_date)],
     ["Account",p.account_label],["Reference",p.review_reference||p.transaction_id],
-    ["Tenant confirmed cash",p.signature],["Tenant note",p.student_note],
+    ["Tenant note",p.student_note],
     ["Approval ID",p.approval_id],["Signature",p.approval_method==="saved"?"Saved signature":p.approval_method==="drawn"?"Signed on screen":""],
+    ] : []),
   ];
   return <Dialog open onOpenChange={v=>{if(!v&&!review.isPending)close()}}>
     <DialogContent className="!flex max-h-[94dvh] flex-col !gap-0 overflow-hidden !p-0 sm:!max-w-[880px]">
       <header className="fin-head flex items-center gap-3 border-b border-line p-5 pr-12">
         <ChargeMark type={p.type} compact/><div className="min-w-0 flex-1">
-          <DialogTitle className="text-lg font-semibold">{active?"Review payment":"Payment details"}</DialogTitle>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs"><MethodMark method={p.review_method||p.method}/><span>{p.period||p.rent_month}</span></div>
+          <DialogTitle className="text-lg font-semibold">{cash?"Verify cash collection":active?"Review payment":"Payment details"}</DialogTitle>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs"><MethodMark method={cash?"cash":p.review_method||p.method}/><span>{p.period||p.rent_month}</span></div>
         </div><strong className="text-lg tabular-nums sm:text-2xl">{inr(p.amount)}</strong>
       </header>
       <div className="min-h-0 overflow-y-auto">
         <div className="grid gap-5 p-5 md:grid-cols-2">
           <section className="min-w-0 space-y-4">
             <dl className="divide-y divide-line">{rows.map(([k,v])=>v?<div key={k} className="grid grid-cols-[34%_1fr] gap-3 py-2 text-sm"><dt className="text-ink-2">{k}</dt><dd className="break-words font-medium [overflow-wrap:anywhere]">{v}</dd></div>:null)}</dl>
-            <div>
+            {!cash && <div>
               <p className="mb-2 text-sm font-medium">Tenant payment proof</p>
               {p.proof_file?<Evidence p={p} kind="proof"/>:<p className="text-xs text-ink-2">No proof attached.</p>}
-            </div>
+            </div>}
             <PreviousAttachment p={p}/>
           </section>
           <section className="min-w-0 space-y-4">
-            {active?<><div className="fin-note"><CircleAlert size={18}/><p>{p.account_label?"Match the amount and reference against your bank or UPI statement before signing.":p.review_method==="cash"?"The tenant has countersigned. Check the cash you collected before signing.":"The gateway reported a successful payment. Check the transaction reference before signing."}</p></div>
+            {active?<><div className="fin-note"><CircleAlert size={18}/><p>{cash?"Only verify after receiving the full "+inr(p.amount)+" in cash. This marks the charge paid and notifies the tenant.":p.account_label?"Match the amount and reference against your bank or UPI statement before signing.":p.review_method==="cash"?"Check the cash you collected before signing.":"The gateway reported a successful payment. Check the transaction reference before signing."}</p></div>
             {returning?<label className="block font-medium">Reason for returning the reference<textarea className="rn-field mt-2 min-h-28" maxLength={250} value={reason} onChange={e=>setReason(e.target.value)} placeholder="Explain what the tenant needs to correct"/></label>:<>
+              {needsSignature && <>
               {saved.data?.version && <div className="fin-segment" role="group" aria-label="Signature method">
                 <button type="button" aria-pressed={!usingSaved} onClick={()=>{if(usingSaved)chooseSignature("")}}>Draw signature</button>
                 <button type="button" aria-pressed={usingSaved} onClick={()=>{if(!usingSaved)chooseSignature(saved.data!.version)}}>Use saved signature</button>
@@ -212,6 +219,7 @@ export function ReviewDialog({p,close}:{p:Payment;close:()=>void}) {
                 <p className="text-xs text-ink-2">Signing confirms you received {inr(p.amount)} from {p.student_name} for this charge.</p>
               </div> : <SignaturePad onChange={sign}/>}
               {saved.isError&&<button className="fin-link" onClick={()=>saved.refetch()}>Retry loading saved signature</button>}
+              </>}
               {p.manual?<div className="space-y-3"><p className="text-sm font-semibold">Manual receipt</p>
                 <div className="fin-segment">{["Upload now","Upload later"].map((v,i)=><button key={v} aria-pressed={later===(i===1)} onClick={()=>{if(i===1)setFile(null);setLater(i===1)}}>{v}</button>)}</div>
                 {later?<p className="text-xs text-ink-2">The payment will be marked paid. Find it under “Receipt due” until you send the receipt.</p>:<FilePicker file={file} onChange={setFile} label="Attach final receipt"/>}
@@ -225,9 +233,10 @@ export function ReviewDialog({p,close}:{p:Payment;close:()=>void}) {
         </div>
       </div>
       {active&&<footer className="flex flex-wrap items-center justify-end gap-3 border-t border-line p-4">
-        {p.account_label&&<button disabled={review.isPending} className="fin-control" onClick={()=>{chooseSignature("");setReturning(!returning)}}>{returning?"Back to approval":"Return with reason"}</button>}
-        <button className="btn-pill" disabled={review.isPending||(returning?!reason.trim():(usingSaved?!password:!strokes.length)||!!(p.manual&&!later&&!file))} onClick={()=>review.mutate(!returning)}>
-          {review.isPending?"Saving…":returning?"Send correction request":"Sign & approve"}<ChevronRight size={15}/>
+        {cash && <button className="btn-outline" disabled={review.isPending} onClick={close}>Cancel</button>}
+        {!cash&&p.account_label&&<button disabled={review.isPending} className="fin-control" onClick={()=>{chooseSignature("");setReturning(!returning)}}>{returning?"Back to approval":"Return with reason"}</button>}
+        <button className="btn-pill" disabled={review.isPending||(returning?!reason.trim():(needsSignature&&(usingSaved?!password:!strokes.length))||!!(p.manual&&!later&&!file))} onClick={()=>review.mutate(!returning)}>
+          {review.isPending?"Saving…":returning?"Send correction request":cash?(needsSignature?"Sign & verify cash":"Verify cash received"):"Sign & approve"}<ChevronRight size={15}/>
         </button>
       </footer>}
     </DialogContent>

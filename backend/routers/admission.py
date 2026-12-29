@@ -184,7 +184,7 @@ async def submit_profile(b):
     files = current.get("files", {})
     if not user or not summary(user, files)["ready"]:
         raise HTTPException(
-            422, "Complete your student profile and all five documents before reserving a bed."
+            422, "Complete your student profile and all five documents before continuing."
         )
     profile = {k: user[k] for k in required_fields(user)}
     profile["email"] = user.get("email", "")
@@ -204,7 +204,7 @@ async def submit_profile(b):
 
 async def submission(bid, member):
     b = await db.bookings.find_one(
-        {"id": bid, "owner_id": member["user_id"], "status": {"$in": ["holding", "approved"]}}
+        {"id": bid, "owner_id": member["user_id"], "status": {"$in": ["accepted", "holding", "approved"]}}
     )
     if not b:
         raise not_found()

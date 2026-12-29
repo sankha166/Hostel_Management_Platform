@@ -75,11 +75,12 @@ describe("Owner and tenant payment states",()=>{
     expect(render(<CollectionMark account={{kind:"upi"}}/>)).toContain("upi.svg");
     expect(render(<CollectionMark account={{kind:"qr",qr:"/9j/sample"}} expand/>)).toContain("data:image/jpeg;base64,/9j/sample");
   });
-  it("only offers cash collection for open, unconfirmed charges",()=>{
-    for(const p of [{...payment,review_pending:true},{...payment,cash_request:"req"},
+  it("only offers cash verification for open charges, including legacy requests",()=>{
+    for(const p of [{...payment,review_pending:true},
       {...payment,status:"paid" as const},{...payment,status:"waived" as const}]){
       expect(render(<CollectCash payments={[p]}/>)).toBe("");
     }
+    expect(render(<CollectCash payments={[{...payment,cash_request:"req"}]}/>)).toContain("Verify cash");
     const requested=render(<Ledger pays={[{...payment,cash_collection_requested:"2026-12-25"}]}/>);
     expect(requested).toContain("Cash requested");
     expect(requested).toContain("Collect cash");

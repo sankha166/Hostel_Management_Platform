@@ -107,7 +107,9 @@ function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
       <ChatLink id={b.conversation_id}/>
       {b.status === "accepted" || (b.status === "holding" && b.deposit_paid) ? (
         <div className="flex flex-wrap items-center gap-2">
-          {b.survey_pending
+          {b.status === "accepted" && !b.submitted
+            ? <span className="text-sm text-ink-2">Waiting for admission documents</span>
+            : b.survey_pending
             ? <span className="text-sm text-ink-2">Waiting for the student’s survey</span>
             : <Allocation b={b} />}
           {b.status === "accepted" && (
@@ -117,9 +119,9 @@ function BookingRow({ b, payment }: { b: Booking; payment?: Payment }) {
             </button>
           )}
         </div>
-      ) : b.status === "holding" && (payment?.review_pending || payment?.cash_request) ? (
+      ) : b.status === "holding" && payment?.review_pending ? (
         <Link to={"?tab=payments&payment="+payment.id} className="btn-soft">
-          {payment.review_pending ? "Review payment" : "Awaiting cash confirmation"}
+          Review payment
         </Link>
       ) : b.status === "holding" ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -345,7 +347,7 @@ export function OwnerPropertyDetail() {
   const stateOf=bookingStage;
   const scopedRequests=myBookings.filter(b=>(requestScope==="all"||(requestScope==="survey"?b.survey_pending:requestScope===stateOf(b)))&&
     [b.student_name,b.student_email,placement(b),b.phone].join(" ").toLowerCase().includes(requestQuery.toLowerCase().trim()));
-  const requestStates=[["all","All"],["new","New"],["holding","Deposit due"],["survey","Survey pending"],["allocate","Ready to allocate"],["invited","Invited"],["approved","Approved"],["rejected","Closed"]];
+  const requestStates=[["all","All"],["new","New"],["holding","Deposit due"],["survey","Survey pending"],["allocate","Review & allocate"],["invited","Invited"],["approved","Approved"],["rejected","Closed"]];
   return (
     <div>
       {d.status !== "active" && (

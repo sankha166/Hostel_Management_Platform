@@ -239,7 +239,7 @@ async def tenant_profile(pid: str, student_id: str, member: dict = Depends(owner
             for b in bookings
             if b.get("submitted")
             and (
-                b["status"] == "holding"
+                b["status"] in ("accepted", "holding")
                 or any(s["id"] == b.get("stay_id") and s["status"] != "checked_out" for s in stays)
             )
         ),

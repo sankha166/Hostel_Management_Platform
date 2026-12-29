@@ -266,84 +266,95 @@ async def request_collection(pid: str, member: dict = Depends(current_member)):
     return {"ok": True}
 
 
-@router.post("/owner/payments/{payment_id}/record-cash")
-async def record_cash(payment_id: str, member: dict = Depends(owner_member)):
-    pay = await db.payments.find_one({"id": payment_id}, {"_id": 0})
-    if not pay or (member["role"] != "admin" and pay["owner_id"] != member["user_id"]):
+class Approval(BaseModel):
+    saved_signature_id: str = Field(default="", max_length=64)
+    password: SecretStr = SecretStr("")
+    strokes: list[list[tuple[int, int]]] = Field(default_factory=list, max_length=100)
+    receipt: str = Field(default="", max_length=MAX_ENCODED)
+
+
+class CashCollection(Approval):
+    received: bool
+    amount: float = Field(gt=0, allow_inf_nan=False)
+    manual: bool
+    signature_required: bool
+
+
+async def check_saved_signature(body: Approval, uid):
+    # Password attempt accounting must survive a failed payment transaction.
+    if body.saved_signature_id:
+        if body.strokes:
+            raise HTTPException(422, "Choose one signature method")
+        await payment_signatures.confirm_password(uid, body.password)
+
+
+async def approval_files(body: Approval, member, *, signed=True):
+    """Apply the same receipt validation and owner signature checks to cash and transfers."""
+    mark = {
+        "approval_id": new_id(), "approval_method": "confirmed", "approved_at": now_iso(),
+        "approved_by": member["user_id"], "approver_name": member.get("full_name", "Property owner"),
+    }
+    if signed:
+        if body.saved_signature_id:
+            signature = await payment_signatures.approval_mark(member["user_id"], body.saved_signature_id)
+        else:
+            signature = render_signature(body.strokes)
+        mark.update(approval_method="saved" if body.saved_signature_id else "drawn",
+                    approval_file=await save_attachment(db, signature))
+    receipt = None
+    if body.receipt:
+        receipt = await run_in_threadpool(normalize_document, decode_upload(body.receipt), as_pdf=True)
+    return mark, receipt
+
+
+async def cash_options(pid, member, *, collecting=False):
+    query = {"id": pid}
+    if member["role"] != "admin":
+        query["owner_id"] = member["user_id"]
+    pay = await db.payments.find_one(query)
+    if not pay:
         raise not_found()
-    async with db.atomic("payment:" + payment_id):
-        pay = await db.payments.find_one({"id": payment_id})
-        if (
-            pay["status"] not in ("pending", "overdue")
-            or pay.get("cash_request")
-            or pay.get("review_pending")
-        ):
-            raise HTTPException(409, "Already settled or awaiting confirmation")
-        await require_deposit_profile(pay)
-        if await db.payment_transactions.find_one(
-            {"ref_id": payment_id, "status": "initiated", "demo": False}
-        ):
-            raise HTTPException(409, "Resolve online checkout before collecting cash")
-        await db.payments.update_one(
-            {"id": payment_id},
-            {
-                "$set": {
-                    "cash_collection_requested": None,
-                    "cash_request": new_id(),
-                    "requested_at": now_iso(),
-                    "collector": member["user_id"],
-                }
-            },
-        )
-        await notify(
-            pay["student_id"],
-            "Confirm cash payment",
-            f"{pay['description']} · ₹{pay['amount']}",
-            student_link(pay),
-        )
-    return {"ok": True}
+    # An unresolved request from the old countersign flow must be verified by the owner too.
+    await check_open({**pay, "cash_request": None})
+    # Hold the property's settings stable until the outer payment transaction commits.
+    if collecting:
+        async with db.atomic(pay["property_id"]):
+            return pay, await cash_policy(pay)
+    return pay, await cash_policy(pay)
 
 
-class CashAnswer(BaseModel):
-    request_id: str
-    accept: bool
-    signature: str = Field(default="", max_length=120)
+async def cash_policy(pay):
+    prop = await db.properties.find_one({"id": pay["property_id"], "owner_id": pay["owner_id"]})
+    if not prop:
+        raise not_found()
+    rules = prop.get("rules", {})
+    return dict(amount=pay["amount"], signature_required=not rules.get("auto_verify", True),
+                manual=rules.get("receipt", {}).get("manual", False))
 
 
-@router.post("/student/payments/{pid}/cash")
-async def answer_cash(pid: str, body: CashAnswer, member: dict = Depends(current_member)):
+@router.get("/owner/payments/{pid}/cash-options")
+async def cash_details(pid: str, member: dict = Depends(owner_member)):
+    _, options = await cash_options(pid, member)
+    return options
+
+
+@router.post("/owner/payments/{pid}/record-cash")
+async def record_cash(pid: str, body: CashCollection, member: dict = Depends(owner_member)):
+    await check_saved_signature(body, member["user_id"])
+    if not body.received:
+        raise HTTPException(422, "Confirm receipt of the full cash amount.")
     async with db.atomic("payment:" + pid):
-        pay = await db.payments.find_one(
-            {
-                "id": pid,
-                "student_id": member["user_id"],
-                "cash_request": body.request_id,
-                "status": {"$in": ["pending", "overdue"]},
-            }
-        )
-        if not pay or not body.request_id:
-            raise not_found()
-        changes = {"cash_request": None, "cash_answered": now_iso()}
-        if body.accept:
-            if (
-                not body.signature.strip()
-                or body.signature.strip().casefold() != member["full_name"].strip().casefold()
-            ):
-                raise HTTPException(422, "Sign using your registered name")
-            send = await settle(pay, "cash", body.request_id)
-            changes["signature"] = body.signature.strip()
-        await db.payments.update_one({"id": pid}, {"$set": changes})
-        if not body.accept:
-            await notify(
-                pay["owner_id"],
-                "Cash disputed",
-                f"{pay['student_name']} · ₹{pay['amount']}",
-                f"/owner/properties/{pay['property_id']}?tab=payments",
-                "warning",
-            )
-    if body.accept and send:
+        pay, options = await cash_options(pid, member, collecting=True)
+        if any(getattr(body, key) != value for key, value in options.items()):
+            raise HTTPException(409, "The charge or payment settings changed. Reopen the payment.")
+        mark, receipt = await approval_files(body, member, signed=options["signature_required"])
+        await db.payments.update_one({"id": pid}, {"$set": {
+            **mark, "collector": member["user_id"], "cash_answered": None, "signature": "",
+        }})
+        send = await settle(pay, "cash", new_id(), verified=True, receipt=receipt)
+    if send:
         schedule_receipt(pid)
-    return {"ok": True}
+    return {"ok": True, "status": "paid", "receipt_pending": not send and not receipt}
 
 
 # ---- Stripe checkout --------------------------------------------------------
@@ -642,6 +653,11 @@ async def require_deposit_profile(pay):
             if not await db.booking_submissions.find_one({"id": pay["booking_id"]}):
                 raise HTTPException(409, "Submit your student profile in My Stay first.")
         else:
+            if pay.get("stay_id"):
+                reviewed = await db.bookings.find_one({"stay_id": pay["stay_id"], "student_id": pay["student_id"],
+                    "status": "approved", "submitted": True, "reviewed_at": {"$ne": None}})
+                if reviewed and reviewed.get("reviewed_at"):
+                    return
             from routers.admission import summary, vault
 
             user = await db.users.find_one({"user_id": pay["student_id"]})
@@ -661,11 +677,11 @@ async def check_open(pay, release=False):
 
 
 async def settle(pay, method, ref, verified=False, account=None, receipt=None):
-    """Single transition for gateway, countersigned cash and reviewed transfers under the payment lock."""
+    """Single transition for gateway, owner-verified cash and reviewed transfers under the payment lock."""
     if pay["status"] not in ("pending", "overdue"):
         return False
     prop = await db.properties.find_one({"id": pay["property_id"]}) or {}
-    if not account and not verified and pay.get("review_note"):
+    if not account and (not verified or method == "cash") and pay.get("review_note"):
         # An earlier returned transfer is no longer evidence for a different method.
         await db.payments.update_one(
             {"id": pay["id"]},
@@ -763,10 +779,22 @@ async def settle(pay, method, ref, verified=False, account=None, receipt=None):
             )
         },
     )
+    if pay["type"] == "deposit" and pay.get("stay_id"):
+        await db.notifications.update_many(
+            {"user_id": pay["student_id"], "link": "/student/stay?tab=bills&payment=" + pay["id"]},
+            {"$set": {"read": True}},
+        )
+    if pay.get("cash_collection_requested"):
+        await db.notifications.update_many(
+            {"user_id": pay["owner_id"], "title": "Cash collection requested",
+             "link": f"/owner/properties/{pay['property_id']}?tab=payments&payment={pay['id']}"},
+            {"$set": {"read": True}},
+        )
     await notify(
         pay["student_id"],
         "Payment confirmed",
-        f"{pay['property_name']} · ₹{pay['amount']}",
+        f"{pay['description']} · ₹{pay['amount']:,.2f}" + (" · Cash" if method == "cash" else "")
+        + (" · Receipt pending" if manual and not receipt else " · Receipt available"),
         student_link(pay),
         "success",
     )
@@ -880,12 +908,8 @@ async def transfer(pid: str, body: Transfer, member: dict = Depends(current_memb
     return {"ok": True}
 
 
-class Review(BaseModel):
-    saved_signature_id: str = Field(default="", max_length=64)
-    password: SecretStr = SecretStr("")
+class Review(Approval):
     review_id: str = Field(default="", max_length=100)
-    strokes: list[list[tuple[int, int]]] = Field(default_factory=list, max_length=100)
-    receipt: str = Field(default="", max_length=MAX_ENCODED)
     accept: bool
     reference: str
     note: str = Field(default="", max_length=250)
@@ -893,10 +917,8 @@ class Review(BaseModel):
 
 @router.post("/owner/payments/{pid}/review")
 async def review_payment(pid: str, body: Review, member: dict = Depends(owner_member)):
-    if body.accept and body.saved_signature_id:
-        if body.strokes:
-            raise HTTPException(422, "Choose one signature method")
-        await payment_signatures.confirm_password(member["user_id"], body.password)
+    if body.accept:
+        await check_saved_signature(body, member["user_id"])
     async with db.atomic("payment:" + pid):
         pay = await db.payments.find_one(
             {
@@ -922,27 +944,8 @@ async def review_payment(pid: str, body: Review, member: dict = Depends(owner_me
                 await booking_event(b, "Please check your deposit reference. " + body.note)
             await notify(pay["student_id"], "Check payment reference", body.note, student_link(pay))
             return {"ok": True}
-        if body.saved_signature_id:
-            signature = await payment_signatures.approval_mark(member["user_id"], body.saved_signature_id)
-        else:
-            signature = render_signature(body.strokes)
-        receipt = None
-        if body.receipt:
-            receipt = await run_in_threadpool(normalize_document, decode_upload(body.receipt), as_pdf=True)
-        approval_id = await save_attachment(db, signature)
-        await db.payments.update_one(
-            {"id": pid},
-            {
-                "$set": {
-                    "approval_id": new_id(),
-                    "approval_method": "saved" if body.saved_signature_id else "drawn",
-                    "approval_file": approval_id,
-                    "approved_at": now_iso(),
-                    "approved_by": member["user_id"],
-                    "approver_name": member.get("full_name", "Property owner"),
-                }
-            },
-        )
+        mark, receipt = await approval_files(body, member)
+        await db.payments.update_one({"id": pid}, {"$set": mark})
         send = await settle(pay, pay["review_method"], body.reference, verified=True, receipt=receipt)
     if send:
         schedule_receipt(pid)

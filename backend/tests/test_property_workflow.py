@@ -4,6 +4,7 @@ import os
 import base64
 from uuid import uuid4
 import pytest
+from tests.admission_helpers import complete_admission
 from fastapi.testclient import TestClient
 
 
@@ -57,42 +58,6 @@ def test_property_workflow(monkeypatch, deferred):
             row = next(p for p in rows if p["id"] == payment_id)
             return dict(review_id=row["review_id"], reference=row["review_reference"])
 
-        def complete():
-            import io
-            from PIL import Image
-
-            photo = io.BytesIO()
-            Image.new("RGB", (32, 32), "white").save(photo, format="PNG")
-            profile = dict(
-                phone="9800000001",
-                dob="2004-10-11",
-                gender="Other",
-                college="Test University",
-                course="CSE",
-                study_year="Year 2",
-                institute_type="College",
-                blood_group="Unknown",
-                state="West Bengal",
-                district="Kolkata",
-                pincode="700001",
-                college_state="West Bengal",
-                college_district="Kolkata",
-                college_pincode="700107",
-                college_city="Kolkata",
-                college_address="Campus Road",
-                guardian_relation="Father",
-                address="Test Road",
-                city="Kolkata",
-                guardian_name="Guardian",
-                guardian_phone="9900000001",
-            )
-            assert c.patch("/api/me", json=profile).is_success
-            for kind in ["photo", "guardian", "government", "institute", "signature"]:
-                assert c.post(
-                    "/api/student/admission/" + kind, files={"file": ("a.png", photo.getvalue(), "image/png")}
-                ).is_success
-            assert c.get("/api/student/admission").json()["ready"]
-
         def allocate(bid, **placement):
             url = "/api/owner/bookings/" + bid
             snapshot = c.get(url + "/submission").json()
@@ -144,37 +109,31 @@ def test_property_workflow(monkeypatch, deferred):
         bid = post(base + "/invite", {**invite, "survey_required": True})["id"]
         link = "/api/student/invitations/" + bid
         who = student
-        post(link, dict(accept=True, signature="wrong"), 422)
-        post(link, dict(accept=True, signature=student["full_name"]), 422)
-        complete()
-        held = post(link, dict(accept=True, signature=student["full_name"]))
-        assert held["status"] == "holding" and c.get("/api/student/stay").json() is None
-        assert held["survey_pending"] and bool(held.get("bed")) != deferred
-        session = post(
-            "/api/payments/checkout", dict(payment_id=held["payment_id"], origin_url="http://localhost:3000")
-        )
-        post("/api/payments/demo-complete", dict(session_id=session["session_id"]))
+        accept = dict(accept=True, share_profile=True)
+        post(link, accept, 422)
+        complete_admission(c)
+        post(link, accept, 422)
         who = owner
-        post("/api/owner/bookings/" + bid + "/approve", {}, 409)
-        post(
-            "/api/owner/payments/" + held["payment_id"] + "/review",
-            dict(
-                **review_fields(held["payment_id"]),
-                accept=True,
-                strokes=signature,
-                receipt=base64.b64encode(pdf.content).decode(),
-            ),
-        )
-        # Manual verification must still wait for a required survey.
-        placement = dict(room_id=room["id"], bed=2) if deferred else {}
         url = "/api/owner/bookings/" + bid
-        snapshot = c.get(url + "/submission").json()
-        post(url + "/approve", dict(reviewed=True, submitted_at=snapshot["submitted_at"], **placement), 409)
-        assert c.get(base).json()["pending_requests"] == 0
+        assert c.get(url + "/submission").status_code == 404
         who = student
         survey = dict(sleep="flexible", study="group", food="veg", cleanliness="tidy", noise="quiet")
         assert c.put("/api/student/roommate-profile", json=survey).is_success
+        post(link, dict(accept=True), 422)
+        accepted = post(link, accept)
+        assert accepted["status"] == "accepted" and accepted["survey_completed"]
+        assert not accepted.get("payment_id") and not c.get("/api/student/payments").json()
+        assert c.get("/api/student/stay").json() is None
+        placement = dict(room_id=room["id"], bed=2) if deferred else {}
         who = owner
+        snapshot = c.get(url + "/submission").json()
+        assert len(snapshot["documents"]) == 5
+        who = outsider
+        assert c.get(url + "/submission").status_code == 404
+        who = student
+        post("/api/student/bookings/" + bid + "/submit")
+        who = owner
+        post(url + "/approve", dict(reviewed=True, submitted_at=snapshot["submitted_at"], **placement), 409)
         assert c.get(base).json()["pending_requests"] == 1
         sid = allocate(bid, **placement)
         who = student
@@ -183,6 +142,17 @@ def test_property_workflow(monkeypatch, deferred):
         assert c.get("/api/pdf/agreement/" + sid).content.startswith(b"%PDF")
         charges = c.get("/api/student/payments").json()
         assert sorted(x["amount"] for x in charges) == [800, 4500]
+        assert all(x["stay_id"] == sid and x["status"] == "pending" for x in charges)
+        deposit = next(x["id"] for x in charges if x["type"] == "deposit")
+        assert c.get("/api/student/payments/" + deposit + "/accounts").is_success
+        who = owner
+        deposit_path = "/api/owner/payments/" + deposit
+        config = c.get(deposit_path + "/cash-options").json()
+        assert config == dict(amount=800, manual=True, signature_required=True)
+        post(deposit_path + "/record-cash", dict(**config, received=True, strokes=signature,
+                                                receipt=base64.b64encode(pdf.content).decode()))
+        who = student
+        assert c.get("/api/pdf/receipt/" + deposit).content == pdf.content
         pay = next(x["id"] for x in charges if x["amount"] == 4500)
         request = "/api/student/payments/" + pay + "/request-cash"
         post(request)
@@ -195,21 +165,18 @@ def test_property_workflow(monkeypatch, deferred):
         assert c.get(base).json()["rooms"][0]["beds"] == {"2": sid}
         assert c.delete(base).status_code == 409
         assert c.delete("/api/owner/rooms/" + room["id"]).status_code == 409
-        post("/api/owner/payments/" + pay + "/record-cash")
-        assert c.get("/api/receipts/" + pay).status_code == 409
-        assert c.get("/api/pdf/receipt/" + pay).status_code == 409
-        req = next(x for x in c.get("/api/owner/payments").json() if x["id"] == pay)["cash_request"]
-        body = dict(accept=True, signature=student["full_name"], request_id=req)
-        action = "/api/student/payments/" + pay + "/cash"
-        who = other
-        post(action, body, 404)
+        path = "/api/owner/payments/" + pay + "/record-cash"
+        fields = dict(received=True, amount=4500, manual=True, signature_required=True)
+        who = outsider
+        post(path, fields, 404)
         who = student
-        post(action, body)
-        post(action, body, 404)
+        post(path, fields, 403)
         who = owner
-        # Auto-verification is off. A tenant countersignature alone must not release a receipt.
-        fields = review_fields(pay)
-        path = "/api/owner/payments/" + pay + "/review"
+        post(path, {**fields, "received": False}, 422)
+        post(path, {**fields, "amount": 250}, 409)
+        post(path, {**fields, "signature_required": False}, 409)
+        post(path, fields, 422)
+        assert c.get("/api/pdf/receipt/" + pay).status_code == 409
         mark = "/api/owner/payment-signature"
         assert c.get(mark).json()["version"] == ""
         setup = dict(action="save", password=password, strokes=signature)
@@ -221,12 +188,18 @@ def test_property_workflow(monkeypatch, deferred):
         who = outsider
         assert c.get(mark).json() == {"version": ""}
         who = owner
-        fields.update(accept=True, password=password, saved_signature_id=current["version"])
+        fields.update(password=password, saved_signature_id=current["version"])
         post(path, {**fields, "password": "incorrect"}, 403)
         post(path, {**fields, "saved_signature_id": old_version}, 409)
         post(path, {**fields, "receipt": "broken"}, 422)
-        post(path, fields)
-        post(path, fields, 404)
+        assert post(path, fields)["receipt_pending"]
+        post(path, fields, 409)
+        who = student
+        paid = next(x for x in c.get("/api/student/payments").json() if x["id"] == pay)
+        assert paid["method"] == "cash" and paid["status"] == "paid" and not paid.get("cash_request")
+        assert paid["approved_by"] == owner["user_id"] and not paid["review_pending"]
+        assert c.get("/api/pdf/receipt/" + pay).status_code == 409
+        who = owner
         post(mark, dict(action="remove", password=password, version=current["version"]))
         assert c.get(mark).json()["version"] == ""
         approval = "/api/payments/" + pay + "/document/approval"
@@ -251,7 +224,7 @@ def test_property_workflow(monkeypatch, deferred):
         assert listing["house_rules"] == rules["house_rules"] and "room_number" not in listing["rooms"][0]
         post("/api/bookings", {**quote, "expected_rent": 1}, 409)
         post("/api/bookings", quote, 422)
-        complete()
+        complete_admission(c)
         hold = post("/api/bookings", quote)
         assert hold["status"] == "holding" and not c.get("/api/properties/" + pid).json()["rooms"]
         post("/api/bookings/" + hold["id"] + "/release")
@@ -364,6 +337,16 @@ def test_property_workflow(monkeypatch, deferred):
             assert c.get("/api/receipts/" + key).json() == summary
             assert c.get(receipt_url).content.startswith(b"%PDF")
             who = owner
+        bill = post("/api/owner/payments", dict(type="water", stay_id=sid, due_date=today_iso(),
+                                                description="Water", amount=60))
+        key = bill["id"]
+        path = "/api/owner/payments/" + key
+        config = c.get(path + "/cash-options").json()
+        assert config == dict(amount=60, manual=False, signature_required=False)
+        assert post(path + "/record-cash", dict(received=True, **config))["status"] == "paid"
+        who = student
+        assert c.get("/api/pdf/receipt/" + key).content.startswith(b"%PDF")
+        who = owner
         post("/api/owner/stays/" + x["id"] + "/checkout", status=409)
         assert post("/api/owner/payments/generate-rents")["created"] == 0
         rules["receipt"]["manual"] = False

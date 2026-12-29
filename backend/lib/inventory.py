@@ -152,7 +152,7 @@ async def attach_students(rows, contact=False):
     for row in rows:
         person = by_id.get(row.get("student_id"), {})
         row["avatar_url"] = person.get("avatar_url", "")
-        if contact and row.get("submitted") and row.get("status") == "holding" and not row["avatar_url"]:
+        if contact and row.get("submitted") and row.get("status") in ("holding", "accepted") and not row["avatar_url"]:
             row["avatar_url"] = "/api/owner/bookings/" + row["id"] + "/submission/photo"
         if contact:
             row["phone"] = person.get("phone", "")

@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { useAction, due } from "./PropertyPanels";
 
-export const paymentStatus = (p: Payment) => p.review_pending ? "Under review" : p.cash_request ? "Awaiting confirmation" : p.cash_collection_requested ? "Cash requested" : p.status[0].toUpperCase() + p.status.slice(1);
+export const paymentStatus = (p: Payment) => p.review_pending ? "Under review" : p.cash_request ? "Verify cash" : p.cash_collection_requested ? "Cash requested" : p.status[0].toUpperCase() + p.status.slice(1);
 export function paymentMethod(p:Payment){
   const method = p.review_pending?p.review_method:p.cash_request||p.cash_collection_requested?"cash":p.method;
   const labels:Record<string,string>={stripe:"Online checkout",cash:"Cash",wallet:"Wallet",demo:"Demo",upi:"UPI",bank:"Bank transfer",qr:"QR transfer"};
@@ -82,7 +82,7 @@ export function TenantProfileDialog({ target, onClose, initialTab=0 }: {target:T
   const q=useQuery({queryKey:["tenant-profile",target.propertyId,target.studentId],queryFn:()=>apiGet<Snapshot>(`/owner/properties/${encodeURIComponent(target.propertyId)}/tenant-profile/${encodeURIComponent(target.studentId)}`)});
   const action=useAction();
   const x=q.data, r=x?.resident, s=x?.stays.find(v=>v.id===stayId) ?? x?.stays.find(v=>v.status!=="checked_out") ?? x?.stays[0];
-  const application=x?.bookings.find(b=>b.status==="holding")??x?.bookings.find(b=>b.stay_id===s?.id&&b.status==="approved")
+  const application=x?.bookings.find(b=>b.status==="holding"||b.status==="accepted")??x?.bookings.find(b=>b.stay_id===s?.id&&b.status==="approved")
   const month=new Date().toLocaleDateString("en-US",{month:"short",year:"numeric",timeZone:"Asia/Kolkata"});
   const pays=x?.payments ?? [], stayPays=s?pays.filter(p=>p.stay_id===s.id):pays;
   const rent=stayPays.find(p=>p.type==="rent"&&p.rent_month===month&&p.status!=="waived");
@@ -131,7 +131,7 @@ export function TenantProfileDialog({ target, onClose, initialTab=0 }: {target:T
             </div>
           </div>}
           {tab===1&&<Panel title="Payment history · this property" icon={<CreditCard size={18}/>}><div className="mb-4 flex justify-end"><button className="btn-outline !py-2" onClick={()=>exportPayments(pays,"tenant-payments.csv")}><ArrowDownToLine size={15}/> Export CSV</button></div><HistoryTable pays={pays}/></Panel>}
-          {tab===2&&<Panel title="Stay documents" icon={<ShieldCheck size={18}/>}><div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-4"><div><p className="font-medium">Rental agreement</p><p className="mt-1 text-xs text-ink-2">{s?s.agreement_signed?"Signed "+fmtDate(s.agreement_signed):"Signature pending":"No stay allocated"}</p></div>{s&&<button className="btn-outline" onClick={agreement}>Download PDF</button>}</div>{application?.submitted&&(application.status==="holding"||s?.status!=="checked_out")?<div className="mt-4"><StudentSubmission bid={application.id}/></div>:<p className="mt-4 text-xs text-ink-2">No admission documents shared for this stay.</p>}</Panel>}
+          {tab===2&&<Panel title="Stay documents" icon={<ShieldCheck size={18}/>}><div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-4"><div><p className="font-medium">Rental agreement</p><p className="mt-1 text-xs text-ink-2">{s?s.agreement_signed?"Signed "+fmtDate(s.agreement_signed):"Signature pending":"No stay allocated"}</p></div>{s&&<button className="btn-outline" onClick={agreement}>Download PDF</button>}</div>{application?.submitted&&(["holding","accepted"].includes(application.status)||s?.status!=="checked_out")?<div className="mt-4"><StudentSubmission bid={application.id}/></div>:<p className="mt-4 text-xs text-ink-2">No admission documents shared for this stay.</p>}</Panel>}
           {tab===3&&<Panel title="Activity log" icon={<History size={18}/>}><div className="space-y-4">{activity.map(a=><div key={a.id} className="border-l-2 border-blue-200 pl-4"><p className="text-xs text-ink-2">{fmtDate(a.date)}</p><p className="mt-1 font-medium">{a.text}</p><p className="text-xs text-ink-2">{a.detail}</p></div>)}{!activity.length&&<p className="text-ink-2">No recorded activity.</p>}</div></Panel>}
         </>}
       </div>

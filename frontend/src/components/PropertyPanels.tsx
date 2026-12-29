@@ -597,13 +597,13 @@ function InvitationForm({
               {room && <p className="mb-1 font-semibold">{inr(rent)}/month · {deposit ? inr(deposit) + " deposit" : "No deposit"}</p>}
               <p className="text-xs leading-relaxed text-ink-2">
                 {fixed ? "This bed is reserved when you send the invitation." : "A place is reserved when the student accepts, subject to availability."}
-                {" "}Confirm the final bed in Requests after acceptance{deposit ? ", payment and document review" : ""}.
+                {" "}Review documents and assign a bed in Requests. Charges appear after allocation.
               </p>
             </div>
             <div>
               {toggle("Compatibility survey", ["Optional", "Required"], required, setRequired)}
               <p className="mt-2 text-xs leading-relaxed text-ink-2">
-                {required ? "The student must complete the survey before allocation. An existing survey counts." : "You can assign a bed even if the student skips the survey."}
+                {required ? "The student must complete the survey before accepting. An existing survey counts." : "You can assign a bed even if the student skips the survey."}
                 {" "}You’ll see match percentages for current residents. Answers stay private.
               </p>
             </div>

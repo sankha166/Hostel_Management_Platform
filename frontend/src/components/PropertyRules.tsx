@@ -73,12 +73,12 @@ export function PropertyRules({ p }: { p: OwnerPropertyDetail }) {
               [
                 "quick",
                 "Quick accommodation",
-                "Allow direct deposits when a bed is available. You still review documents and assign the room after payment. Without a deposit, quick bookings are allocated immediately.",
+                "For student-initiated bookings, allow direct deposits or instant allocation if no deposit is due. Your invitations always require document review and room assignment before payment.",
               ],
               [
                 "auto_verify",
                 "Auto-verify payments",
-                "Approve successful gateway payments and tenant-confirmed cash automatically. Turn off to sign each approval. Direct bank and UPI transfers always require review.",
+                "Approve gateway payments automatically. Owners always confirm cash received. Turn off to require an owner signature for both. Direct bank and UPI transfers always require review.",
               ],
               [
                 "reminders",

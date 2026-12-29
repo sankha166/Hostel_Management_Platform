@@ -280,17 +280,14 @@ async def approve_booking(
                 raise HTTPException(409, "The student must complete the compatibility survey before allocation.")
             if b.get("room_group") and (not choice.room_id or not choice.bed):
                 raise HTTPException(422, "Choose a vacant room and bed.")
-        if b["status"] == "accepted":
-            return await _allocate(b, p, choice)
-        if b["status"] == "holding":
-            pay = await db.payments.find_one({"id": b["payment_id"], "booking_id": b["id"], "status": "paid"})
-            if not pay:
-                raise HTTPException(409, "Verify the deposit before allocating a room")
-            if not choice.reviewed or not await db.booking_submissions.find_one(
-                {"id": booking_id, "submitted_at": choice.submitted_at}
-            ):
-                raise HTTPException(409, "Review the submitted student details and documents first.")
-            return await _allocate(b, p, choice, prepaid=pay["id"])
+        if b["status"] in ("accepted", "holding"):
+            prepaid = None
+            if b["status"] == "holding":
+                pay = await db.payments.find_one({"id": b["payment_id"], "booking_id": b["id"], "status": "paid"})
+                if not pay:
+                    raise HTTPException(409, "Verify the deposit before allocating a room")
+                prepaid = pay["id"]
+            return await _allocate(b, p, choice, prepaid=prepaid)
         if not b.get("room_id"):
             raise HTTPException(409, "Ask the student to choose a room type or send a specific invitation.")
         if (b.get("quote") or {}).get("deposit_amount"):
@@ -326,11 +323,14 @@ async def _allocate(b, p, choice, prepaid=None):
     student = await db.users.find_one({"user_id": b["student_id"], "role": "student"})
     if not student:
         raise not_found()
-    if prepaid:
+    invitation = b["status"] == "accepted" and b.get("source") == "owner"
+    if prepaid or invitation:
         snapshot = await db.booking_submissions.find_one({"id": booking_id})
+        if not choice.reviewed or not snapshot or snapshot["submitted_at"] != choice.submitted_at:
+            raise HTTPException(409, "Review the latest student profile and supporting documents first.")
         student = {**student, **snapshot["profile"]}
     terms = b.get("quote") or quote(p, room)
-    if terms["deposit_amount"] and not prepaid:
+    if terms["deposit_amount"] and not (prepaid or invitation):
         raise HTTPException(409, "Security deposit must be confirmed before check-in.")
     async with db.atomic("resident:" + b["student_id"]):
         if await db.bookings.find_one({"student_id": b["student_id"], "id": {"$ne": b["id"]},
@@ -394,8 +394,8 @@ async def _allocate(b, p, choice, prepaid=None):
                 "bed": bed,
                 "move_in_date": stay.check_in,
                 "student_name": stay.student_name,
-                "reviewed_at": now_iso() if prepaid else None,
-                "reviewed_by": b["owner_id"] if prepaid else None,
+                "reviewed_at": now_iso() if prepaid or invitation else None,
+                "reviewed_by": b["owner_id"] if prepaid or invitation else None,
                 "room_id": room["id"],
                 "room_number": room["room_number"],
                 "decided_at": now_iso(),
@@ -404,11 +404,10 @@ async def _allocate(b, p, choice, prepaid=None):
     )
     text = (
         f"Room {room['room_number']} · Bed {bed} allocated from {stay.check_in}. "
-        f"Rent ₹{stay.rent_amount:,.2f}/month. Open My Stay for the agreement and rules."
+        f"Rent ₹{stay.rent_amount:,.2f}/month. Open My Stay for rent, the agreement and rules."
     )
     await booking_event(b, text)
-    # first rent due now
-    await _create_first_rent(stay, prepaid)
+    await _create_stay_charges(stay, prepaid)
     await notify(stay.student_id, "Room allocated", text, "/student/stay", "success")
     if not stay.agreement_signed:
         await notify(stay.student_id, "Agreement ready for review",
@@ -423,7 +422,7 @@ async def _allocate(b, p, choice, prepaid=None):
     return {"ok": True, "stay_id": stay.id, "room_number": room["room_number"]}
 
 
-async def _create_first_rent(stay: "Stay", prepaid=None) -> None:
+async def _create_stay_charges(stay: "Stay", prepaid=None) -> None:
     from models.nexus import Payment
     from lib.util import month_label
 
@@ -446,7 +445,17 @@ async def _create_first_rent(stay: "Stay", prepaid=None) -> None:
         await db.payments.insert_one(pay.model_dump())
     if prepaid:
         await db.payments.update_one({"id": prepaid}, {"$set": {"stay_id": stay.id}})
-        return
+    elif stay.deposit_amount:
+        # A stay charge has no pending booking to release or allocate when paid.
+        deposit = Payment(
+            student_id=stay.student_id, student_name=stay.student_name, owner_id=stay.owner_id,
+            property_id=stay.property_id, property_name=stay.property_name, stay_id=stay.id,
+            type="deposit", description="Security deposit", amount=stay.deposit_amount,
+            due_date=stay.check_in or today_iso(), created_at=now_iso(),
+        )
+        await db.payments.insert_one(deposit.model_dump())
+        await notify(stay.student_id, "Security deposit due",
+                     f"{stay.property_name} · ₹{deposit.amount:,.2f}", "/student/stay?tab=bills&payment=" + deposit.id)
 
 
 @router.post("/owner/bookings/{booking_id}/reject")
@@ -546,13 +555,14 @@ async def invite(pid: str, body: Invite, member: dict = Depends(owner_member)):
         place = (f"Room {b.room_number} · Bed {body.bed} reserved" if body.room_id
                  else f"{category(r)} · {r['beds_total']} per room · Bed assigned later")
         survey = "Compatibility survey " + ("required" if body.survey_required else "optional")
-        await booking_event(record, f"Invitation from {body.move_in} · {place}. {survey}. Review in My Stay.")
+        await booking_event(record, f"Invitation from {body.move_in} · {place}. {survey}. Complete your profile and documents, then accept in My Stay. Charges follow room allocation.")
         await notify(uid, "Hostel invitation", f"{p['name']} · {place} · {survey}", "/student/stay?invitation=" + b.id)
         return {"id": b.id}
 
 
 class Decision(BaseModel):
     accept: bool
+    share_profile: bool = False
     signature: str = Field(default="", max_length=120)
 
 
@@ -571,10 +581,11 @@ async def respond(bid: str, body: Decision, member: dict = Depends(current_membe
                 f"/owner/properties/{b['property_id']}?tab=requests",
             )
             return {"ok": True}
-        if (
-            not body.signature.strip()
-            or body.signature.strip().casefold() != member["full_name"].strip().casefold()
-        ):
+        owner_offer = b.get("source") == "owner"
+        if owner_offer:
+            if not body.share_profile:
+                raise HTTPException(422, "Accept and share your profile and supporting documents first.")
+        elif not body.signature.strip() or body.signature.strip().casefold() != member["full_name"].strip().casefold():
             raise HTTPException(422, "Sign with your registered name.")
         b = await db.bookings.find_one({"id": bid, "student_id": member["user_id"], "status": "invited"})
         if not b:
@@ -588,33 +599,25 @@ async def respond(bid: str, body: Decision, member: dict = Depends(current_membe
             raise HTTPException(409, "Resolve the current stay or accepted reservation first.")
         if b.get("room_group") and not await available_options(b, p, compare=False):
             raise HTTPException(409, "No vacancy remains for this offer. Contact the owner for another option.")
-        accepted = {"offer_signature": body.signature.strip(), "accepted_at": now_iso()}
-        if b.get("source") == "owner":
-            await clear_invitation_alert(b)
+        accepted = {"accepted_at": now_iso()}
+        if owner_offer:
+            await submit_profile(b)
             done = completed_profile(await db.roommate_profiles.find_one({"student_id": b["student_id"]}))
-            accepted.update(survey_completed=done, survey_pending=bool(b.get("survey_required") and not done))
-        deposit = bool(b["quote"]["deposit_amount"])
-        if not deposit:
-            accepted["status"] = "accepted"
-        await db.bookings.update_one({"id": bid, "status": "invited"}, {"$set": accepted})
-        b.update(accepted)
-        waiting = b.get("survey_pending")
-        progress = " ".join(filter(None, [
-            "Compatibility survey required before allocation." if waiting else "",
-            "Complete the deposit for owner review." if deposit else "",
-            "Awaiting owner allocation." if not deposit and not waiting else "",
-        ]))
-        await booking_event(b, "Offer accepted. " + progress, student=True)
-        if deposit:
-            result = await hold_deposit(p, b)
-        else:
-            result = {**b, **accepted}
-            await notify(b["owner_id"], "Invitation accepted", b["student_name"] + " · " + progress,
+            if b.get("survey_required") and not done:
+                raise HTTPException(422, "Complete the compatibility survey before accepting this invitation.")
+            await clear_invitation_alert(b)
+            accepted.update(status="accepted", submitted=True, survey_completed=done, survey_pending=False)
+            await db.bookings.update_one({"id": bid, "status": "invited"}, {"$set": accepted})
+            await booking_event(b, "Invitation accepted. Profile and documents shared for room allocation.", student=True)
+            await notify(b["owner_id"], "Review tenant documents", b["student_name"] + " · " + b["property_name"],
                          f"/owner/properties/{b['property_id']}?tab=requests")
-        if waiting:
-            await notify(b["student_id"], "Complete the compatibility survey", b["property_name"],
-                         "/student/roommates?invitation=" + bid)
-        return result
+            return {**b, **accepted}
+
+        # A student-initiated deposit offer retains the existing deposit-first process.
+        accepted["offer_signature"] = body.signature.strip()
+        await db.bookings.update_one({"id": bid, "status": "invited"}, {"$set": accepted})
+        await booking_event(b, "Offer accepted. Complete the deposit for owner review.", student=True)
+        return await hold_deposit(p, {**b, **accepted})
 
 
 @router.post("/student/invitations/{bid}/withdraw")
@@ -675,11 +678,11 @@ async def hold_deposit(p, b):
 @router.post("/student/bookings/{bid}/submit")
 async def submit_again(bid: str, member: dict = Depends(current_member)):
     """Support reservations made before document checks and student corrections."""
-    b = await db.bookings.find_one({"id": bid, "student_id": member["user_id"], "status": "holding"})
+    b = await db.bookings.find_one({"id": bid, "student_id": member["user_id"], "status": {"$in": ["accepted", "holding"]}})
     if not b:
         raise not_found()
     async with db.atomic(b["property_id"]):
-        if not await db.bookings.find_one({"id": bid, "status": "holding"}):
+        if not await db.bookings.find_one({"id": bid, "status": b["status"]}):
             raise HTTPException(409, "Reservation already resolved")
         await submit_profile(b)
         await db.bookings.update_one({"id": bid}, {"$set": {"submitted": True}})

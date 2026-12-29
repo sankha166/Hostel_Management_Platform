@@ -11,7 +11,9 @@ const labels = {
   survey: "Survey pending", allocate: "Ready to allocate", approved: "Allocated", rejected: "Closed",
 };
 
-export const bookingLabel = (b: Booking) => labels[bookingStage(b)];
+export const bookingLabel = (b: Booking) => b.status === "accepted"
+  ? !b.submitted ? "Documents pending" : b.survey_pending ? labels.survey : "Review & allocate"
+  : labels[bookingStage(b)];
 export const surveyLabel = (b: Booking) =>
   b.survey_completed ? "Survey complete" : b.survey_required ? "Survey required" : "Survey optional";
 

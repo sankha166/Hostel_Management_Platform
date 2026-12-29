@@ -93,7 +93,7 @@ export function PayButton({
   const cash=useMutation({
     mutationFn:()=>apiPost(url+"/request-cash"),
     onSuccess:()=>{
-      toast.success("Owner notified. Confirm payment after handing over the cash.");
+      toast.success("Owner notified. The payment updates when the owner verifies the cash.");
       reset();
       refreshPayments();
     },
@@ -117,7 +117,7 @@ export function PayButton({
   if (p.review_pending || p.cash_request)
     return (
       <span className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-        {p.review_pending ? "Awaiting owner verification" : "Confirm cash above"}
+        Awaiting owner verification
       </span>
     );
   return (
@@ -191,7 +191,7 @@ export function PayButton({
                   {data.cash_requested?<p className="fin-tag teal"><Banknote size={15}/> Cash collection requested</p>:
                     <button type="button" className="fin-control w-full" disabled={cash.isPending||pay.isPending}
                       onClick={()=>cash.mutate()}><Banknote size={17}/> {cash.isPending?"Requesting…":"Request cash collection"}</button>}
-                  <p className="text-xs text-ink-2">Your owner records the cash when you hand it over. You’ll then be asked to confirm the amount with your registered name.</p>
+                  <p className="text-xs text-ink-2">After you hand over the cash, your owner verifies it. Check My Stay for the payment status and receipt.</p>
                 </div>}
               </>
             )

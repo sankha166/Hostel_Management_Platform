@@ -4,6 +4,7 @@ import os
 from uuid import uuid4
 
 import pytest
+from tests.admission_helpers import complete_admission
 from fastapi.testclient import TestClient
 
 
@@ -64,7 +65,7 @@ def test_survey_allocation(monkeypatch):
             return call(base + "/invite", dict(**offer, email=person["email"], survey_required=required))["id"]
 
         def accept(bid, status=200):
-            return call("/student/invitations/" + bid, dict(accept=True, signature=who["full_name"]), status)
+            return call("/student/invitations/" + bid, dict(accept=True, share_profile=True), status)
 
         def left():
             return sum(item["beds_left"] for item in call("/properties/" + pid)["rooms"])
@@ -79,8 +80,13 @@ def test_survey_allocation(monkeypatch):
         who = bob
         accept(a, 404)
         who = alice
+        accept(a, 422)
+        complete_admission(c)
+        accept(a, 422)
+        assert left() == 2
+        assert c.put("/api" + survey, json=answers).is_success
         pending = accept(a)
-        assert pending["status"] == "accepted" and pending["survey_pending"]
+        assert pending["status"] == "accepted" and not pending["survey_pending"]
         assert not pending.get("room_id") and not pending.get("bed") and left() == 1
         assert call("/student/stay") is None and not call("/student/payments")
         assert c.put("/api" + survey, json={"food": "veg"}).status_code == 422
@@ -88,12 +94,13 @@ def test_survey_allocation(monkeypatch):
         call(url + "/options", status=404)
         who = owner
         call(url + "/approve", choice, 409)
-        assert call(base)["pending_requests"] == 0
+        assert call(base)["pending_requests"] == 1
         rates = dict(name="double", original={room["id"]: [5000, 2] for room in (r1, r2)}, price=5500)
         change = dict(name="Home", city="Kolkata", category_edits=[rates])
         assert c.patch("/api" + base, json=change).status_code == 409
         assert call(base)["rooms"][0]["rent_amount"] == 5000
         who = bob
+        complete_admission(c)
         assert not accept(b)["survey_pending"]
         assert left() == 0
         who = carol
@@ -108,7 +115,7 @@ def test_survey_allocation(monkeypatch):
         assert not any(a in n["link"] and not n["read"] for n in call("/notifications")["items"])
         who = owner
         alerts = call("/notifications")["items"]
-        assert sum(n["title"] == "Compatibility survey completed" for n in alerts) == 1
+        assert sum(n["title"] == "Review tenant documents" for n in alerts) == 2
         assert call(base)["pending_requests"] == 1
         assert call("/owner/dashboard")["pending_requests"] == 1
         choices = call(url + "/options")
@@ -117,6 +124,7 @@ def test_survey_allocation(monkeypatch):
         assert "early_bird" not in str(choices)
         call(url + "/approve", {}, 422)
         call(url + "/approve", dict(room_id=r2["id"], bed=1), 409)
+        choice.update(reviewed=True, submitted_at=call(url + "/submission")["submitted_at"])
         call(url + "/approve", choice)
         call(url + "/approve", choice, 409)
         who = alice
@@ -125,6 +133,7 @@ def test_survey_allocation(monkeypatch):
         assert len(call("/student/payments")) == 1
         # A completed survey counts, and withdrawing/cancelling releases capacity.
         who = carol
+        complete_admission(c)
         assert c.put("/api" + survey, json=answers).is_success
         assert accept(d)["survey_completed"] and left() == 0
         who = owner
@@ -136,5 +145,7 @@ def test_survey_allocation(monkeypatch):
         who = owner
         options = call("/owner/bookings/" + b + "/options")
         assert len(options) == 1 and options[0]["match"] is None
-        call("/owner/bookings/" + b + "/approve", dict(room_id=r1["id"], bed=2))
+        reviewed = call("/owner/bookings/" + b + "/submission")["submitted_at"]
+        call("/owner/bookings/" + b + "/approve", dict(room_id=r1["id"], bed=2,
+                                                      reviewed=True, submitted_at=reviewed))
         assert left() == 0

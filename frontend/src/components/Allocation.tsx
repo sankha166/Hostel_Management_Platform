@@ -1,5 +1,5 @@
 import { Loading } from "@/components/Loading";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BedDouble, FileCheck2, ExternalLink, MessageSquare, Users } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -52,8 +52,12 @@ export function StudentSubmission({
     queryFn: () => apiGet<Submission>(url),
     retry: false,
     staleTime: 0,
+    refetchInterval: onCheck ? 15000 : false,
   });
   const data = q.data;
+  useEffect(() => {
+    if (checked && checked !== data?.submitted_at) onCheck?.("");
+  }, [checked, data?.submitted_at, onCheck]);
   if (q.isLoading) return <Loading label="Loading submitted profile" layout="profile" className="py-4" />;
   if (!data) return (
     <p className="text-xs text-ink-2">Student documents unavailable. Ask the student to submit them from My Stay.</p>
@@ -83,6 +87,7 @@ export function StudentSubmission({
             ["state", "State"],
             ["pincode", "PIN"],
             ["college", "Institute"],
+            ["institute_type", "Institute type"],
             ["course", "Course"],
             ["study_year", "Study year"],
             ["college_address", "Campus"],
@@ -145,7 +150,7 @@ export function Allocation({ b }: { b: Booking }) {
     <>
       <button data-testid={"booking-approve-" + b.id} className="btn-pill gap-2" onClick={() => show(true)}>
         <BedDouble size={17} />
-        {b.deposit_paid ? "Review & allocate" : b.quote?.deposit_amount ? "Review request" : "Assign room"}
+        {b.status === "accepted" || b.deposit_paid ? "Review & allocate" : b.quote?.deposit_amount ? "Review request" : "Assign room"}
       </button>
       {open && <AllocationDialog b={b} close={() => show(false)} />}
     </>
@@ -162,7 +167,8 @@ function AllocationDialog({ b, close }: { b: Booking; close: () => void }) {
   const [start, setStart] = useState(b.move_in_date && b.move_in_date > today ? b.move_in_date : today);
   const selected = q.data?.find(r => r.room_id === room);
   const chosen = bed && selected?.beds.includes(bed) ? bed : undefined;
-  const invite = !!b.quote?.deposit_amount && !b.deposit_paid;
+  const invite = b.status === "new" && !!b.quote?.deposit_amount;
+  const reviewRequired = b.status === "accepted" || !!b.deposit_paid;
   const action = useAction(close);
   return (
     <Dialog open onOpenChange={(v) => !v && close()}>
@@ -176,7 +182,14 @@ function AllocationDialog({ b, close }: { b: Booking; close: () => void }) {
           </p>
         </header>
         <div className="min-h-0 space-y-4 overflow-y-auto pr-1">
-          {b.deposit_paid && <StudentSubmission bid={b.id} checked={review} onCheck={setReview} />}
+          {reviewRequired && <StudentSubmission bid={b.id} checked={review} onCheck={setReview} />}
+          {b.status === "accepted" && (
+            <div className="rounded-lg bg-blue-500/10 p-3 text-sm">
+              <p className="font-semibold">Due after allocation</p>
+              <p>First rent {inr(b.quote?.rent_amount)}{b.quote?.deposit_amount ? " · Security deposit " + inr(b.quote.deposit_amount) : ""}</p>
+              <p className="mt-1 text-xs text-ink-2">Choose any available bed below. Match scores are a guide.</p>
+            </div>
+          )}
           {invite && (
             <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
               This offer reserves a bed. The student must accept, submit their profile and pay{" "}
@@ -282,7 +295,7 @@ function AllocationDialog({ b, close }: { b: Booking; close: () => void }) {
               !selected?.beds.includes(chosen) ||
               !start ||
               start < today ||
-              (b.deposit_paid && !review)
+              (reviewRequired && !review)
             }
             onClick={() =>
               action.mutate({
