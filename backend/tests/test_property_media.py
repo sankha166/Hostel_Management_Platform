@@ -72,10 +72,16 @@ def test_public_variants_and_private_boundaries(monkeypatch):
             "content_type": "image/jpeg",
         }, raw.getvalue())
         path = "/api/public/images/" + fid + "?size=card"
-        assert client.get(path).content == raw.getvalue()
+        card = client.get(path)
+        assert card.headers["content-type"] == "image/webp"
+        assert len(card.content) < len(raw.getvalue())
+        assert client.get(path.split("?")[0]).content == raw.getvalue()
         with psycopg.connect(os.environ["KYC_TEST_DATABASE_URL"], autocommit=True) as conn:
+            stored = conn.execute("SELECT content FROM rn_listing_previews WHERE file_id = %s", (fid,)).fetchone()
+            assert bytes(stored[0]) == card.content
+            assert client.get(path).content == card.content
+            conn.execute("DELETE FROM rn_listing_previews WHERE file_id = %s", (fid,))
             assert prepare(conn)[1] == 0
-            assert client.get(path).content == raw.getvalue()
             assert prepare(conn, apply=True)[1] >= 1
             assert prepare(conn, apply=True)[1] == 0
             assert not conn.execute("SELECT 1 FROM rn_listing_previews WHERE file_id = %s", (private,)).fetchone()

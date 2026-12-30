@@ -15,7 +15,7 @@ from lib.notify import decision_email, notify, notify_admins
 from lib.owner_files import (DOC_TYPES, IMAGE_TYPES, MAX_BYTES, UPLOAD_API_VERSION,
                              configured_storage_backend, detect_content_type, read_owner_file,
                              storage_status, store_owner_file)
-from lib.property_media import encode_photo
+from lib.property_media import card_preview, encode_photo
 from lib.util import now_iso
 from models.nexus import FileRef, Kyc, KycIn, KycRevisionSubmit, OwnerProfileEdit, ReviewIn
 
@@ -75,6 +75,8 @@ async def upload_file(file: UploadFile = File(...), purpose: str = Form(...), me
                 "purpose": purpose, "complaint_id": None, "content_type": content_type,
                 "size": len(data), "original_filename": (file.filename or "")[:255],
                 "is_deleted": False, "created_at": now_iso()}
+    if purpose == "property_image":
+        metadata["photo_version"] = 1
     try:
         await store_owner_file(metadata, data, preview)
     except Exception as exc:
@@ -126,7 +128,16 @@ async def public_image(file_id: str, size: str = "full"):
     result = await db.public_photo(file_id, small=size == "card")
     if not result or result[1] not in IMAGE_TYPES:
         raise not_found()
-    data, mime = result
+    data, mime, original_only = result
+    if size == "card" and original_only and len(data) > 131072:
+        # A card request for a legacy photo pays the encoding cost only on a miss.
+        preview = await to_thread.run_sync(card_preview, data, limiter=_photo_limit)
+        if preview:
+            data, mime = preview, "image/webp"
+            try:
+                await db.save_listing_preview(file_id, preview)
+            except Exception as exc:
+                logger.warning("Could not retain listing preview (%s)", type(exc).__name__)
     return Response(content=data, media_type=mime, headers={
         "Cache-Control": "public, max-age=86400",
         "X-Content-Type-Options": "nosniff",

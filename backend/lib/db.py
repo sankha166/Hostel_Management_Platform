@@ -200,12 +200,13 @@ class PostgresDatabase:
                     (metadata["id"], _jsonb(metadata)),
                 )
 
-    async def public_photo(self, file_id: str, small: bool) -> tuple[bytes, str] | None:
+    async def public_photo(self, file_id: str, small: bool) -> tuple[bytes, str, bool] | None:
         """Check publication scope and retrieve the selected bytes in one round trip."""
         async with self.connection() as conn:
             row = await (await conn.execute("""
                 SELECT coalesce(p.content, f.content),
-                       CASE WHEN p.file_id IS NULL THEN f.content_type ELSE 'image/webp' END
+                       CASE WHEN p.file_id IS NULL THEN f.content_type ELSE 'image/webp' END,
+                       p.file_id IS NULL AND NOT (d.document ? 'photo_version')
                 FROM rn_documents d
                 JOIN rn_file_objects f ON f.file_id = d.record_key
                 LEFT JOIN rn_listing_previews p ON p.file_id = f.file_id AND %s
@@ -213,7 +214,20 @@ class PostgresDatabase:
                   AND d.document->>'purpose' = 'property_image'
                   AND d.document->'is_deleted' = 'false'::jsonb
             """, (small, file_id))).fetchone()
-        return (bytes(row[0]), row[1]) if row else None
+        return (bytes(row[0]), row[1], row[2]) if row else None
+
+    async def save_listing_preview(self, file_id: str, data: bytes) -> None:
+        """Only cache an immutable public upload that still exists."""
+        async with self.connection() as conn:
+            await conn.execute("""
+                INSERT INTO rn_listing_previews (file_id, content)
+                SELECT f.file_id, %s FROM rn_documents d
+                JOIN rn_file_objects f ON f.file_id = d.record_key
+                WHERE d.collection = 'files' AND d.record_key = %s
+                  AND d.document->>'purpose' = 'property_image'
+                  AND d.document->'is_deleted' = 'false'::jsonb
+                ON CONFLICT DO NOTHING
+            """, (data, file_id))
 
     async def discard_report_photo(self, uploader_id: str, file_id: str) -> bool:
         """Only discard this student's unattached PostgreSQL upload, serialized with submission."""
