@@ -6,7 +6,7 @@ import { Allocation, ChatLink } from "@/components/Allocation";
 import { CollectCash } from "@/components/CashCollection";
 import { ActivityHighlights } from "@/components/NotificationBell";
 import { ChargeMark } from "@/components/FinanceTools";
-import { ListFilter, Inbox } from "lucide-react";
+import { Inbox } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { Inventory, Overview } from "@/components/PropertyPanels";
 import { PropertyRules } from "@/components/PropertyRules";
@@ -15,13 +15,13 @@ import { TenantProfileButton } from "@/components/TenantProfile";
 import { Mail, Phone, CalendarDays } from "lucide-react";
 import { Person, Directory, Ledger } from "@/components/ResidentActions";
 import { sections } from "@/components/PropertyNav";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Building2, Check, Pencil, Plus, Trash2, X, Zap } from "lucide-react";
+import { Building2, Plus, X } from "lucide-react";
 import { RevenueChart } from "@/components/PortfolioCharts";
-import { apiDelete, apiGet, apiPatch, apiPost, errMsg } from "@/lib/api";
+import { apiGet, apiPatch, apiPost, errMsg } from "@/lib/api";
 import type {
   Booking,
   Complaint,
@@ -29,14 +29,11 @@ import type {
   OwnerDashboard,
   OwnerPropertyDetail,
   Payment,
-  Room,
-  RoomIn,
   Stay,
 } from "@/lib/types";
 import { Empty, PageHeader, Pill, StatCard, statusTone } from "@/components/shell";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { FALLBACK_IMG, fmtDate, inr, roomTypeLabel } from "@/lib/format";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { fmtDate, inr } from "@/lib/format";
 import { queryClient, refreshPayments, refreshRecords } from "@/lib/queryClient";
 import { useMe } from "@/lib/useMe";
 import { PhotoStrip } from "@/components/photos";
@@ -403,7 +400,7 @@ export function OwnerPropertyDetail() {
           />
         </TabsContent>
         <TabsContent value="tenants">
-          <Directory rooms={d.rooms}
+          <Directory rooms={d.rooms} propertyName={d.name}
             reports={comps.data ?? []}
             bookings={myBookings}
             tenants={myTenants}

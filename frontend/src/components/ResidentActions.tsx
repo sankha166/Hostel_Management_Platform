@@ -290,7 +290,9 @@ export function Directory({
   bookings,
   pays,
   rooms,
+  propertyName,
 }: {
+  propertyName?: string;
   rooms?: Room[];
   bookings: Booking[];
   reports: Complaint[];
@@ -346,8 +348,8 @@ export function Directory({
               </p>
             </div>
           </div>
-          <div className="flex flex-1 flex-wrap items-center justify-start gap-3 sm:justify-end">
-            <div className="relative min-w-[210px] flex-1 sm:max-w-xs">
+          <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:flex-1 md:justify-end">
+            <div className="relative min-w-[200px] flex-1 max-sm:basis-full sm:max-w-xs">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-2" size={15} />
               <input
                 type="search"
@@ -358,7 +360,7 @@ export function Directory({
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
-            {rooms && <InviteTenant rooms={rooms} bookings={bookings} />}
+            {rooms && <InviteTenant propertyName={propertyName} rooms={rooms} bookings={bookings} />}
             <div className="fin-segment" role="group" aria-label="Filter tenant balances">
               {["all", "dues", "clear"].map((k) => (
                 <button

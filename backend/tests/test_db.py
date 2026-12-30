@@ -28,7 +28,7 @@ async def test_insert_many_executes_with_async_cursor():
     connection_context.__aexit__ = AsyncMock(return_value=None)
 
     pool = SimpleNamespace(connection=MagicMock(return_value=connection_context))
-    collection = PostgresCollection(SimpleNamespace(_pool=pool), "properties")
+    collection = PostgresCollection(pool, "properties")
 
     result = await collection.insert_many([{"id": "one"}, {"id": "two"}])
 

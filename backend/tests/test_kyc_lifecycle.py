@@ -112,8 +112,7 @@ def test_upload_to_admin_decision(monkeypatch):
         assert status.headers["cache-control"] == "no-store"
         # Incorrect legacy provider configuration must be diagnosed without
         # sending any credentials or making an external network request.
-        monkeypatch.setenv("OWNER_FILE_STORAGE", "emergent")
-        monkeypatch.delenv("EMERGENT_LLM_KEY", raising=False)
+        monkeypatch.setenv("OWNER_FILE_STORAGE", "unsupported")
         status = c.get("/api/owner/files/status", headers=h(owner))
         assert status.json()["ready"] is False
         assert upload().status_code == 503

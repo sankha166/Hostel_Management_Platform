@@ -17,7 +17,6 @@ def portal(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", os.environ["KYC_TEST_DATABASE_URL"])
     monkeypatch.setenv("APP_ENV", "test")
     monkeypatch.setenv("APP_TZ", "Asia/Kolkata")
-    monkeypatch.delenv("EMERGENT_LLM_KEY", raising=False)
     from server import app
     from lib.authz import current_member
     from lib.db import db
@@ -76,7 +75,6 @@ def photo(fmt="PNG"):
 
 def test_photos_are_private_and_bound_to_one_report(portal, monkeypatch):
     from lib.db import db
-    from lib import owner_files
 
     c, switch, people, scope = portal
     reports = "/api/student/complaints"
@@ -147,7 +145,7 @@ def test_photos_are_private_and_bound_to_one_report(portal, monkeypatch):
         switch(name)
         assert c.get(photos + fid).status_code == 404
 
-    # Existing remote objects keep their locator, even when new files use PostgreSQL.
+    # A locator without local bytes must never be fetched from the network.
     switch("reporter")
     legacy = str(uuid4())
     c.portal.call(
@@ -161,10 +159,7 @@ def test_photos_are_private_and_bound_to_one_report(portal, monkeypatch):
             content_type="image/png",
         ),
     )
-    monkeypatch.setattr(
-        owner_files, "get_object", lambda path: (photo(), "image/png") if path == "old/photo.png" else None
-    )
-    assert c.get(photos + legacy).content == photo()
+    assert c.get(photos + legacy).status_code == 404
 
     async def offline(*args):
         raise OSError("storage failure")

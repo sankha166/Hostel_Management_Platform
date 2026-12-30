@@ -1,3 +1,4 @@
+import { InvitationDialog, type InvitationProps } from "./InvitationDialog";
 import { bookingLabel, bookingStage, groupFor, groupKey, invitationInventory } from "@/lib/invitations";
 import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { useState, type ReactNode } from "react";
@@ -25,7 +26,7 @@ import type {
   Payment,
   Booking,
 } from "@/lib/types";
-import { inr, FALLBACK_IMG } from "@/lib/format";
+import { inr } from "@/lib/format";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
 export const due = (p: Payment) => p.status === "pending" || p.status === "overdue";
@@ -349,6 +350,7 @@ export function Inventory({
                     className={style}
                     key={bed}
                     disabled={!available}
+                    aria-label={available ? "Invite tenant to room " + r.room_number + ", bed " + bed : undefined}
                     onClick={() => select({ r, bed })}
                   >
                     {content}
@@ -496,14 +498,13 @@ export function Inventory({
         </DialogContent>
       </Dialog>
       {invite && (
-        <InvitationForm rooms={p.rooms} bookings={bookings} initial={invite} close={() => select(null)} />
+        <InvitationForm propertyName={p.name} rooms={p.rooms} bookings={bookings} initial={invite} close={() => select(null)} />
       )}
     </div>
   );
 }
 
-type InvitationProps = { rooms: Room[]; bookings: Booking[] };
-export function InviteTenant({ rooms, bookings }: InvitationProps) {
+export function InviteTenant({ rooms, bookings, propertyName }: Omit<InvitationProps, "initial" | "close">) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -511,108 +512,20 @@ export function InviteTenant({ rooms, bookings }: InvitationProps) {
         <Plus size={16} />
         Invite tenant
       </button>
-      {open && <InvitationForm rooms={rooms} bookings={bookings} close={() => setOpen(false)} />}
+      {open && <InvitationForm propertyName={propertyName} rooms={rooms} bookings={bookings} close={() => setOpen(false)} />}
     </>
   );
 }
 
-function InvitationForm({
-  rooms,
-  bookings,
-  initial,
-  close,
-}: InvitationProps & { initial?: { r: Room; bed: number }; close: () => void }) {
-  const [fixed, setFixed] = useState(!!initial);
-  const [required, setRequired] = useState(false);
-  const [selected, choose] = useState(initial ? initial.r.id + ":" + initial.bed : "");
-  const action = useAction(close);
-  const { groups, beds } = invitationInventory(rooms, bookings);
-  const offers = Array.from(groups.entries()).filter(([, item]) => item.left > 0);
-  const value = selected || (!fixed && offers.length === 1 ? offers[0][0] : "");
-  const specific = fixed ? beds.find(item => item.key === value) : undefined;
-  const room = fixed ? specific?.room : offers.find(([key]) => key === value)?.[1].room;
-  const rent = room?.quote?.rent_amount ?? room?.rent_amount;
-  const deposit = room?.quote?.deposit_amount ?? 0;
-  const toggle = (label: string, options: string[], active: boolean, change: (v: boolean) => void) => (
-    <fieldset>
-      <legend className="mb-1.5 font-medium">{label}</legend>
-      <div className="grid grid-cols-2 gap-1 rounded-lg bg-lav-3 p-1">
-        {options.map((text, i) => (
-          <button type="button" key={text} aria-pressed={active === !!i} onClick={() => change(!!i)}
-            className={"rounded-lg px-2 py-2 font-medium transition-colors " +
-              (active === !!i ? "bg-blue-700 text-white shadow-sm" : "text-ink-2 hover:text-ink")}>
-            {text}
-          </button>
-        ))}
-      </div>
-    </fieldset>
-  );
+function InvitationForm(props: InvitationProps) {
+  const action = useAction(props.close);
   return (
-    <Dialog open onOpenChange={(v) => !v && close()}>
-      <DialogContent className="!max-w-[min(94vw,520px)] max-h-[92dvh] overflow-y-auto rounded-lg">
-        <DialogTitle>Invite a student</DialogTitle>
-        {!beds.length ? (
-          <p>All places are occupied or reserved. Check Requests for students awaiting assignment.</p>
-        ) : (
-          <form className="grid gap-4 text-sm" onSubmit={(e) => {
-            e.preventDefault();
-            if (!room || action.isPending) return;
-            const form = Object.fromEntries(new FormData(e.currentTarget));
-            action.mutate({
-              run: () => apiPost("/owner/properties/" + room.property_id + "/invite", {
-                ...form, survey_required: required, expected_rent: rent, expected_deposit: deposit,
-                ...(specific ? {room_id: room.id, bed: specific.bed} : {room_group: groupFor(room)}),
-              }),
-              message: "Invitation sent to My Stay and Messages",
-            });
-          }}>
-            <div className="grid gap-3 sm:grid-cols-[1.5fr_1fr]">
-              <label>Registered student email
-                <input className="rn-field mt-1" required type="email" name="email" />
-              </label>
-              <label>Move-in date
-                <input className="rn-field mt-1" type="date" name="move_in" required />
-              </label>
-            </div>
-            {toggle("Bed assignment", ["Assign later", "Reserve a bed"], fixed, next => {
-              if (next !== fixed) { setFixed(next); choose(""); }
-            })}
-            <label>
-              {fixed ? "Available room and bed" : "Room type and rate"}
-              <select className="rn-field mt-1 max-w-full" value={room ? value : ""} required
-                onChange={e => choose(e.target.value)}>
-                <option value="">{fixed ? "Select a vacant bed" : "Select a room type"}</option>
-                {fixed ? beds.map(item => (
-                  <option key={item.key} value={item.key}>
-                    Room {item.room.room_number} · Bed {item.bed} · {category(item.room)}
-                  </option>
-                )) : offers.map(([key, item]) => (
-                  <option key={key} value={key}>
-                    {category(item.room)} · {item.room.beds_total} per room · {inr(item.room.quote?.rent_amount ?? item.room.rent_amount)}/mo · {item.left} left
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="rounded-lg bg-blue-500/10 p-3">
-              {room && <p className="mb-1 font-semibold">{inr(rent)}/month · {deposit ? inr(deposit) + " deposit" : "No deposit"}</p>}
-              <p className="text-xs leading-relaxed text-ink-2">
-                {fixed ? "This bed is reserved when you send the invitation." : "A place is reserved when the student accepts, subject to availability."}
-                {" "}Review documents and assign a bed in Requests. Charges appear after allocation.
-              </p>
-            </div>
-            <div>
-              {toggle("Compatibility survey", ["Optional", "Required"], required, setRequired)}
-              <p className="mt-2 text-xs leading-relaxed text-ink-2">
-                {required ? "The student must complete the survey before accepting. An existing survey counts." : "You can assign a bed even if the student skips the survey."}
-                {" "}You’ll see match percentages for current residents. Answers stay private.
-              </p>
-            </div>
-            <button className="btn-pill" disabled={!room || action.isPending}>
-              {action.isPending ? "Sending…" : "Send invitation"}
-            </button>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+    <InvitationDialog {...props} pending={action.isPending}
+      error={action.isError ? errMsg(action.error) : undefined}
+      send={(propertyId, body) => action.mutate({
+        run: () => apiPost("/owner/properties/" + propertyId + "/invite", body),
+        message: "Invitation sent to My Stay and Messages",
+      })}
+    />
   );
 }

@@ -1,6 +1,6 @@
 """Idempotent seed — realistic demo data matching the Residential Nexus mockups.
 
-Run: cd /app/backend && python seed.py
+Run: cd backend && python seed.py
 Only touches seed-flagged docs ({seed: true}); real users' data is never touched.
 Seeded records carry owner_id/student_id sentinels (__seed_owner__ / __seed_student__)
 and remain synthetic demo records, separate from registered accounts.

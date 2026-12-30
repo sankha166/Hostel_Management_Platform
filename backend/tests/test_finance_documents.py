@@ -74,7 +74,9 @@ class DocumentTests(unittest.TestCase):
             with self.subTest(badge=badge):
                 data = receipt_pdf(dict(id=pid, method=method, amount=4500))
                 lines = PdfReader(io.BytesIO(data)).pages[0].extract_text().splitlines()
-                self.assertEqual(set(lines) & {"PAID", "PREVIEW", "DEMO"}, {badge})
+                # PDF readers may group the adjacent amount and badge on one line.
+                labels = {line.removeprefix("INR 4,500.00 ").strip() for line in lines}
+                self.assertEqual(labels & {"PAID", "PREVIEW", "DEMO"}, {badge})
                 self.assertEqual("AMOUNT PAID" in lines, badge == "PAID")
 
     def test_receipt_date_room_and_transfer_details(self):

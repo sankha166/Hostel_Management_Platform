@@ -11,7 +11,6 @@ from lib.authz import current_member, not_found, owner_member, require_role
 from lib.db import db
 from lib.kyc_validation import PHONE_RE, normalize_kyc, validate_kyc
 from lib.notify import decision_email, notify, notify_admins
-from lib.storage import APP_NAME
 from lib.owner_files import (DOC_TYPES, IMAGE_TYPES, MAX_BYTES, UPLOAD_API_VERSION,
                              configured_storage_backend, detect_content_type, read_owner_file,
                              storage_status, store_owner_file)
@@ -64,8 +63,7 @@ async def upload_file(file: UploadFile = File(...), purpose: str = Form(...), me
     if file.content_type not in (None, "", "application/octet-stream", content_type):
         raise HTTPException(status_code=415, detail="The file type does not match its contents")
     fid = str(uuid.uuid4())
-    path = f"{APP_NAME}/{purpose}/{member['user_id']}/{fid}.{ext}"
-    metadata = {"id": fid, "storage_path": path, "uploader_id": member["user_id"],
+    metadata = {"id": fid, "uploader_id": member["user_id"],
                 "purpose": purpose, "complaint_id": None, "content_type": content_type,
                 "size": len(data), "original_filename": (file.filename or "")[:255],
                 "is_deleted": False, "created_at": now_iso()}

@@ -22,28 +22,7 @@ details, registration, and sign-in.
 
 ## System context
 
-```text
-Browser
-  ├── React single-page application
-  └── same-origin /api requests
-        ├── Local development: Vite proxy → FastAPI
-        └── Deployment: Vercel rewrite → FastAPI
-                                 └── PostgreSQL
-                                     ├── JSONB application documents
-                                     ├── password hashes
-                                     ├── hashed session tokens
-                                     └── login-attempt records
-
-Optional backend integrations
-  ├── Stripe payments
-  ├── optional managed object storage (legacy or explicitly selected owner uploads)
-  ├── managed email delivery
-  └── authenticated scheduled webhooks
-```
-
-The browser must never receive server credentials. Frontend API requests use
-`/api`, with cookies included for authenticated operations. In local development,
-Vite proxies this path to the API at `http://localhost:8001`.
+The browser uses same-origin `/api` requests with session cookies. During development Vite proxies to FastAPI on port 8001. Vercel uses the backend origin configured for the deployment. FastAPI checks the user's role and record ownership and accesses PostgreSQL. See [operations](docs/operations.md) for the optional payment, email and scheduling connections.
 
 ## Technology boundaries
 
@@ -84,11 +63,7 @@ keyed by collection and record key. Authentication has dedicated tables for
 password hashes, sessions, and login attempts. Indexes include unique email,
 student/property wishlist, and payment-session constraints.
 
-This is a JSONB document store over PostgreSQL, **not** a normalized relational
-schema with foreign-key constraints. Do not describe the current database as
-MongoDB, and do not assume MongoDB connection variables are used. PostgreSQL
-schema and indexes are initialized by the application at startup; database
-changes must remain compatible with existing JSONB records.
+The backend creates tables and indexes on startup. Keep existing JSONB shapes readable across releases. Uploaded binary content lives in `rn_file_objects`. Some smaller images live within JSONB records. See the [storage map](docs/storage.md) before changing upload or backup behavior.
 
 Demo data is marked and isolated with seed flags/sentinel IDs. Seeding is opt-in
 through `SEED_DEMO_DATA`; never enable it against production data.
@@ -127,41 +102,34 @@ Owner property submissions are subject to owner verification and review.
 Administrators can review and activate listings. Public property queries should
 continue to return only records allowed by their route's status rules.
 
-### Payments and external integrations
+### Invitations and payments
 
-Payment operations use Stripe when configured; without a Stripe key, checkout
-uses the development demo-payment flow and must not be treated as production
-payment processing. Owner uploads default to PostgreSQL binary storage in a dedicated table, with access metadata committed atomically. Existing managed files retain their provider. Set `OWNER_FILE_STORAGE=emergent` only with working managed credentials. Email uses managed integration endpoints and server-side credentials. Handle integration errors explicitly;
-email delivery may run asynchronously and is logged on failure. Never expose
-credentials to the frontend.
+The [invitation dialog](frontend/src/components/InvitationDialog.tsx) shares [inventory logic](frontend/src/lib/invitations.ts) with the Rooms screen. Both entry points submit to `POST /api/owner/properties/{pid}/invite`. The backend checks the owner, current price, deposit, student and vacancy again inside the property transaction.
 
-### Scheduled work
+| Moment | Capacity and payment behavior |
+| --- | --- |
+| Assign later | Offer a room type and rate. Acceptance holds capacity in that group if still available. |
+| Reserve a bed | Sending holds the selected vacant bed. Final allocation still needs owner review. |
+| Student accepts | Require a complete profile, photo, government ID, institute ID, signature and guardian proof. Enforce the survey only when selected. |
+| Owner reviews | Show the shared submission and compatible options. If the student resubmits, the owner must review the latest version. |
+| Owner allocates | Create the stay, first rent and applicable deposit together. Existing student requests can follow separate deposit rules. |
+| Owner collects cash | Confirm the amount and apply signature settings. Show paid status immediately and provide a generated receipt or the owner's uploaded copy when available. |
 
-Rent-reminder cron requests require `WEBHOOK_CRON_SECRET`. Treat this endpoint as
-a server-to-server integration, not a public browser action.
+Keep payment status separate from receipt availability. Show pending receipt status until a manual receipt exists. Use server-calculated amounts throughout checkout.
 
 ## UI and visual system
 
-`frontend/src/index.css` defines the base tokens and reusable component classes.
-The existing interface uses a light, white-surface visual system with a warm
-page canvas (`#F8F5F2`), restrained borders, compact rounded corners, and a
-mixture of violet brand tokens and fixed blue marketplace actions. Some
-individual screens contain deliberate, product-specific colors. Prefer existing
-tokens and nearby component patterns rather than introducing a new global
-palette or making broad color substitutions.
+Use [global CSS](frontend/src/index.css), [theme tokens](frontend/src/lib/theme.tsx) and [the component library](frontend/src/components/ui) together. [Design tokens](design_guidelines.json) summarize these rules for tools.
 
-Cards, navigation, filters, result cards, map/list views, and dashboards must
-remain responsive. Search filter controls retain their values when collapsed;
-the mobile filter layout should keep the result list easy to reach. Use
-semantic controls and accessible names for icon-only actions.
-
-When changing user-visible UI:
-
-- Preserve keyboard operation and visible focus indicators.
-- Include loading, empty, error, and disabled states where data is asynchronous.
-- Keep actions and status labels descriptive; never imply verification,
-  availability, or policy terms that are not backed by application data.
-- Add or preserve `data-testid` attributes on critical user flows.
+| Area | Implementation rule |
+| --- | --- |
+| Typography | Plus Jakarta Sans Variable. Use semibold section titles, 14 px form text and 12–13 px supporting text. Align money with tabular numerals. |
+| Color | Default marketplace action blue `#1765C0`. Use theme ink and secondary ink for text. Preserve blue and violet preferences. Use green for success, amber for attention and red for errors, each with text. |
+| Surfaces | Use the shared card, border and muted tokens. The page canvas uses `#F8F5F2` in light mode and `#02050A` in dark mode. Keep QR codes, signatures and brand artwork legible. |
+| Layout | Use `rounded-lg` on cards, buttons, inputs and dialogs. Keep dashboard lists tabular. Wrap actions and confine horizontal scrolling to wide tables. |
+| Dialogs | Use the shared dialog with a visible title, close control and keyboard focus. Keep primary actions reachable. On small screens stack the summary below the fields and allow vertical scrolling. |
+| Feedback | Use skeletons while page data loads. Keep empty, failed and zero-value states distinct. Disable duplicate submissions. Respect reduced motion. |
+| Accessibility | Provide labels and visible focus, text equivalents for icons and selected states, and enough contrast in both appearances. Keep existing test IDs. |
 
 ## API conventions
 
@@ -175,48 +143,6 @@ When changing user-visible UI:
 - Frontend request/response types are maintained manually. Keep them aligned
   with backend Pydantic models and route behavior.
 
-## Configuration and integrations
+## Configuration and validation
 
-The backend reads local configuration from `backend/.env`; use
-`backend/.env.example` as the safe template. Main settings include:
-
-- `DATABASE_URL` (required).
-- `APP_ENV`, `APP_TZ`, `CORS_ORIGINS`, and database pool size.
-- `ADMIN_EMAIL`, session lifetime, and cookie settings.
-- Optional payment, object-storage, email, application URL, and cron credentials.
-
-Do not commit local `.env` files. Never place secrets in frontend `VITE_*`
-variables: those are embedded in client bundles.
-
-## Tests and validation
-
-Backend tests are under `backend/tests/` and run with pytest from the backend
-directory after configuring `DATABASE_URL`:
-
-```powershell
-python -m pytest
-```
-
-Frontend checks from `frontend/`:
-
-```powershell
-npm run typecheck
-npm run lint
-npm run build
-```
-
-Add focused tests for behavior introduced or fixed. For route changes, cover
-authorization and invalid-input behavior as well as the expected success path.
-
-## Known boundaries
-
-- The PostgreSQL JSONB adapter preserves a collection-like access pattern; it is
-  not a substitute for relational constraints between every domain entity.
-- There is no MongoDB runtime dependency in the active backend configuration.
-- Owner KYC saves and decisions update the owner account and application atomically. Submitted identity details are frozen for admin review while rejected drafts are edited. A verified owner can update only support email, alternate phone and host introduction directly. Identity, photograph, host type and other verification fields require re-verification. A separate private re-verification draft retains the existing verified status until submission; submission pauses new listings until admin approval. Previously published properties retain their separate review state and the issued host code is retained. Admins never see unsubmitted revision drafts.
-- New owner files default to PostgreSQL (maximum 8 MB each); size database storage and backups accordingly. Legacy managed objects and email still require the configured integration.
-- External payment, map, and storage services must be configured and tested in
-  the target environment; a successful local frontend build does not verify
-  those providers.
-- Do not claim a CI pipeline or deployment workflow unless one is added to the
-  repository.
+See [deployment settings](docs/operations.md), [file handling](docs/storage.md) and the [test checklist](CONTRIBUTING.md). Keep these documents current when changing public behavior.

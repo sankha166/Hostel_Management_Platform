@@ -1,4 +1,4 @@
-"""Platform cron webhooks configured in .emergent/crons.yml."""
+"""Authenticated reminder endpoint for the deployment scheduler."""
 
 import asyncio
 import hmac

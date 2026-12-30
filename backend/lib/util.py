@@ -1,5 +1,4 @@
-"""Date/time helpers — every timestamp stored as an ISO STRING so BSON never
-hands back naive datetimes (the classic aware/naive TypeError trap)."""
+"""Date helpers for ISO timestamps in application records."""
 
 from datetime import date, datetime, timedelta, timezone
 

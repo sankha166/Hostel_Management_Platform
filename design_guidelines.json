@@ -2,23 +2,33 @@
   "source_of_truth": "design.md",
   "product": "Residential Nexus — student housing discovery and hostel management",
   "appearance": {
-    "mode": "light",
-    "page_background": "#F8F5F2",
+    "mode": [
+      "light",
+      "dark"
+    ],
+    "page_background": {
+      "light": "#F8F5F2",
+      "dark": "#02050A"
+    },
     "surfaces": {
-      "cards_and_panels": "#FFFFFF",
-      "borders": "Use existing border tokens or established component styles"
+      "cards_and_panels": "var(--card)",
+      "borders": "var(--border)",
+      "text": "var(--foreground)"
     },
     "brand_accents": {
       "violet": "#7C3AED",
-      "blue_marketplace": "#1765C0"
+      "blue_marketplace": "#1765C0",
+      "blue_theme": "#1765E8"
     },
     "typography": {
       "primary": "Plus Jakarta Sans Variable",
-      "monospace": "JetBrains Mono Variable"
+      "heading": "Plus Jakarta Sans Variable",
+      "numeric": "tabular-nums"
     },
     "corner_radius": {
-      "base_css_token": "4px",
-      "component_rule": "Use the existing utility classes; avoid introducing oversized or pill-shaped corners unless the component is intentionally circular."
+      "component_rule": "rounded-lg",
+      "token": "--radius-lg",
+      "base": "0.25rem"
     }
   },
   "implementation": {
@@ -27,7 +37,9 @@
     "route_pages": "frontend/src/pages/",
     "page_canvas": "Use the app-page-background class for page-level canvases when applicable.",
     "responsive": "Preserve mobile and desktop behavior; filter subsections remain collapsible on small screens.",
-    "accessibility": "Use semantic interactive elements, accessible labels, visible focus states, and preserve data-testid values on critical flows."
+    "accessibility": "Use semantic interactive elements, accessible labels, visible focus states, and preserve data-testid values on critical flows.",
+    "themes": "frontend/src/lib/theme.tsx",
+    "loading": "Use page skeletons and preserve reduced-motion behavior."
   },
   "data_integrity": [
     "Show availability, verification, ratings, and policies only when supported by backend data.",

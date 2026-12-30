@@ -1,2 +1,2 @@
 -r requirements.txt
-emergentintegrations==0.2.2
+stripe==15.6.2

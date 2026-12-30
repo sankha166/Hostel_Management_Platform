@@ -3,58 +3,18 @@ import { defineConfig, loadEnv, type UserConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
-// ---------------------------------------------------------------------------
-// Emergent-platform helpers (gracefully absent when running locally)
-// ---------------------------------------------------------------------------
-
-// Branded error overlay — fails open so a broken package never kills the dev server.
-async function loadEmergentOverlay() {
-  if (process.env.DISABLE_EMERGENT_OVERLAY === "true") return null;
-  try {
-    const mod = await import("@emergentbase/overlay/vite");
-    return mod.emergentOverlay();
-  } catch (e) {
-    console.warn(
-      "[emergent-overlay] plugin failed to load; using Vite's overlay instead:",
-      e instanceof Error ? e.message : e,
-    );
-    return null;
-  }
-}
-
-// Visual-edits plugin (x-* JSX tagging, /edit-file endpoint) — dev-server only.
-async function loadVisualEdits() {
-  if (process.env.DISABLE_VISUAL_EDITS === "true") return null;
-  try {
-    const mod = await import("@emergentbase/visual-edits/vite");
-    return mod.visualEdits();
-  } catch {
-    return null;
-  }
-}
-
 // Use native file events on laptops. Mounted volumes can opt into polling.
 const hotReloadDisabled = process.env.DISABLE_HOT_RELOAD === "true";
 
 // ---------------------------------------------------------------------------
 // Config
 // ---------------------------------------------------------------------------
-export default defineConfig(async ({ mode }) => {
+export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   // Explicit IPv4 avoids localhost resolving to ::1 when Uvicorn binds 127.0.0.1.
   const apiTarget = env.DEV_API_PROXY_TARGET || "http://127.0.0.1:8001";
-  const [emergentOverlay, visualEdits] = await Promise.all([
-    loadEmergentOverlay(),
-    loadVisualEdits(),
-  ]);
-
   return {
-    plugins: [
-      react(),
-      tailwindcss(),
-      ...(visualEdits ? [visualEdits] : []),
-      ...(emergentOverlay ? [emergentOverlay] : []),
-    ],
+    plugins: [react(), tailwindcss()],
     resolve: {
       alias: [
         { find: "@", replacement: path.resolve(__dirname, "./src") },
@@ -101,9 +61,7 @@ export default defineConfig(async ({ mode }) => {
       host: true,
       port: 3000,
       strictPort: true,
-      allowedHosts: true,
-      cors: true,
-      hmr: hotReloadDisabled ? false : { overlay: !emergentOverlay },
+      hmr: hotReloadDisabled ? false : { overlay: true },
       watch: hotReloadDisabled ? null : env.CHOKIDAR_USEPOLLING === "true" ? { usePolling: true, interval: 300 } : {},
       proxy: {
         "/api": {

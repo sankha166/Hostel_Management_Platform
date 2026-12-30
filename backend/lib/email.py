@@ -1,4 +1,4 @@
-"""Emergent managed email (Resend proxy) + server-side templates.
+"""Direct Resend delivery + server-side templates.
 
 Recipients always come from DB records, bodies from the fixed templates below (no
 caller-supplied markup). Sends are best-effort: failures are logged, never raised,
@@ -20,7 +20,7 @@ from lib.util import now_iso
 
 logger = logging.getLogger(__name__)
 
-EMAIL_BASE_URL = "https://integrations.emergentagent.com"  # constant by design
+SEND_URL = "https://api.resend.com/emails"
 
 
 def _brand() -> str:
@@ -31,7 +31,7 @@ def app_url(path: str = "") -> str:
     return os.environ.get("APP_URL", "").rstrip("/") + path
 
 
-# ---- guardrail gate (copied from the playbook; never bypass) -----------------
+# ---- Template safety checks -----------------
 _SHORTENERS = ("bit.ly", "tinyurl.com", "t.co", "is.gd", "cutt.ly", "goo.gl", "rebrand.ly")
 _CRED_ASK = ("reply with your password", "reply with the code", "send your password", "cvv",
              "send us your password", "enter your password below", "confirm your card number",
@@ -82,55 +82,56 @@ def _assert_safe_email(subject: str, html: str) -> None:
     scan = _EmailScan()
     scan.feed(html)
     if scan.tags & {"form", "input", "textarea", "select"}:
-        raise ValueError("No forms or input fields in email (G2)")
+        raise ValueError("No forms or input fields in email")
     body = f"{subject}\n{html}".lower()
     for p in _CRED_ASK:
         if p in body:
-            raise ValueError(f"Email asks the recipient for credentials: {p!r} (G2)")
+            raise ValueError(f"Email asks the recipient for credentials: {p!r}")
     for url in scan.urls:
         low = url.strip().lower()
         if low.startswith(("mailto:", "tel:", "cid:", "#")):
             continue
         if not low.startswith("https://"):
-            raise ValueError(f"Email links/assets must be absolute https: {url!r} (G3)")
+            raise ValueError(f"Email links/assets must be absolute https: {url!r}")
         host = urlparse(low).hostname or ""
         if not _host_ok(host) or urlparse(low).username is not None:
-            raise ValueError(f"Shortened, numeric-host or credential-bearing URL: {url!r} (G3)")
+            raise ValueError(f"Shortened, numeric-host or credential-bearing URL: {url!r}")
     for href, text in scan.anchors:
         real = urlparse(href.strip().lower()).hostname or ""
         if not real:
             continue
         for m in _HOSTISH.finditer(text):
             if not _same_site(m.group(1).lower(), real):
-                raise ValueError(f"Anchor text {m.group(1)!r} != real link host {real!r} (G3)")
+                raise ValueError(f"Anchor text {m.group(1)!r} != real link host {real!r}")
 
 
 async def send_email(*, to: str, subject: str, html: str,
                      attachments: list[tuple[str, bytes]] | None = None) -> str | None:
     """Returns the provider id, or None if the send failed (logged)."""
-    _assert_safe_email(subject, html)
-    payload: dict = {"to": [to], "subject": subject, "html": html, "from_name": _brand()}
-    if os.environ.get("EMAIL_REPLY_TO"):
-        payload["contact_email"] = os.environ["EMAIL_REPLY_TO"]
+    token = os.getenv("RESEND_API_KEY", "").strip()
+    sender = os.getenv("EMAIL_FROM_ADDRESS", "").strip()
+    if not token or not sender:
+        logger.info("Transactional email is disabled")
+        return None
+    try:
+        _assert_safe_email(subject, html)
+    except ValueError:
+        logger.warning("Email template failed safety checks")
+        return None
+    payload: dict = {"to": [to], "subject": subject, "html": html, "from": f"{_brand()} <{sender}>"}
+    if os.getenv("EMAIL_REPLY_TO"):
+        payload["reply_to"] = os.environ["EMAIL_REPLY_TO"]
     if attachments:
         payload["attachments"] = [{"filename": n, "content": base64.b64encode(b).decode()} for n, b in attachments]
     try:
         async with httpx.AsyncClient(timeout=30) as client:
-            resp = await client.post(f"{EMAIL_BASE_URL}/api/v1/email/send",
-                                     headers={"X-Email-Key": os.environ["EMERGENT_EMAIL_KEY"]}, json=payload)
+            resp = await client.post(SEND_URL, headers={"Authorization": f"Bearer {token}"}, json=payload)
         resp.raise_for_status()
         return resp.json().get("id")
-    except httpx.HTTPStatusError as e:
-        try:
-            code = e.response.json().get("code", "")
-        except ValueError:
-            code = ""
-        if code in ("insufficient_credits", "integration_disabled", "daily_limit_reached"):
-            logger.warning("Email paused: %s (%s)", code, e.response.status_code)
-        else:
-            logger.error("Email send failed: %s %s", e.response.status_code, e.response.text[:200])
-    except Exception as e:  # noqa: BLE001 — background send, never crash the caller
-        logger.error("Email send error: %s", e)
+    except httpx.HTTPStatusError as exc:
+        logger.warning("Email request returned HTTP %s", exc.response.status_code)
+    except Exception as exc:
+        logger.warning("Email delivery failed (%s)", type(exc).__name__)
     return None
 
 
@@ -161,13 +162,13 @@ def _money(v: float) -> str:
 def _wrap(heading: str, body_html: str, cta_label: str, cta_path: str) -> str:
     brand = escape(_brand())
     link = app_url(cta_path)
-    cta = (f'<p style="margin:24px 0"><a href="{escape(link)}" style="background:#7C3AED;color:#ffffff;'
+    cta = (f'<p style="margin:24px 0"><a href="{escape(link)}" style="background:#1765C0;color:#ffffff;'
            f'padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:bold">{escape(cta_label)}</a></p>'
            if link.startswith("https://") else "")
     return (
         '<table role="presentation" width="100%" style="background:#F5F3FF;padding:24px 0"><tr><td align="center">'
         '<table role="presentation" width="560" style="background:#ffffff;border-radius:16px;font-family:Arial,sans-serif;color:#1E1B4B">'
-        f'<tr><td style="background:#7C3AED;color:#ffffff;padding:18px 24px;border-radius:16px 16px 0 0;font-size:18px;font-weight:bold">{brand}</td></tr>'
+        f'<tr><td style="background:#1765C0;color:#ffffff;padding:18px 24px;border-radius:16px 16px 0 0;font-size:18px;font-weight:bold">{brand}</td></tr>'
         f'<tr><td style="padding:24px"><h2 style="margin:0 0 12px;font-size:20px">{escape(heading)}</h2>{body_html}{cta}'
         f'<p style="font-size:12px;color:#6B7280;margin-top:24px">Sent by {brand}. We never ask for your password or card details by email.</p>'
         '</td></tr></table></td></tr></table>'

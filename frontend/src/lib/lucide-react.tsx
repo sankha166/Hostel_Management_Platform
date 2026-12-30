@@ -1,8 +1,4 @@
-// lucide-react 1.x removed brand logos (lucide-icons/lucide#670: "use Simple Icons"), yet
-// `import { Instagram } from "lucide-react"` is what most code, and every model, still writes.
-// Vite and tsconfig alias "lucide-react" here: everything from the real package, plus the removed
-// names backed by Simple Icons, or lucide's own 0.x glyph (ISC) where Simple Icons has no mark.
-// New code should import the Si* components from "@icons-pack/react-simple-icons" directly.
+// Preserve older Lucide brand imports with Simple Icons and legacy ISC glyphs.
 /* oxlint-disable react/only-export-components -- every export here is an icon component */
 import { forwardRef, type ComponentPropsWithoutRef } from "react";
 import { createLucideIcon, type LucideProps } from "lucide-react-upstream";
