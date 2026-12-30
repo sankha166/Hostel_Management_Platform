@@ -1,3 +1,4 @@
+import { PropertyImage } from "@/components/PropertyImage";
 import { Link, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -60,7 +61,7 @@ export function PropertyNav({ id, close }: { id: string; close?: () => void }) {
           <div className="relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg bg-lav-2 text-violet-brand">
             <Bed size={20} />
             {p.images[0] && (
-              <img
+              <PropertyImage loading="lazy"
                 className="absolute inset-0 size-11 object-cover"
                 onError={(e) => (e.currentTarget.hidden = true)}
                 src={p.images[0]}

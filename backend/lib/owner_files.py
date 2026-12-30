@@ -46,13 +46,13 @@ def detect_content_type(data: bytes) -> str | None:
     return None
 
 
-async def store_owner_file(metadata: dict, content: bytes) -> None:
+async def store_owner_file(metadata: dict, content: bytes, preview: bytes | None = None) -> None:
     backend = configured_storage_backend()
     if backend == "postgres":
         metadata["storage_backend"] = "postgres"
         # Keep metadata compatible with existing records; the locator is a file ID.
         metadata["storage_path"] = metadata["id"]
-        await db.store_owner_file(metadata, content)
+        await db.store_owner_file(metadata, content, preview)
     elif backend == "emergent":
         if not os.environ.get("EMERGENT_LLM_KEY", "").strip():
             raise ValueError("Managed storage credentials are missing")

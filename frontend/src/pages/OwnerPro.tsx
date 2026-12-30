@@ -1,3 +1,4 @@
+import { PropertyImage } from "@/components/PropertyImage";
 import {Metrics,Portfolio} from "@/components/PropertyPanels"
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -373,7 +374,7 @@ export function PropertyWizard() {
         {step === 3 && (
           <div className="space-y-4" data-testid="wizard-review">
             <div className="flex flex-wrap gap-4">
-              <img src={f.images[0] || FALLBACK_IMG} alt="" className="h-28 w-40 rounded-xl object-cover" />
+              <PropertyImage loading="lazy" src={f.images[0] || FALLBACK_IMG} alt="" className="h-28 w-40 rounded-xl object-cover" />
               <div className="min-w-0 flex-1"><p className="text-xl font-extrabold text-ink">{f.name}</p><p className="text-sm text-ink-2">{[f.address, f.landmark, f.city, f.district.replace("__other", ""), f.state, f.pincode].filter(Boolean).join(", ")}</p>
                 <div className="mt-2 flex flex-wrap gap-1.5"><Pill tone="violet">{f.type}</Pill><Pill tone="gray">{f.recommended_for.replace("_", " ")}</Pill><Pill tone="gray">{f.gender_policy === "any" ? "Co-ed" : f.gender_policy === "male" ? "Boys" : "Girls"}</Pill>{f.meals_available && <Pill tone="green">Meals</Pill>}</div></div>
             </div>

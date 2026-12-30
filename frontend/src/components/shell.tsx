@@ -1,3 +1,4 @@
+import { PropertyImage } from "@/components/PropertyImage";
 import { AccountMenu, useLogout } from "./AccountMenu";
 import {PropertyNav} from "./PropertyNav"
 import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router-dom";
@@ -127,7 +128,7 @@ export function PropertyCardView({ p, wished, onWish, testid, landing }: { landi
     >
       {/* Left 40% Full-Height Image */}
       <div className="relative w-[40%] shrink-0 overflow-hidden">
-        <img
+        <PropertyImage
           src={p.images[0] || FALLBACK_IMG}
           alt={p.name}
           className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 hover:scale-105"

@@ -107,6 +107,12 @@ class PostgresDatabase:
                 CHECK (octet_length(content) BETWEEN 1 AND 8388608)
             )
             """,
+            """
+            CREATE TABLE IF NOT EXISTS rn_listing_previews (
+                file_id TEXT PRIMARY KEY REFERENCES rn_file_objects(file_id) ON DELETE CASCADE,
+                content BYTEA NOT NULL CHECK (octet_length(content) BETWEEN 1 AND 8388608)
+            )
+            """,
             "CREATE INDEX IF NOT EXISTS rn_documents_payload_gin ON rn_documents USING GIN (document jsonb_path_ops)",
             """
             CREATE UNIQUE INDEX IF NOT EXISTS rn_users_email_unique
@@ -154,7 +160,7 @@ class PostgresDatabase:
                 for statement in statements:
                     await conn.execute(statement)
 
-    async def store_owner_file(self, metadata: dict, content: bytes) -> None:
+    async def store_owner_file(self, metadata: dict, content: bytes, preview: bytes | None = None) -> None:
         """Persist file bytes and their authorisation metadata atomically."""
         async with self._pool.connection() as conn:
             async with conn.transaction():
@@ -162,10 +168,44 @@ class PostgresDatabase:
                     "INSERT INTO rn_file_objects (file_id, content, content_type) VALUES (%s, %s, %s)",
                     (metadata["id"], content, metadata["content_type"]),
                 )
+                if preview is not None:
+                    await conn.execute(
+                        "INSERT INTO rn_listing_previews (file_id, content) VALUES (%s, %s)",
+                        (metadata["id"], preview),
+                    )
                 await conn.execute(
                     "INSERT INTO rn_documents (collection, record_key, document) VALUES ('files', %s, %s)",
                     (metadata["id"], _jsonb(metadata)),
                 )
+
+    async def public_photo(self, file_id: str, small: bool) -> tuple[bytes, str, bool] | None:
+        """Check publication scope and retrieve the selected bytes in one round trip."""
+        async with self.connection() as conn:
+            row = await (await conn.execute("""
+                SELECT coalesce(p.content, f.content),
+                       CASE WHEN p.file_id IS NULL THEN f.content_type ELSE 'image/webp' END,
+                       p.file_id IS NULL AND NOT (d.document ? 'photo_version')
+                FROM rn_documents d
+                JOIN rn_file_objects f ON f.file_id = d.record_key
+                LEFT JOIN rn_listing_previews p ON p.file_id = f.file_id AND %s
+                WHERE d.collection = 'files' AND d.record_key = %s
+                  AND d.document->>'purpose' = 'property_image'
+                  AND d.document->'is_deleted' = 'false'::jsonb
+            """, (small, file_id))).fetchone()
+        return (bytes(row[0]), row[1], row[2]) if row else None
+
+    async def save_listing_preview(self, file_id: str, data: bytes) -> None:
+        """Only cache an immutable public upload that still exists."""
+        async with self.connection() as conn:
+            await conn.execute("""
+                INSERT INTO rn_listing_previews (file_id, content)
+                SELECT f.file_id, %s FROM rn_documents d
+                JOIN rn_file_objects f ON f.file_id = d.record_key
+                WHERE d.collection = 'files' AND d.record_key = %s
+                  AND d.document->>'purpose' = 'property_image'
+                  AND d.document->'is_deleted' = 'false'::jsonb
+                ON CONFLICT DO NOTHING
+            """, (data, file_id))
 
     async def owner_file_storage_ready(self) -> bool:
         """Check the file tables and required privileges without writing any data."""
@@ -174,6 +214,8 @@ class PostgresDatabase:
                 SELECT
                     COALESCE(has_table_privilege(to_regclass('rn_file_objects'), 'SELECT'), FALSE)
                     AND COALESCE(has_table_privilege(to_regclass('rn_file_objects'), 'INSERT'), FALSE)
+                    AND COALESCE(has_table_privilege(to_regclass('rn_listing_previews'), 'SELECT'), FALSE)
+                    AND COALESCE(has_table_privilege(to_regclass('rn_listing_previews'), 'INSERT'), FALSE)
                     AND COALESCE(has_table_privilege(to_regclass('rn_documents'), 'SELECT'), FALSE)
                     AND COALESCE(has_table_privilege(to_regclass('rn_documents'), 'INSERT'), FALSE)
             """)).fetchone()

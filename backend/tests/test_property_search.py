@@ -31,13 +31,15 @@ async def test_search_uses_room_prices_amenities_occupancy_and_pagination(monkey
         {"id": "p3", "name": "Single Rooms", "type": "hostel", "city": "Pune", "amenities": ["Wi-Fi"], "rating": 4.9, "status": "active"},
     ]
     room_docs = [
-        {"property_id": "p1", "rent_amount": 6000, "room_type": "double", "beds_total": 4, "beds_occupied": 1, "amenities": ["Wi-Fi"]},
-        {"property_id": "p2", "rent_amount": 7000, "room_type": "double", "beds_total": 3, "beds_occupied": 1, "amenities": []},
-        {"property_id": "p3", "rent_amount": 5500, "room_type": "single", "beds_total": 2, "beds_occupied": 0, "amenities": []},
+        {"id": "room1", "property_id": "p1", "rent_amount": 6000, "room_type": "double", "beds_total": 4, "beds_occupied": 1, "amenities": ["Wi-Fi"]},
+        {"id": "room2", "property_id": "p2", "rent_amount": 7000, "room_type": "double", "beds_total": 3, "beds_occupied": 1, "amenities": []},
+        {"id": "room3", "property_id": "p3", "rent_amount": 5500, "room_type": "single", "beds_total": 2, "beds_occupied": 0, "amenities": []},
     ]
     monkeypatch.setattr(properties, "db", SimpleNamespace(
         properties=FakeCollection(property_docs),
         rooms=FakeCollection(room_docs),
+        bookings=FakeCollection([]),
+        users=FakeCollection([]),
     ))
 
     result = await properties.search_properties(
@@ -65,12 +67,14 @@ async def test_property_search_facets_come_from_live_listing_and_room_data(monke
         {"id": "p2", "city": "Delhi", "amenities": ["Food"], "status": "active"},
     ]
     room_docs = [
-        {"property_id": "p1", "rent_amount": 6000, "room_type": "double", "beds_total": 2, "beds_occupied": 0, "amenities": ["AC"]},
-        {"property_id": "p2", "rent_amount": 5000, "room_type": "single", "beds_total": 1, "beds_occupied": 0, "amenities": []},
+        {"id": "room1", "property_id": "p1", "rent_amount": 6000, "room_type": "double", "beds_total": 2, "beds_occupied": 0, "amenities": ["AC"]},
+        {"id": "room2", "property_id": "p2", "rent_amount": 5000, "room_type": "single", "beds_total": 1, "beds_occupied": 0, "amenities": []},
     ]
     monkeypatch.setattr(properties, "db", SimpleNamespace(
         properties=FakeCollection(property_docs),
         rooms=FakeCollection(room_docs),
+        bookings=FakeCollection([]),
+        users=FakeCollection([]),
     ))
 
     result = await properties.property_search_facets()

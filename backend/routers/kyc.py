@@ -4,6 +4,7 @@ import logging
 import re
 import uuid
 
+from anyio import CapacityLimiter, to_thread
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 
@@ -15,11 +16,14 @@ from lib.storage import APP_NAME
 from lib.owner_files import (DOC_TYPES, IMAGE_TYPES, MAX_BYTES, UPLOAD_API_VERSION,
                              configured_storage_backend, detect_content_type, read_owner_file,
                              storage_status, store_owner_file)
+from lib.property_media import card_preview, encode_photo
 from lib.util import now_iso
 from models.nexus import FileRef, Kyc, KycIn, KycRevisionSubmit, OwnerProfileEdit, ReviewIn
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+# Decode one large photo per process to keep memory bounded on small API hosts.
+_photo_limit = CapacityLimiter(1)
 
 PURPOSES = {"kyc_doc": DOC_TYPES, "property_doc": DOC_TYPES, "property_image": IMAGE_TYPES, "avatar": IMAGE_TYPES}
 
@@ -63,14 +67,21 @@ async def upload_file(file: UploadFile = File(...), purpose: str = Form(...), me
         raise HTTPException(status_code=415, detail="Select a valid JPG, PNG, WEBP" + (" or PDF" if "application/pdf" in allowed else ""))
     if file.content_type not in (None, "", "application/octet-stream", content_type):
         raise HTTPException(status_code=415, detail="The file type does not match its contents")
+    preview = None
+    if purpose == "property_image" and configured_storage_backend() == "postgres":
+        data, preview = await to_thread.run_sync(encode_photo, data, limiter=_photo_limit)
+        content_type = "image/webp"
+        ext = "webp"
     fid = str(uuid.uuid4())
     path = f"{APP_NAME}/{purpose}/{member['user_id']}/{fid}.{ext}"
     metadata = {"id": fid, "storage_path": path, "uploader_id": member["user_id"],
                 "purpose": purpose, "complaint_id": None, "content_type": content_type,
                 "size": len(data), "original_filename": (file.filename or "")[:255],
                 "is_deleted": False, "created_at": now_iso()}
+    if purpose == "property_image" and configured_storage_backend() == "postgres":
+        metadata["photo_version"] = 1
     try:
-        await store_owner_file(metadata, data)
+        await store_owner_file(metadata, data, preview)
     except Exception as exc:
         # Log the exception category and a non-sensitive reference, not a
         # provider response that could include credentials or personal data.
@@ -114,12 +125,36 @@ async def private_file(file_id: str, member: dict = Depends(current_member)):
 
 
 @router.get("/public/images/{file_id}")
-async def public_image(file_id: str):
-    """Property photos are listing content — public by design (never documents)."""
-    f = await db.files.find_one({"id": file_id, "is_deleted": False, "purpose": "property_image"}, {"_id": 0})
-    if not f:
+async def public_image(file_id: str, size: str = "full"):
+    if size not in ("full", "card"):
         raise not_found()
-    return await _stream(f, "public, max-age=86400")
+    result = await db.public_photo(file_id, small=size == "card")
+    if not result:
+        # Older deployments can have public photos outside PostgreSQL.
+        legacy = await db.files.find_one({"id": file_id, "is_deleted": False, "purpose": "property_image"}, {"_id": 0})
+        if legacy and legacy.get("storage_backend") != "postgres" and legacy.get("content_type") in IMAGE_TYPES:
+            return await _stream(legacy, "public, max-age=86400")
+        raise not_found()
+    if result[1] not in IMAGE_TYPES:
+        raise not_found()
+    data, mime, original_only = result
+    if size == "card" and original_only and len(data) > 131072:
+        # A card request for a legacy photo pays the encoding cost only on a miss.
+        preview = await to_thread.run_sync(card_preview, data, limiter=_photo_limit)
+        if preview:
+            data, mime = preview, "image/webp"
+            try:
+                await db.save_listing_preview(file_id, preview)
+            except Exception as exc:
+                logger.warning("Could not retain listing preview (%s)", type(exc).__name__)
+    return Response(content=data, media_type=mime, headers={
+        "Cache-Control": "public, max-age=86400",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": "inline",
+        "X-RN-Public-Photo": "1",
+        "Vercel-CDN-Cache-Control": "public, s-maxage=3600",
+        "Vercel-Cache-Tag": f"listing-photo-{file_id}",
+    })
 
 
 async def assert_own_files(owner_id: str, ids: list[str], purposes: set[str]) -> None:

@@ -1,3 +1,4 @@
+import { PropertyImage } from "@/components/PropertyImage";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -110,7 +111,7 @@ export function Portfolio({ preview = false }: { preview?: boolean }) {
               <div className="grid aspect-[2/1] h-full w-full place-items-center bg-lav-2 text-violet-brand">
                 <Building2 size={42} />
                 {p.images[0] && (
-                  <img
+                  <PropertyImage loading="lazy"
                     src={p.images[0]}
                     onError={(e) => (e.currentTarget.hidden = true)}
                     alt=""

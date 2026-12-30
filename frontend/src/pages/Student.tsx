@@ -1,3 +1,4 @@
+import { PropertyImage } from "@/components/PropertyImage";
 import {PayButton} from "@/components/Collections"
 import {StudentActions,Receipt} from "@/components/ResidentActions"
 import { Link, useSearchParams } from "react-router-dom";
@@ -46,7 +47,7 @@ export function StudentHome() {
             <h2 className="mt-1 text-2xl font-extrabold">{s.property_name}</h2>
             <p className="text-sm text-white/75">Room {s.room_number} · Floor {s.floor} · {roomTypeLabel(s.room_type)}</p>
             <span className="mt-3 inline-flex rounded-full bg-[#DCFCE7] px-3 py-1 text-xs font-bold text-[#15803D]">Active</span>
-            <img src={s.property?.images?.[0] || FALLBACK_IMG} alt="" className="absolute -right-6 top-1/2 hidden h-40 w-56 -translate-y-1/2 rotate-3 rounded-2xl object-cover shadow-2xl sm:block" />
+            <PropertyImage loading="lazy" src={s.property?.images?.[0] || FALLBACK_IMG} alt="" className="absolute -right-6 top-1/2 hidden h-40 w-56 -translate-y-1/2 rotate-3 rounded-2xl object-cover shadow-2xl sm:block" />
           </div>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard testid="stat-monthly-rent" label="Monthly Rent" icon={<CreditCard className="h-4 w-4" />} value={inr(s.rent_amount)} />
@@ -248,7 +249,7 @@ export function SmartMatch() {
       <div className="grid gap-4 lg:grid-cols-2" data-testid="smart-results">
         {q.data?.map((r) => (
           <div key={r.room_id} className="card-soft card-hover flex flex-col gap-4 p-4 sm:flex-row" data-testid={`match-card-${r.room_id}`}>
-            <img src={r.property_image || FALLBACK_IMG} alt="" className="h-36 w-full rounded-xl object-cover sm:h-auto sm:w-36" />
+            <PropertyImage loading="lazy" src={r.property_image || FALLBACK_IMG} alt="" className="h-36 w-full rounded-xl object-cover sm:h-auto sm:w-36" />
             <div className="flex-1">
               <div className="flex items-start justify-between gap-2"><div><p className="font-bold text-ink">{r.property_name}</p><p className="text-xs text-ink-2">{r.property_city} · {r.room_type==="custom"?r.label:roomTypeLabel(r.room_type)}</p></div>
                 <span className="shrink-0 rounded-full bg-violet-brand px-3 py-1 text-sm font-extrabold text-white" data-testid={`match-pct-${r.room_id}`}>{r.match_percentage}%</span></div>
