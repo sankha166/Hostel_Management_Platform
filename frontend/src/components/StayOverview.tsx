@@ -1,3 +1,4 @@
+import { PropertyImage } from "@/components/PropertyImage";
 import { useMe } from "@/lib/useMe";
 import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { useState } from "react";
@@ -278,7 +279,7 @@ export function StayOverview({ stay: s, payments, onTab }: {
         <div className="flex flex-col gap-5 p-4 sm:flex-row sm:items-center sm:p-5">
           <div className="grid h-40 shrink-0 place-items-center overflow-hidden rounded-lg bg-gradient-to-br from-[#183656] to-[#2565ac] text-white sm:h-36 sm:w-[30%] sm:max-w-64">
             {photo && !broken ? (
-              <img
+              <PropertyImage loading="lazy"
                 className="size-full object-cover"
                 src={photo}
                 alt={p?.name || s.property_name}

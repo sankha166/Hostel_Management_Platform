@@ -1,3 +1,4 @@
+import { PropertyImage } from "@/components/PropertyImage";
 import { ProfilePhoto } from "@/components/ProfilePhoto";
 import { Loading } from "@/components/Loading";
 import { useEffect, useRef, useState } from "react";
@@ -244,7 +245,7 @@ export function Messages() {
                   className="flex items-center gap-2 border-b border-line bg-blue-50/60 px-4 py-2 text-xs font-medium text-blue-900"
                 >
                   {cur.thumbnail ? (
-                    <img className="h-8 w-10 rounded-lg object-cover" alt="" src={cur.thumbnail} />
+                    <PropertyImage loading="lazy" className="h-8 w-10 rounded-lg object-cover" alt="" src={cur.thumbnail} />
                   ) : (
                     <Building2 size={16} />
                   )}

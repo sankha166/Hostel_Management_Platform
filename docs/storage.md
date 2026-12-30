@@ -15,6 +15,14 @@ The running API uses the PostgreSQL database identified by its **server-side** `
 
 The upload limit in the binary table is 8 MiB per object. Individual endpoints can impose smaller limits, image dimensions or format restrictions. The API does not need a persistent local uploads directory.
 
+## Public listing images
+
+New property photos are stored as optimized WebP files up to 1600 pixels on the longest side. The API strips metadata and rejects animated images or photos over 24 megapixels. Retain original source photographs separately if needed. A smaller 600-pixel version, when useful, goes into `rn_listing_previews` in the same transaction. Include this table in storage estimates and backups. Existing photos without previews still work through the same routes.
+
+For older uploads, run `python prepare_previews.py` from `backend` after startup to count public images above 32 KiB without a preview. After checking the target database, backup and free space, run `python prepare_previews.py --apply` off peak. This adds only smaller copies, processes one image at a time and skips private or deleted files. Existing full-size images remain unchanged. Previously cached copies may remain visible until expiry.
+
+See [Cloudflare photo delivery](cloudflare.md) for the optional public cache. Private files continue to use their existing access checks.
+
 ## Check an existing database
 
 Before replacing an installation that stored files elsewhere, take a database backup and retain authorized exports of the original bytes. Run the following from `backend` against the intended database with the application tables already initialized.

@@ -1,3 +1,4 @@
+import { PropertyImage } from "@/components/PropertyImage";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, ChevronRight, MapPin, Plus, Star } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -60,7 +61,7 @@ export function Portfolio({ preview = false }: { preview?: boolean }) {
                     <div className="rn-property-name flex min-w-0 items-center gap-3">
                       <div className="relative grid h-16 w-20 shrink-0 place-items-center overflow-hidden rounded-lg bg-lav-2 text-violet-brand">
                         <Building2 size={24} />
-                        {p.images[0] && <img loading="lazy" decoding="async" src={p.images[0]} alt=""
+                        {p.images[0] && <PropertyImage loading="lazy" decoding="async" src={p.images[0]} alt=""
                           onError={e => {e.currentTarget.hidden = true}} className="absolute inset-0 size-full object-cover" />}
                       </div>
                       <div className="min-w-0">

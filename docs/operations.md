@@ -24,6 +24,7 @@ Use [backend examples](../backend/.env.example) and [frontend examples](../front
 | API | `OWNER_FILE_STORAGE` | Use `postgres` or leave unset. Other values stop startup. |
 | API | `SEED_DEMO_DATA` | Leave false in production. Enable only on disposable demo databases. |
 | Frontend | `DEV_API_PROXY_TARGET` | Optional override for the local Vite API target. |
+| Frontend | `VITE_MEDIA_ORIGIN` | Optional HTTPS origin of a verified [Cloudflare photo Worker](cloudflare.md). Leave blank for same-origin delivery. |
 | Vercel | `BACKEND_URL` | Public **backend** origin for the same-origin API rewrite. |
 
 ## Optional services

@@ -2,7 +2,7 @@
 
 Residential Nexus helps students find a hostel, request a bed and manage their stay. Owners manage room inventory, invitations, bills and receipts. Administrators review identity documents and listings.
 
-[Setup](#run-locally) · [UI and application design](design.md) · [Uploads and backups](docs/storage.md) · [Deployment](docs/operations.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Setup](#run-locally) · [UI and application design](design.md) · [Uploads and backups](docs/storage.md) · [Cloudflare photo delivery](docs/cloudflare.md) · [Deployment](docs/operations.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## How the application runs
 

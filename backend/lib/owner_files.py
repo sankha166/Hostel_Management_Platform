@@ -36,11 +36,11 @@ def detect_content_type(data: bytes) -> str | None:
     return None
 
 
-async def store_owner_file(metadata: dict, content: bytes) -> None:
+async def store_owner_file(metadata: dict, content: bytes, preview: bytes | None = None) -> None:
     if configured_storage_backend() != "postgres":
         raise ValueError("Set OWNER_FILE_STORAGE=postgres")
     metadata.update(storage_backend="postgres", storage_path=metadata["id"])
-    await db.store_owner_file(metadata, content)
+    await db.store_owner_file(metadata, content, preview)
 
 
 async def read_owner_file(metadata: dict) -> tuple[bytes, str]:

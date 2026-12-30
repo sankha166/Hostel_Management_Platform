@@ -1,3 +1,4 @@
+import { PropertyImage } from "@/components/PropertyImage";
 import { Loading } from "@/components/Loading";
 import { ListingContacts } from "@/components/ListingContacts";
 import { ContactOwner } from "@/components/ContactOwner";
@@ -60,7 +61,7 @@ function ExplorePropertyCard({ p, wished, onWish }: { p: PropertyCard; wished: b
   return (
     <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#DCE5EF] bg-white shadow-[0_3px_12px_rgba(27,65,112,.07)] transition-shadow hover:shadow-[0_8px_20px_rgba(27,65,112,.12)] md:min-h-[260px] md:flex-row" data-testid={`property-card-${p.id}`}>
       <div className="relative aspect-[1.05/1] w-full shrink-0 overflow-hidden bg-[#EAF1F8] md:aspect-auto md:w-[28%]">
-        <img src={p.images[0] || FALLBACK_IMG} alt={p.name} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 hover:scale-105" />
+        <PropertyImage src={p.images[0] || FALLBACK_IMG} alt={p.name} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 hover:scale-105" />
         <button type="button" onClick={() => onWish(p.id)} aria-label={wished ? "Remove from wishlist" : "Save to wishlist"} aria-pressed={wished} className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-[#1765C0] shadow-sm" data-testid={`wishlist-toggle-${p.id}`}>
           <Heart className={cn("h-4 w-4", wished && "fill-rose-500 text-rose-500")} />
         </button>
@@ -645,8 +646,8 @@ export function PropertyPage() {
           <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
             <div className="space-y-5">
               <div className="card-soft overflow-hidden">
-                <img src={p.images[img] || FALLBACK_IMG} alt={p.name} className="h-64 w-full object-cover sm:h-96" data-testid="property-main-image" />
-                {p.images.length > 1 && <div className="flex gap-2 p-3">{p.images.map((u, i) => <button key={u + i} onClick={() => setImg(i)} data-testid={`property-thumb-${i}`} className={cn("h-14 w-20 overflow-hidden rounded-lg ring-2", i === img ? "ring-violet-brand" : "ring-transparent")}><img src={u} alt="" className="h-full w-full object-cover" /></button>)}</div>}
+                <PropertyImage full fetchPriority="high" src={p.images[img] || FALLBACK_IMG} alt={p.name} className="h-64 w-full object-cover sm:h-96" data-testid="property-main-image" />
+                {p.images.length > 1 && <div className="flex gap-2 p-3">{p.images.map((u, i) => <button key={u + i} onClick={() => setImg(i)} data-testid={`property-thumb-${i}`} className={cn("h-14 w-20 overflow-hidden rounded-lg ring-2", i === img ? "ring-violet-brand" : "ring-transparent")}><PropertyImage loading="lazy" src={u} alt="" className="h-full w-full object-cover" /></button>)}</div>}
               </div>
               <div className="card-soft p-5 sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
