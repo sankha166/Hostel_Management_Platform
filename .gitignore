@@ -33,6 +33,7 @@ memory/test_credentials.md
 *.sql.gz
 dump.rdb
 **/recordings/crash-*.md
+**/recordings/crash-*.json
 
 # Test and build artifacts
 *.log
