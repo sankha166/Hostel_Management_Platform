@@ -57,11 +57,18 @@ async function serve(url, id, env, ctx) {
       /private|no-store|no-cache/i.test(policy)) {
     return failure(source.status === 404 ? 404 : 502);
   }
-  const reply = image(source.body, type, ttl);
+  // A response might already have spent time at the site's CDN.
+  const maxAge = policy.match(/(?:^|,)\s*max-age=(\d+)/i);
+  const age = Number(source.headers.get("age") || 0);
+  const remaining = Math.min(ttl, Number(maxAge?.[1] ?? 0)) - age;
+  if (!Number.isSafeInteger(remaining) || remaining <= 0 || age < 0) {
+    return image(source.body, type, 0);
+  }
+  const reply = image(source.body, type, remaining);
   ctx.waitUntil(caches.default.put(edgeKey, reply.clone()).catch(() => report("edge_write")));
-  if (env.PHOTOS && size > 0 && size <= maxSize) {
+  if (env.PHOTOS && remaining >= 60 && size > 0 && size <= maxSize) {
     ctx.waitUntil(env.PHOTOS.put(key, reply.clone().body, {
-      expirationTtl: ttl, metadata: { type, until: Date.now() + ttl * 1000 },
+      expirationTtl: remaining, metadata: { type, until: Date.now() + remaining * 1000 },
     }).catch(() => report("kv_write")));
   }
   return reply;

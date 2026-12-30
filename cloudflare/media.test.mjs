@@ -98,3 +98,16 @@ for (const [header, value] of Object.entries({
     assert.equal(edge.size + kv.size, 0);
   });
 }
+
+test("retain only the remaining lifetime of an upstream cache hit", async t => {
+  const { request, kv } = setup(t, { Age: "600", "Cache-Control": "public, max-age=900" });
+  const response = await request(path);
+  assert.equal(response.headers.get("cache-control"), "public, max-age=300");
+  assert.equal(kv.size, 1);
+});
+
+test("do not store stale origin responses", async t => {
+  const { request, edge, kv } = setup(t, { Age: "86400" });
+  assert.equal((await request(path)).headers.get("cache-control"), "public, max-age=0");
+  assert.equal(edge.size + kv.size, 0);
+});

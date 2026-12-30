@@ -143,6 +143,8 @@ async def public_image(file_id: str, size: str = "full"):
         "X-Content-Type-Options": "nosniff",
         "Content-Disposition": "inline",
         "X-RN-Public-Photo": "1",
+        "Vercel-CDN-Cache-Control": "public, s-maxage=3600",
+        "Vercel-Cache-Tag": f"listing-photo-{file_id}",
     })
 
 

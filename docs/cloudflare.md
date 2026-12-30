@@ -4,6 +4,10 @@
 
 The app works without Cloudflare. PostgreSQL remains the durable store. Cloudflare can serve copies of public hostel photos from the nearest available cache. This setup requires no R2 subscription, payment details, changes to the API domain or private file migration.
 
+## Same-origin fallback
+
+When BACKEND_URL is configured, Vercel can cache public listing image responses for one hour. Only GET and HEAD for the public image UUID path opt into rewrite caching. The general API rewrite continues to disable it. Use the Vercel cache tag `listing-photo-<uuid>` to purge a photo when necessary. Check the response headers for `x-vercel-cache` on repeated requests. The Cloudflare Worker accounts for the upstream cache age. No Cloudflare credentials belong in Vite.
+
 ## Budget and scope
 
 Check **Workers Free** on the account separately from the DNS zone plan. Use a dedicated KV namespace for this deployment. Workers Free includes 100,000 requests per day. KV Free includes 1 GB, 100,000 reads and 1,000 writes per day across the account. Check current [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and [KV quotas](https://developers.cloudflare.com/kv/platform/pricing/) before rollout. Do not upgrade or enable [metered R2](https://developers.cloudflare.com/r2/pricing/) on a zero-cost budget. Monitor origin bandwidth and database usage separately.
