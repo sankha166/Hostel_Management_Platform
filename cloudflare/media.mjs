@@ -51,8 +51,14 @@ async function serve(url, id, env, ctx) {
   const type = source.headers.get("content-type");
   const size = Number(source.headers.get("content-length"));
   const policy = source.headers.get("cache-control") || "";
+  // Until the updated API ships, accept only explicitly approved public listing
+  // IDs from the legacy API. An explicit negative marker always wins.
+  const marker = source.headers.get("x-rn-public-photo");
+  const legacy = marker === null && env.LEGACY_PUBLIC_IDS?.split(",").includes(id) &&
+    source.headers.get("content-disposition") === "inline" &&
+    source.headers.get("x-content-type-options") === "nosniff";
   if (source.status !== 200 || !types.has(type) ||
-      source.headers.get("x-rn-public-photo") !== "1" ||
+      (marker !== "1" && !legacy) ||
       source.headers.has("set-cookie") || !/\bpublic\b/i.test(policy) ||
       /private|no-store|no-cache/i.test(policy)) {
     return failure(source.status === 404 ? 404 : 502);
@@ -60,15 +66,19 @@ async function serve(url, id, env, ctx) {
   // A response might already have spent time at the site's CDN.
   const maxAge = policy.match(/(?:^|,)\s*max-age=(\d+)/i);
   const age = Number(source.headers.get("age") || 0);
-  const remaining = Math.min(ttl, Number(maxAge?.[1] ?? 0)) - age;
+  const remaining = Math.min(legacy && small ? 3600 : ttl, Number(maxAge?.[1] ?? 0)) - age;
   if (!Number.isSafeInteger(remaining) || remaining <= 0 || age < 0) {
     return image(source.body, type, 0);
   }
   const reply = image(source.body, type, remaining);
   ctx.waitUntil(caches.default.put(edgeKey, reply.clone()).catch(() => report("edge_write")));
   if (env.PHOTOS && remaining >= 60 && size > 0 && size <= maxSize) {
-    ctx.waitUntil(env.PHOTOS.put(key, reply.clone().body, {
-      expirationTtl: remaining, metadata: { type, until: Date.now() + remaining * 1000 },
+    // A cloned response stream may lose its fixed length in Workers.
+    ctx.waitUntil(reply.clone().arrayBuffer().then(bytes => {
+      if (bytes.byteLength !== size) return;
+      return env.PHOTOS.put(key, bytes, {
+        expirationTtl: remaining, metadata: { type, until: Date.now() + remaining * 1000 },
+      });
     }).catch(() => report("kv_write")));
   }
   return reply;

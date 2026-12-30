@@ -33,10 +33,10 @@ function setup(t, overrides = {}) {
     assert.equal(new URL(url).origin, origin);
     assert.equal(init.redirect, "manual");
     assert.equal(init.headers, undefined);
-    return new Response(url.endsWith("?size=card") ? "card" : "full", {
-      headers: { "Content-Type": "image/webp", "X-RN-Public-Photo": "1",
-        "Content-Length": "4", "Cache-Control": "public, max-age=86400", ...overrides },
-    });
+    const headers = new Headers({ "Content-Type": "image/webp", "X-RN-Public-Photo": "1",
+      "Content-Length": "4", "Cache-Control": "public, max-age=86400", ...overrides });
+    if (overrides["X-RN-Public-Photo"] === null) headers.delete("X-RN-Public-Photo");
+    return new Response(url.endsWith("?size=card") ? "card" : "full", { headers });
   });
   async function request(route, method = "GET") {
     const req = new Request(base + route, { method, headers: { Cookie: "test", Authorization: "test" } });
@@ -110,4 +110,22 @@ test("do not store stale origin responses", async t => {
   const { request, edge, kv } = setup(t, { Age: "86400" });
   assert.equal((await request(path)).headers.get("cache-control"), "public, max-age=0");
   assert.equal(edge.size + kv.size, 0);
+});
+
+test("legacy mode is restricted to allowlisted public IDs with expected headers", async t => {
+  const { request, env, kv } = setup(t, { "X-RN-Public-Photo": null,
+    "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff" });
+  assert.equal((await request(path)).status, 502);
+  env.LEGACY_PUBLIC_IDS = path.split("/").pop();
+  assert.equal((await request(path.slice(0, -1) + "0")).status, 502);
+  assert.equal((await request(path)).status, 200);
+  assert.equal(kv.size, 1);
+});
+
+test("legacy allowlist cannot override an explicit negative marker", async t => {
+  const { request, env, kv } = setup(t, { "X-RN-Public-Photo": "0",
+    "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff" });
+  env.LEGACY_PUBLIC_IDS = path.split("/").pop();
+  assert.equal((await request(path)).status, 502);
+  assert.equal(kv.size, 0);
 });

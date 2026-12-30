@@ -36,6 +36,21 @@
       ]
     },
     {
+      "src": "/api/(properties(?:/(?:cities|facets|search|[a-zA-Z0-9_-]{1,80}))?|public/images/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$",
+      "methods": ["GET", "HEAD"],
+      "dest": "${PUBLIC_PREVIEW_ORIGIN}/api/$1",
+      "env": ["PUBLIC_PREVIEW_ORIGIN"],
+      "transforms": [
+        { "type": "request.headers", "op": "delete", "target": { "key": "cookie" } },
+        { "type": "request.headers", "op": "delete", "target": { "key": "authorization" } },
+        { "type": "request.headers", "op": "set", "target": { "key": "x-vercel-enable-rewrite-caching" }, "args": "0" }
+      ]
+    },
+    {
+      "src": "/api/(.*)",
+      "status": 404
+    },
+    {
       "handle": "filesystem"
     },
     {
