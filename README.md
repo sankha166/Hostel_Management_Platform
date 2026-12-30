@@ -37,7 +37,7 @@ npm ci
 npm run dev
 ```
 
-Open [Explore](http://localhost:3000/explore) and [API docs](http://localhost:8001/docs). With an empty database, expect no listings. [Vite](frontend/vite.config.ts) forwards `/api` to `127.0.0.1:8001`. Set `DEV_API_PROXY_TARGET` in `frontend/.env.local` only if using a different backend address. [Vercel](frontend/vercel.json) uses `BACKEND_URL` for this rewrite. Keep provider credentials in the backend only.
+Open [Explore](http://localhost:3000/explore) and [API docs](http://localhost:8001/docs). With an empty database, expect no listings. [Vite](frontend/vite.config.ts) forwards `/api` to `127.0.0.1:8001`. Set `DEV_API_PROXY_TARGET` in `frontend/.env.local` only if using a different backend address. [Vercel](frontend/vercel.ts) uses `BACKEND_URL` for this rewrite. Keep provider credentials in the backend only.
 
 On Windows PowerShell use `py -3.12 -m venv .venv` and `.\.venv\Scripts\Activate.ps1`. For a new setup, copy the example with `Copy-Item .env.example .env` only if you do not already have a local file. You can also run `.\.venv\Scripts\python.exe` directly.
 

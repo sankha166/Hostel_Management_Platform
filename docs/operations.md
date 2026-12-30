@@ -6,7 +6,7 @@
 
 1. Back up PostgreSQL and run the [media check](storage.md#check-an-existing-database) against an existing installation. Resolve any missing legacy content before cutover.
 2. Use `backend` as the API working directory. Install `requirements.txt` or `requirements-stripe.txt` for checkout. The latter includes the base requirements. Start with `python -m uvicorn server:app --host 0.0.0.0 --port "$PORT"` on a host that supplies `PORT`. The startup role needs permission to create the application tables and indexes.
-3. Use `frontend` as the Vercel project root. Install with `npm ci`, build with `npm run build`, and serve `dist`. Set `BACKEND_URL` to the API origin without a trailing slash or `/api` before deployment. Check [the rewrite](../frontend/vercel.json) on a preview deployment. An HTML response from `/api/health` indicates incorrect routing.
+3. Use `frontend` as the Vercel project root. Install with `npm ci`, build with `npm run build`, and serve `dist`. Set `BACKEND_URL` to the API origin without a trailing slash or `/api` before deployment. Check [the rewrite](../frontend/vercel.ts) on a preview deployment. An HTML response from `/api/health` indicates incorrect routing.
 4. Confirm that direct and forwarded `/api/health` return JSON with the same service and upload markers. Sign in using the frontend origin, refresh the page and try a synthetic upload. Sign out and confirm the private download now fails.
 
 ## Configuration by service
