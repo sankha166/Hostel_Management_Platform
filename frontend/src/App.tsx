@@ -29,6 +29,7 @@ const WishlistPage = lazy(() => pageModules.student().then((m) => ({ default: m.
 const Subscription = lazy(() => pageModules.plan().then((m) => ({ default: m.Subscription })));
 const ReceiptCheck = lazy(() => import("@/pages/ReceiptCheck").then((m) => ({ default: m.ReceiptCheck })));
 const AuthDialog = lazy(() => import("@/pages/LoginPage").then((m) => ({ default: m.AuthDialog })));
+const PasswordRecovery = lazy(() => import("@/pages/PasswordRecovery"));
 const LoginPage = lazy(() => import("@/pages/LoginPage").then((m) => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() => import("@/pages/LoginPage").then((m) => ({ default: m.RegisterPage })));
 
@@ -52,6 +53,7 @@ export default function App() {
           <Route path="/food" element={<FoodPage browseOnly />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<PasswordRecovery />} />
           <Route
             path="/demo"
             element={

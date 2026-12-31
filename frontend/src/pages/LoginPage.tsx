@@ -29,7 +29,7 @@ function AuthForm({ mode, presentation }: { mode: AuthMode; presentation: Presen
   const navigate = useNavigate();
 
   const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState<string>(location.state?.recoveryEmail ?? "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -302,6 +302,7 @@ function AuthForm({ mode, presentation }: { mode: AuthMode; presentation: Presen
               </label>
               <Link
                 to="/forgot-password"
+                state={{ recoveryEmail: email.trim() }}
                 className="text-[11px] font-semibold text-blue-600 hover:underline"
               >
                 Forgot Password?

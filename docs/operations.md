@@ -27,6 +27,17 @@ Use [backend examples](../backend/.env.example) and [frontend examples](../front
 | Frontend | `VITE_MEDIA_ORIGIN` | Optional HTTPS origin of a verified [Cloudflare photo Worker](cloudflare.md). Leave blank for same-origin delivery. |
 | Vercel | `BACKEND_URL` | Public **backend** origin for the same-origin API rewrite. |
 
+## Password recovery
+
+Open `/forgot-password` from either sign-in screen. Configure these variables **on the backend only**, restart the API and verify delivery using a test account you control.
+
+- Set `EMAIL_FROM_ADDRESS` to a sender verified with the chosen provider. Set `APP_URL` to the HTTPS frontend origin for the optional button in the email.
+- Use `RESEND_API_KEY` for [Resend](https://resend.com/domains) with a verified domain. Its default testing domain only delivers to the provider account holder.
+- Alternatively, configure a sender in [Brevo](https://app.brevo.com/) and set `RESET_BREVO_API_KEY`. This takes precedence for password recovery only. Leave it unset to keep using Resend.
+- For local testing with synthetic accounts and a local database, run [Mailpit](https://mailpit.axllent.org/docs/install/) bound to loopback. Set `APP_ENV=development` and `RESET_MAILPIT=true` in `backend/.env`. Open [the local inbox](http://127.0.0.1:8025). Messages are captured on port 1025 and never sent externally. Disable this setting after testing.
+
+The API creates `rn_password_resets` on startup. Each 12-character code expires in 10 minutes, allows five guesses, and is replaced on resend. Requests are limited to three per address in 15 minutes with a 60-second cooldown. Success revokes all sessions and triggers an email notice. A request acknowledgment does not confirm delivery. For missing messages check the provider delivery log and API warnings. Never log codes or passwords.
+
 ## Optional services
 
 **Stripe Checkout** uses the [official Python client](https://docs.stripe.com/api/checkout/sessions/create?lang=python). Set `STRIPE_API_KEY` and register the public HTTPS API endpoint `/api/webhook/stripe`. Set its signing secret in `STRIPE_WEBHOOK_SECRET`. Subscribe to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired`. Check test-mode checkout and redelivery in staging. Verify one ledger credit and one receipt. The status endpoint can reconcile paid sessions. Without a key, simulated checkout is limited to development, local and test environments.

@@ -159,6 +159,15 @@ class PostgresDatabase:
             )
             """,
             """
+            CREATE TABLE IF NOT EXISTS rn_password_resets (
+                user_id TEXT PRIMARY KEY REFERENCES rn_passwords(user_id) ON DELETE CASCADE,
+                code_hash TEXT NOT NULL,
+                expires_at TIMESTAMPTZ NOT NULL,
+                attempts_left SMALLINT NOT NULL DEFAULT 5
+            )
+            """,
+            "DELETE FROM rn_password_resets WHERE expires_at <= NOW()",
+            """
             CREATE TABLE IF NOT EXISTS rn_sessions (
                 token_hash TEXT PRIMARY KEY,
                 user_id TEXT NOT NULL,
@@ -388,14 +397,25 @@ class PostgresDatabase:
                     """,
                     (user_id, password_hash),
                 )
+                await conn.execute("DELETE FROM rn_password_resets WHERE user_id = %s", (user_id,))
                 await conn.execute("DELETE FROM rn_sessions WHERE user_id = %s", (user_id,))
 
-    async def create_session(self, token_hash: str, user_id: str, expires_at: datetime) -> None:
-        async with self._pool.connection() as conn:
+    async def create_session(self, token_hash: str, user_id: str, expires_at: datetime,
+                             verified_hash: str) -> bool:
+        # Serialize login with a simultaneous password change. A check against the
+        # old password must never create a fresh session after revocation.
+        async with self.connection() as conn, conn.transaction():
+            row = await (await conn.execute(
+                "SELECT 1 FROM rn_passwords WHERE user_id = %s AND password_hash = %s FOR SHARE",
+                (user_id, verified_hash),
+            )).fetchone()
+            if not row:
+                return False
             await conn.execute(
                 "INSERT INTO rn_sessions (token_hash, user_id, expires_at) VALUES (%s, %s, %s)",
                 (token_hash, user_id, expires_at),
             )
+            return True
 
     async def session_member(self, token_hash: str) -> dict | None:
         """Check expiry and load the current account and role in one round trip."""
@@ -412,7 +432,7 @@ class PostgresDatabase:
         async with self._pool.connection() as conn:
             await conn.execute("DELETE FROM rn_sessions WHERE token_hash = %s", (token_hash,))
 
-    async def login_allowed(self, attempt_key: str, limit: int = 10) -> bool:
+    async def login_allowed(self, attempt_key: str, limit: int = 10, *, cooldown: int = 0) -> bool:
         async with self._pool.connection() as conn:
             async with conn.transaction():
                 await conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (attempt_key,))
@@ -420,10 +440,11 @@ class PostgresDatabase:
                     "DELETE FROM rn_login_attempts WHERE attempted_at < NOW() - INTERVAL '15 minutes'"
                 )
                 row = await (await conn.execute(
-                    "SELECT COUNT(*) FROM rn_login_attempts WHERE attempt_key = %s",
+                    """SELECT COUNT(*), EXTRACT(EPOCH FROM NOW() - MAX(attempted_at))
+                       FROM rn_login_attempts WHERE attempt_key = %s""",
                     (attempt_key,),
                 )).fetchone()
-                if row[0] >= limit:
+                if row[0] >= limit or (cooldown and row[1] is not None and row[1] < cooldown):
                     return False
                 await conn.execute(
                     "INSERT INTO rn_login_attempts (attempt_key) VALUES (%s)",

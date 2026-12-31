@@ -9,13 +9,14 @@ from typing import Literal
 from uuid import uuid4
 
 from email_validator import EmailNotValidError, validate_email
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from lib.authz import ENV, SESSION_COOKIE_NAME
 from lib.db import DuplicateKeyError, db
 from lib.passwords import hash_password, verify_password
+from lib.recovery import deliver_code, mail_ready, replace_password, send_change_notice
 from lib.util import now_iso
 from models.nexus import MeResponse
 from routers.me import get_me
@@ -67,10 +68,11 @@ def _set_session(response: Response, token: str) -> None:
     )
 
 
-async def _start_session(response: Response, user_id: str) -> None:
+async def _start_session(response: Response, user_id: str, verified_hash: str) -> None:
     token = secrets.token_urlsafe(32)
     expires_at = datetime.now(timezone.utc) + timedelta(days=SESSION_TTL_DAYS)
-    await db.create_session(_token_hash(token), user_id, expires_at)
+    if not await db.create_session(_token_hash(token), user_id, expires_at, verified_hash):
+        raise HTTPException(401, "Your password changed. Please sign in again.")
     _set_session(response, token)
 
 
@@ -107,7 +109,7 @@ async def register(body: RegisterIn, response: Response):
         await db.create_auth_account(user, password_hash)
     except DuplicateKeyError as exc:
         raise HTTPException(status_code=409, detail="An account with this email already exists") from exc
-    await _start_session(response, user["user_id"])
+    await _start_session(response, user["user_id"], password_hash)
     return await get_me(user)
 
 
@@ -123,7 +125,7 @@ async def login(body: LoginIn, request: Request, response: Response):
     if not valid:
         raise HTTPException(status_code=401, detail="Email or password is incorrect")
     await db.clear_login_failures(attempt_key)
-    await _start_session(response, user["user_id"])
+    await _start_session(response, user["user_id"], password_hash)
     return await get_me(user)
 
 
@@ -139,3 +141,37 @@ async def logout(request: Request, response: Response):
         secure=COOKIE_SECURE,
         samesite=COOKIE_SAMESITE,
     )
+
+
+class ForgotPasswordIn(BaseModel):
+    email: str = Field(max_length=320)
+
+
+class ResetPasswordIn(ForgotPasswordIn):
+    code: str
+    password: str
+
+
+@router.post("/forgot-password", status_code=202)
+async def forgot_password(body: ForgotPasswordIn, background: BackgroundTasks, response: Response):
+    email = _email(body.email)
+    if not mail_ready():
+        raise HTTPException(503, "Password reset email is unavailable. Please contact support.")
+    # Apply the same limit and send the same response even for unknown addresses.
+    key = _token_hash("recovery:" + email)
+    if not await db.login_allowed(key, limit=3, cooldown=60):
+        raise HTTPException(429, "Please wait before requesting another code. Try again in 15 minutes if needed.")
+    background.add_task(deliver_code, email)
+    response.headers["Cache-Control"] = "no-store"
+    return {"message": "If an account exists, a reset code will arrive by email."}
+
+
+@router.post("/reset-password", status_code=204)
+async def reset_password(body: ResetPasswordIn, background: BackgroundTasks, response: Response):
+    email = _email(body.email)
+    if not 12 <= len(body.password) <= 72 or len(body.password.encode("utf-8")) > 72:
+        raise HTTPException(422, "Use at least 12 characters and at most 72 UTF-8 bytes.")
+    if not await replace_password(email, body.code, body.password, _token_hash(email)):
+        raise HTTPException(400, "Invalid or expired code. Check the latest email or request another code.")
+    response.headers["Cache-Control"] = "no-store"
+    background.add_task(send_change_notice, email)
