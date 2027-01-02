@@ -1,80 +1,35 @@
 """Admin control center: platform stats, user & role management, moderation."""
 
-import asyncio
 from collections import defaultdict
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from lib.authz import (IN_ENV, ROLES, RANK, current_member, effective_role,
-                       require_role)
+from lib import admin_reports
+from lib.authz import IN_ENV, ROLES, RANK, effective_role, require_role
 from lib.db import db
 from lib.notify import decision_email, notify
 from lib.util import now_iso
 from models.nexus import ReviewIn
-from lib.util import last_n_month_labels, month_label
-from datetime import date
 
 router = APIRouter()
 
 
 @router.get("/admin/stats")
 async def admin_stats(member: dict = Depends(require_role("admin"))):
-    users, props, rooms, pays = await asyncio.gather(
-        db.users.find(IN_ENV, {"full_name": 1, "email": 1, "role": 1, "joined_at": 1, "avatar_url": 1}).to_list(2000),
-        db.properties.find({}, {"status": 1}).to_list(1000),
-        db.rooms.find({}, {"beds_total": 1, "beds_occupied": 1}).to_list(5000),
-        db.payments.find({"status": "paid"}, {"paid_date": 1, "amount": 1}).to_list(20000),
-    )
-    by_role = {"admin": 0, "owner": 0, "student": 0}
-    for u in users:
-        by_role[effective_role(u.get("role"))] = by_role.get(effective_role(u.get("role")), 0) + 1
-    beds_total = sum(int(r.get("beds_total", 0)) for r in rooms)
-    beds_occ = sum(int(r.get("beds_occupied", 0)) for r in rooms)
-    labels = last_n_month_labels(6)
-    month_index = {lb: i for i, lb in enumerate(labels)}
-    revenue_series = [{"month": lb, "revenue": 0.0} for lb in labels]
-    for p in pays:
-        pd = p.get("paid_date") or ""
-        try:
-            lb = month_label(date.fromisoformat(pd[:10]))
-            if lb in month_index:
-                revenue_series[month_index[lb]]["revenue"] += float(p.get("amount", 0))
-        except (ValueError, TypeError):
-            continue
-    bookings, complaints, kyc_pending, pending_payments = await asyncio.gather(
-        db.bookings.find({}).sort("created_at", -1).to_list(200),
-        db.complaints.find({}).sort("created_at", -1).to_list(200),
-        db.owner_kyc.count_documents({"status": "pending"}),
-        db.payments.count_documents({"status": {"$in": ["pending", "overdue"]}}),
-    )
-    return {
-        "users_total": len(users),
-        "users_by_role": by_role,
-        "properties_total": len(props),
-        "properties_active": sum(1 for p in props if p.get("status") == "active"),
-        "properties_pending": sum(1 for p in props if p.get("status") == "pending_review"),
-        "kyc_pending": kyc_pending,
-        "rooms_total": len(rooms),
-        "beds_total": beds_total,
-        "beds_occupied": beds_occ,
-        "occupancy": round(beds_occ / beds_total * 100) if beds_total else 0,
-        "revenue_series": revenue_series,
-        "collected_total": round(sum(float(p.get("amount", 0)) for p in pays), 2),
-        "pending_payments": pending_payments,
-        "bookings": {"total": len(bookings), "new": sum(1 for b in bookings if b.get("status") == "new"),
-                     "approved": sum(1 for b in bookings if b.get("status") == "approved"),
-                     "rejected": sum(1 for b in bookings if b.get("status") == "rejected")},
-        "complaints": {"total": len(complaints),
-                       "open": sum(1 for c in complaints if c.get("status") in ("open", "in_progress")),
-                       "resolved": sum(1 for c in complaints if c.get("status") in ("resolved", "closed"))},
-        "recent_bookings": bookings[:8],
-        "recent_complaints": complaints[:8],
-        "recent_users": sorted(
-            [{"full_name": u.get("full_name", ""), "avatar_url": u.get("avatar_url", ""), "email": u.get("email", ""),
-              "role": effective_role(u.get("role")), "joined_at": u.get("joined_at", "")} for u in users],
-            key=lambda x: x.get("joined_at") or "", reverse=True)[:8],
-    }
+    return await admin_reports.stats()
+
+
+@router.get("/admin/records/{section}")
+async def admin_records(section: str, q: str = Query("", max_length=100),
+                        status: str = Query("all", max_length=40),
+                        page: int = Query(1, ge=1, le=1000000),
+                        size: int = Query(12, ge=1, le=50), oldest: bool = False,
+                        admin: dict = Depends(require_role("admin"))):
+    result = await admin_reports.records(section, q, status, page, size, oldest)
+    if section == "properties":
+        result["items"] = await property_rows(result["items"])
+    return result
 
 
 class RoleIn(BaseModel):
@@ -98,19 +53,28 @@ async def list_users(admin: dict = Depends(require_role("admin"))):
 async def set_role(user_id: str, body: RoleIn, admin: dict = Depends(require_role("admin"))):
     if body.role not in ROLES or RANK[body.role] > RANK[admin["role"]]:
         raise HTTPException(status_code=403, detail="Not allowed")
-    target = await db.users.find_one({"user_id": user_id, **IN_ENV}, {"_id": 0})
-    if target is None:
-        raise HTTPException(status_code=404, detail="Not found")
-    if (effective_role(target.get("role")) == "admin" and body.role != "admin"
-            and await db.users.count_documents({"role": "admin", **IN_ENV}) <= 1):
-        raise HTTPException(status_code=409, detail="Keep at least one admin")
-    await db.users.update_one({"user_id": user_id}, {"$set": {"role": body.role}})
+    if user_id == admin["user_id"]:
+        raise HTTPException(409, "You cannot change your own role")
+    async with db.atomic("admin-role-change"):
+        if not await db.users.find_one({"user_id": admin["user_id"], "role": "admin"}):
+            raise HTTPException(403, "Admin access required")
+        target = await db.users.find_one({"user_id": user_id}, {"role": 1})
+        if not target:
+            raise HTTPException(404, "Account not found")
+        if target.get("role") != body.role:
+            await db.users.update_one({"user_id": user_id}, {"$set": {"role": body.role}})
+            async with db.connection() as conn:
+                await conn.execute("DELETE FROM rn_sessions WHERE user_id = %s", (user_id,))
     return {"user_id": user_id, "role": body.role}
 
 
 @router.get("/admin/properties")
 async def all_properties(admin: dict = Depends(require_role("admin"))):
     props = await db.properties.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    return await property_rows(props)
+
+
+async def property_rows(props):
     grouped = defaultdict(list)
     if props:
         rows = await db.rooms.find({"property_id": {"$in": [p["id"] for p in props]}},
@@ -172,8 +136,12 @@ async def _decide_property(property_id: str, approve: bool, reason: str) -> dict
         raise HTTPException(status_code=422, detail="Give the owner a reason (min 5 characters)")
     now = now_iso()
     status = "active" if approve else "rejected"
-    await db.properties.update_one({"id": property_id}, {"$set": {"status": status, "reviewed_at": now,
-                                                                  "review_note": "" if approve else reason.strip()}})
+    result = await db.properties.update_one(
+        {"id": property_id, "status": "pending_review"},
+        {"$set": {"status": status, "reviewed_at": now, "review_note": "" if approve else reason.strip()}},
+    )
+    if not result.matched_count:
+        raise HTTPException(409, "Another reviewer already decided this listing")
     link = f"/owner/properties/{property_id}"
     if approve:
         await notify(p["owner_id"], "Property approved & live", f"{p['name']} is now visible to students.", link, "success")

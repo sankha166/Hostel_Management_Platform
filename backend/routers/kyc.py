@@ -357,6 +357,15 @@ async def kyc_queue(status: str = "pending", admin: dict = Depends(require_role(
                    "revision_draft": None, "revision_updated_at": None}) for d in rows]
 
 
+@router.get("/admin/kyc/{owner_id}", response_model=Kyc)
+async def submitted_kyc(owner_id: str, admin: dict = Depends(require_role("admin"))):
+    d = await _get_kyc(owner_id)
+    if not d or d.get("status") not in ("pending", "verified", "rejected"):
+        raise not_found()
+    return Kyc(**{**d, **(d.get("review_snapshot") or {}), "history": _history(d),
+                  "revision_draft": None, "revision_updated_at": None})
+
+
 async def _decide_kyc(owner_id: str, approve: bool, reason: str, background: BackgroundTasks) -> Kyc:
     cur = await _get_kyc(owner_id)
     if not cur:

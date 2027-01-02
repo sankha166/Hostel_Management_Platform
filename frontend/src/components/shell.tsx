@@ -1,5 +1,5 @@
 import { PropertyImage } from "@/components/PropertyImage";
-import { Suspense } from "react";
+import { lazy, Suspense } from "react";
 import { preloadPage } from "@/lib/pageModules";
 import { startPageData } from "@/lib/dashboardQueries";
 import { Loading, LoadingPage } from "@/components/Loading";
@@ -9,7 +9,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router-dom";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   PanelLeftClose, PanelLeftOpen, BadgeCheck, Gem, ReceiptText, Building2, CreditCard, Heart, Home, LayoutDashboard, LogOut, Menu, MessageSquare,
-  PlusSquare, Search, ShieldCheck, Sparkles, Utensils, Wallet, Star, MapPin, ArrowRight,
+  PlusSquare, Search, Sparkles, Utensils, Wallet, Star, MapPin,
  Users,
  ChevronRight,
 } from "lucide-react";
@@ -231,12 +231,13 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/messages", label: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
   ],
   admin: [
-    { to: "/admin", label: "Control Center", icon: <ShieldCheck className="h-4 w-4" />, end: true },
     { to: "/owner", label: "Owner View", icon: <Building2 className="h-4 w-4" /> },
     { to: "/explore", label: "Explore Hostels", icon: <Search className="h-4 w-4" /> },
     { to: "/messages", label: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
   ],
 };
+
+const AdminNavigation = lazy(() => import("@/components/admin/Navigation").then(m => ({ default: m.AdminNavigation })));
 
 function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void }) {
   const alerts=useAlerts().data;
@@ -255,6 +256,7 @@ function SidebarNav({ role, onNavigate }: { role: Role; onNavigate?: () => void 
     <div className="rn-sidebar flex h-full flex-col">
       <div className="rn-side-brand flex h-16 shrink-0 items-center border-b border-white/10 px-5"><Logo light /></div>
       {selected&&selected!=="new"?<PropertyNav id={selected} close={onNavigate}/>:<nav className="flex-1 space-y-1 overflow-y-auto px-2.5">
+        {role === "admin" && <Suspense fallback={<div className="h-80" />}><AdminNavigation onNavigate={onNavigate} /></Suspense>}
         {NAV[role].map((n) => (
           <NavLink key={n.to} to={n.to} title={n.label}
             onPointerEnter={() => preloadPage(n.to)} onFocus={() => preloadPage(n.to)} aria-label={count(n.to) ? `${n.label}, ${count(n.to)} unread` : n.label} end={n.end} onClick={onNavigate}

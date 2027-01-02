@@ -33,6 +33,7 @@ const ledgerKeys = new Set([
   "msgs",
   "receipt-check",
   "admin-payments",
+  "admin-records",
   "admin-stats",
 ]);
 

@@ -34,8 +34,10 @@ async def dashboard_activity(property_id: str | None = None, member: dict = Depe
     if role not in ("student", "owner", "admin"):
         raise not_found()
     scope = {} if role == "admin" else {("student_id" if role == "student" else "owner_id"): uid}
+    prop = None
     if property_id:
-        if role == "student" or not await db.properties.find_one({"id": property_id, **scope}, {"id": 1}):
+        prop = None if role == "student" else await db.properties.find_one({"id": property_id, **scope}, {"id": 1, "name": 1})
+        if not prop:
             raise not_found()
         scope["property_id"] = property_id
 
@@ -64,4 +66,4 @@ async def dashboard_activity(property_id: str | None = None, member: dict = Depe
             days[day]["payments"] += count
         else:
             days[day][counts[collection]] += count
-    return {"today": end.isoformat(), "days": list(days.values())}
+    return {"property_name": prop.get("name") if prop else None, "today": end.isoformat(), "days": list(days.values())}

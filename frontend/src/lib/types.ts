@@ -622,6 +622,7 @@ export interface AdminUser {
 }
 
 export interface AdminStats {
+  overdue_payments: number;
   users_total: number;
   users_by_role: Record<string, number>;
   properties_total: number;
@@ -636,10 +637,10 @@ export interface AdminStats {
   collected_total: number;
   pending_payments: number;
   bookings: { total: number; new: number; approved: number; rejected: number };
-  complaints: { total: number; open: number; resolved: number };
+  complaints: { total: number; open_only: number; open: number; resolved: number };
   recent_bookings: Booking[];
   recent_complaints: Complaint[];
-  recent_users: { avatar_url?: string; full_name: string; email: string; role: Role; joined_at: string }[];
+  recent_users: { user_id: string; avatar_url?: string; full_name: string; email: string; role: Role; joined_at: string }[];
 }
 
 export interface AdminProperty {

@@ -4,6 +4,15 @@
 
 Everything below is proposed unless identified as current. Start with the existing FastAPI application and PostgreSQL. Add a worker using the same code and a scheduler. This keeps booking writes transactional and lets verification scale separately.
 
+## Current admin workspace
+
+The web app uses the existing API and PostgreSQL database. Deploy the API before the matching frontend. No additional analytics service or schema migration is required.
+
+- `/admin` uses `GET /api/admin/stats`. PostgreSQL aggregates the full inventory. Recent activity is a separate sample. Collections include all paid rent, bills and deposits, including cash. The legacy `revenue_series` field holds those collections. Platform subscription income is outside this report.
+- Analytics reads `GET /api/dashboard/activity` with an optional `property_id`. The app compares consecutive 7, 30 or 90 day periods in the configured business timezone. Both lines show cumulative amounts. The daily CSV uses rupees and excludes personal data. The current day and month can be incomplete.
+- Management lists use `GET /api/admin/records/{section}`. Search runs before status counts, then the server filters and pages results. Opening a verification fetches the submitted version from `GET /api/admin/kyc/{owner_id}`. Admins cannot inspect an owner's unsubmitted revision.
+- Role changes require confirmation. The API rejects self-edits and ends the affected account's sessions on a change. Owners retain responsibility for allocating rooms and verifying payments. Appearance preferences apply to the current browser.
+
 ## Deployment and trust boundaries
 
 ```mermaid

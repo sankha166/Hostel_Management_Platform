@@ -230,5 +230,131 @@ def test_dashboard_activity_boundaries_and_roles(portal):
         switch(name)
         row = c.get(scoped).json()["days"][-1]
         assert row == dict(
-            date=day(0), rent=12345, bills=1200, deposits=50000, payments=3, checkins=2, bookings=1, reports=1
+            date=day(0),
+            rent=12345,
+            bills=1200,
+            deposits=50000,
+            payments=3,
+            checkins=2,
+            bookings=1,
+            reports=1,
         )
+
+
+def test_admin_queues_and_platform_totals(portal):
+    from lib.db import db
+    from lib.util import today_iso
+
+    client, switch, people, scope = portal
+    root = "/api/admin/records/"
+    for role in ("owner", "reporter"):
+        switch(role)
+        for url in (root + "users", "/api/admin/stats", "/api/admin/kyc/owner"):
+            assert client.get(url).status_code == 403
+    switch("admin")
+    assert client.get(root + "files").status_code == 404
+    assert client.get(root + "payments?size=500").status_code == 422
+    before = client.get("/api/admin/stats").json()
+    marker = str(uuid4())
+
+    async def seed():
+        for name, state in (("bookings", "new"), ("complaints", "open")):
+            await db[name].insert_many(
+                [
+                    dict(
+                        id=str(uuid4()),
+                        **scope,
+                        status=state,
+                        student_name=marker,
+                        created_at=today_iso(),
+                    )
+                    for _ in range(203)
+                ]
+            )
+        for status, due in (
+            ("paid", today_iso()),
+            ("pending", "2020-01-01"),
+            ("pending", today_iso()),
+        ):
+            await db.payments.insert_one(
+                dict(
+                    id=str(uuid4()),
+                    **scope,
+                    student_name=marker,
+                    due_date=due,
+                    status=status,
+                    amount=104.25,
+                    paid_date=today_iso() if status == "paid" else None,
+                    signature="private",
+                )
+            )
+        await db.owner_kyc.insert_one(
+            dict(
+                owner_id=marker,
+                status="rejected",
+                personal={"full_name": "private-draft-" + marker},
+                review_snapshot={"personal": {"full_name": "submitted-" + marker}},
+                docs={"photo": "private"},
+            )
+        )
+        await db.owner_kyc.insert_one(dict(owner_id="draft-" + marker, status="draft"))
+
+    client.portal.call(seed)
+    after = client.get("/api/admin/stats").json()
+    for name in ("bookings", "complaints"):
+        assert after[name]["total"] == before[name]["total"] + 203
+        first = client.get(root + name, params={"q": marker}).json()
+        last = client.get(root + name, params={"q": marker, "page": 17}).json()
+        assert first["total"] == last["total"] == 203
+        assert len(first["items"]) == 12 and len(last["items"]) == 11
+        assert not {r["id"] for r in first["items"]} & {r["id"] for r in last["items"]}
+    assert after["collected_total"] == pytest.approx(before["collected_total"] + 104.25)
+    assert after["overdue_payments"] == before["overdue_payments"] + 1
+    payments = client.get(
+        root + "payments", params={"q": marker, "status": "overdue"}
+    ).json()
+    assert payments["counts"] == {"overdue": 1, "paid": 1, "pending": 1}
+    assert payments["total"] == 1 and "signature" not in payments["items"][0]
+    applications = client.get(root + "verifications", params={"q": marker}).json()
+    assert applications["total"] == 1
+    assert applications["items"][0]["full_name"] == "submitted-" + marker
+    assert "private" not in str(applications)
+    assert client.get("/api/admin/kyc/draft-" + marker).status_code == 404
+    assert (
+        client.get(
+            root + "verifications", params={"q": "private-draft-" + marker}
+        ).json()["total"]
+        == 0
+    )
+    for who, code in (("admin", 409), ("visitor", 200)):
+        account = people[who]["user_id"]
+        assert (
+            client.patch(
+                f"/api/admin/users/{account}/role", json={"role": "owner"}
+            ).status_code
+            == code
+        )
+
+
+def test_role_changes_sign_out_only_the_target(portal):
+    from lib.db import db
+
+    client, switch, people, _ = portal
+    switch("admin")
+    tokens = {who: str(uuid4()) for who in ("visitor", "admin")}
+
+    async def sessions():
+        async with db.connection() as conn:
+            for who, token in tokens.items():
+                await conn.execute(
+                    "INSERT INTO rn_sessions (token_hash, user_id, expires_at) VALUES (%s,%s,now()+interval '1 hour')",
+                    (token, people[who]["user_id"]),
+                )
+
+    client.portal.call(sessions)
+    path = "/api/admin/users/" + people["visitor"]["user_id"] + "/role"
+    assert client.patch(path, json={"role": "student"}).is_success
+    assert client.portal.call(db.session_member, tokens["visitor"])
+    assert client.patch(path, json={"role": "owner"}).is_success
+    assert not client.portal.call(db.session_member, tokens["visitor"])
+    assert client.portal.call(db.session_member, tokens["admin"])
